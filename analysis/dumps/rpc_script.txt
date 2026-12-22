@@ -1,0 +1,3043 @@
+====================================================================================================
+RPC 11  RPC::SetPlayerName  1001d880  size=337
+  /* RPC id 11 */
+  void __cdecl RPC::SetPlayerName(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::ReadBits(local_140,0x10,1);
+    BitStream::ReadBits(&local_142,8,1);
+    if (local_142 < 0x19) {
+      BitStream::Read(local_13c,local_142);
+      BitStream::ReadBits(&local_141,8,1);
+      local_13c[local_142] = '\0';
+      if (((local_141 == '\x01') && (local_140[0] < 0x3ed)) &&
+         (*(int *)(iVar2 + 4 + (uint)local_140[0] * 4) != 0)) {
+        pcVar3 = local_13c;
+        do {
+          cVar1 = *pcVar3;
+          pcVar3 = pcVar3 + 1;
+        } while (cVar1 != '\0');
+        std::string::assign(local_13c,(int)pcVar3 - (int)(local_13c + 1));
+      }
+      if (*(ushort *)(iVar2 + 0x2f1c) == local_140[0]) {
+        pcVar3 = local_13c;
+        do {
+          cVar1 = *pcVar3;
+          pcVar3 = pcVar3 + 1;
+        } while (cVar1 != '\0');
+        std::string::assign(local_13c,(int)pcVar3 - (int)(local_13c + 1));
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d8ba call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x34]
+    1001d8e5 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x34]
+    1001d8f7 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x34]
+    1001d915 call BitStream::Read                          <- movzx ecx, al | push ecx | push edx | lea ecx, [esp + 0x30]
+    1001d927 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x34]
+    1001d972 call std::string::assign                      <- push eax | push eax | lea ecx, [edx + 8]
+    1001d9a5 call std::string::assign                      <- push eax | push edx | lea ecx, [esi + 0x2f1e]
+    1001d9b9 call BitStream::~BitStream                    <- lea ecx, [esp + 0x28]
+====================================================================================================
+RPC 12  RPC::SetPlayerPos  10018c30  size=278
+  /* RPC id 12 */
+  void __cdecl RPC::SetPlayerPos(RPCParameters *rpcParams)
+  {
+    CLocalPlayer *this;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar1 == 0) {
+      BitStream::~BitStream();
+      return;
+    }
+    this = *(CLocalPlayer **)(iVar1 + 0x2f3a);
+    if (this != (CLocalPlayer *)0x0) {
+      BitStream::ReadBits(&local_12c,0x20,1);
+      BitStream::ReadBits(&local_128,0x20,1);
+      BitStream::ReadBits(local_124,0x20,1);
+      this->nSurfingMode = 0;
+      CLocalPlayer::SetUnk2DA(this,0,0);
+      CPlayerPed::Unk_1009E930(local_12c,local_128,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018c69 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    10018c9a call BitStream::~BitStream                    <- mov eax, dword ptr [ecx + 8] | lea ecx, [esp + 0xc]
+    10018cc8 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx
+    10018cda call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    10018cec call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x1c]
+    10018d01 call CLocalPlayer::SetUnk2DA                  <- push 0 | push 0 | mov ecx, esi
+    10018d17 call CPlayerPed::Unk_1009E930                 <- mov ecx, dword ptr [esi] | push edx | push eax | push edx
+    10018d2b call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 13  RPC::SetPlayerPosFindZ  10018d50  size=269
+  /* RPC id 13 */
+  void __cdecl RPC::SetPlayerPosFindZ(RPCParameters *rpcParams)
+  {
+    CLocalPlayer *this;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    this = *(CLocalPlayer **)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    fVar1 = (float10)FUN_1009fcf0(local_12c,local_128,local_124[0]);
+    local_124[0] = (float)(fVar1 + (float10)1.5);
+    this->nSurfingMode = 0;
+    CLocalPlayer::SetUnk2DA(this,0,0);
+    CPlayerPed::Unk_1009E930(local_12c,local_128,local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018d8a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    10018dbb call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    10018dcd call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    10018ddf call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x1c]
+    10018df9 call 0x1009fcf0                               <- mov ecx, dword ptr [esp + 4] | push edx | push eax | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10018e18 call CLocalPlayer::SetUnk2DA                  <- push 0 | push 0 | mov ecx, esi
+    10018e2e call CPlayerPed::Unk_1009E930                 <- mov ecx, dword ptr [esi] | push edx | push eax | push edx
+    10018e42 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 14  RPC::SetPlayerHealth  10018e60  size=167
+  /* RPC id 14 */
+  void __cdecl RPC::SetPlayerHealth(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    CPlayerPed::SetHealth(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018eaf call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    10018ecc call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x14]
+    10018ed8 call CPlayerPed::SetHealth                    <- mov ecx, dword ptr [esi] | push edx
+    10018eec call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 15  RPC::TogglePlayerControllable  10019ba0  size=156
+  /* RPC id 15 */
+  void __cdecl RPC::TogglePlayerControllable(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_121,8,1);
+    uVar1 = (uint)local_121[0];
+    CGame::FindPlayerPed(uVar1);
+    CPlayerPed::Unk_100ABF00(uVar1);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019bd9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10019bf6 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x10]
+    10019c07 call CGame::FindPlayerPed                     <- movzx ecx, byte ptr [esp + 3] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10019c0e call CPlayerPed::Unk_100ABF00                 <- mov ecx, eax
+    10019c22 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 16  RPC::PlaySound  10019c40  size=219
+  /* RPC id 16 */
+  void __cdecl RPC::PlaySound(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    CAudio::PlaySound(local_128,local_130,local_124[0],local_12c);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019c79 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    10019c96 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    10019ca8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 8] | push ecx | lea ecx, [esp + 0x1c]
+    10019cba call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    10019ccc call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    10019ced call CAudio::PlaySound                        <- push edx | push eax | push edx | push eax
+    10019d01 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 17  RPC::SetPlayerWorldBounds  10019d20  size=227
+  /* RPC id 17 */
+  void __cdecl RPC::SetPlayerWorldBounds(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(*(int *)(g_pNetGame + 0x3d5) + 5,0x20,1);
+    BitStream::ReadBits(*(int *)(g_pNetGame + 0x3d5) + 9,0x20,1);
+    BitStream::ReadBits(*(int *)(g_pNetGame + 0x3d5) + 0xd,0x20,1);
+    BitStream::ReadBits(*(int *)(g_pNetGame + 0x3d5) + 0x11,0x20,1);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019d59 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0xc]
+    10019d80 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0xc]
+    10019d9d call BitStream::ReadBits                      <- mov eax, dword ptr [ecx + 0x3d5] | push 1 | push 0x20 | push eax | lea ecx, [esp + 0xc]
+    10019dba call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0xc]
+    10019dd6 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0xc]
+    10019de9 call BitStream::~BitStream                    <- lea ecx, [esp]
+====================================================================================================
+RPC 18  RPC::GivePlayerMoney  10019e10  size=147
+  /* RPC id 18 */
+  void __cdecl RPC::GivePlayerMoney(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    FUN_100a0840(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019e49 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10019e66 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    10019e75 call 0x100a0840                               <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10019e89 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 19  RPC::SetPlayerFacingAngle  10019eb0  size=154
+  /* RPC id 19 */
+  void __cdecl RPC::SetPlayerFacingAngle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    CGame::FindPlayerPed(local_124[0]);
+    CPlayerPed::SetRotation(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019ee9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10019f06 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    10019f15 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10019f1c call CPlayerPed::SetRotation                  <- mov ecx, eax
+    10019f30 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 20  RPC::ResetPlayerMoney  100179c0  size=11
+  /* RPC id 20 */
+  void __cdecl RPC::ResetPlayerMoney(RPCParameters *rpcParams)
+  {
+    CGame::Unk_100A1990();
+    return;
+  }
+  --- calls:
+====================================================================================================
+RPC 21  RPC::ResetPlayerWeapons  100179d0  size=27
+  /* RPC id 21 */
+  void __cdecl RPC::ResetPlayerWeapons(RPCParameters *rpcParams)
+  {
+    CPlayerPed::Unk_100AB780();
+    return;
+  }
+  --- calls:
+====================================================================================================
+RPC 22  RPC::GivePlayerWeapon  10019f50  size=189
+  /* RPC id 22 */
+  void __cdecl RPC::GivePlayerWeapon(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    CPlayerPed::GiveWeapon(local_128,local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019f89 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    10019fa6 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x14]
+    10019fb8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    10019fdf call CPlayerPed::GiveWeapon                   <- push ecx | push edx | mov ecx, eax
+    10019ff3 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 33  RPC::SetPlayerShopName  10017770  size=247
+  /* RPC id 33 */
+  void __cdecl RPC::SetPlayerShopName(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_148[0] = '\0';
+    local_148[1] = '\0';
+    local_148[2] = '\0';
+    local_148[3] = '\0';
+    local_148[4] = '\0';
+    local_148[5] = '\0';
+    local_148[6] = '\0';
+    local_148[7] = '\0';
+    local_148[8] = '\0';
+    local_148[9] = '\0';
+    local_148[10] = '\0';
+    local_148[0xb] = '\0';
+    local_148[0xc] = '\0';
+    local_148[0xd] = '\0';
+    local_148[0xe] = '\0';
+    local_148[0xf] = '\0';
+    local_148[0x10] = '\0';
+    local_148[0x11] = '\0';
+    local_148[0x12] = '\0';
+    local_148[0x13] = '\0';
+    local_148[0x14] = '\0';
+    local_148[0x15] = '\0';
+    local_148[0x16] = '\0';
+    local_148[0x17] = '\0';
+    local_148[0x18] = '\0';
+    local_148[0x19] = '\0';
+    local_148[0x1a] = '\0';
+    local_148[0x1b] = '\0';
+    local_148[0x1c] = '\0';
+    local_148[0x1d] = '\0';
+    local_148[0x1e] = '\0';
+    local_148[0x1f] = '\0';
+    local_148[0x20] = 0;
+    BitStream::Read(local_148,0x20);
+    iVar2 = CGame::FindPlayerPed();
+    if (iVar2 != 0) {
+      pcVar3 = local_148;
+      do {
+        cVar1 = *pcVar3;
+        pcVar3 = pcVar3 + 1;
+      } while (cVar1 != '\0');
+      local_124 = (int)pcVar3 - (int)(local_148 + 1);
+      if (local_124 == 0) {
+        FUN_100adaf0(0);
+        pcVar3 = "";
+      }
+      else {
+        FUN_100adaf0(local_148);
+        pcVar3 = local_148;
+      }
+      CPlayerPed::Unk_100ADA70(pcVar3);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100177aa call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x38]
+    100177eb call BitStream::Read                          <- lea ecx, [esp + 8] | push ecx | lea ecx, [esp + 0x34]
+    100177f6 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    1001781b call 0x100adaf0                               <- mov ecx, esi | push 0
+    1001782c call 0x100adaf0                               <- push 0x100e59c9 | push edx
+    10017838 call CPlayerPed::Unk_100ADA70                 <- push eax | mov ecx, esi
+    1001784c call BitStream::~BitStream                    <- lea ecx, [esp + 0x2c]
+====================================================================================================
+RPC 35  RPC::SetPlayerDrunkLevel  100186d0  size=158
+  /* RPC id 35 */
+  void __cdecl RPC::SetPlayerDrunkLevel(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = CGame::FindPlayerPed();
+    if (iVar1 != 0) {
+      CPlayerPed::Unk_100AD720(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018709 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10018726 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    10018731 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10018740 call CPlayerPed::Unk_100AD720                 <- mov ecx, dword ptr [esp] | push ecx | mov ecx, eax
+    10018754 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 41  RPC::PlayAudioStream  1001cc60  size=353
+  /* RPC id 41 */
+  void __cdecl RPC::PlayAudioStream(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    puVar2 = local_120;
+    for (iVar1 = 0x40; iVar1 != 0; iVar1 = iVar1 + -1) {
+      *puVar2 = 0;
+      puVar2 = puVar2 + 1;
+    }
+    *(undefined1 *)puVar2 = 0;
+    local_c = 0;
+    local_24d = 0;
+    local_248 = 0;
+    local_244 = 0;
+    local_240 = 0;
+    local_24c = 0;
+    local_23c[0] = local_23c[0] & 0xffffff00;
+    BitStream::ReadBits(&local_24d,8,1);
+    BitStream::Read(local_120,local_24d);
+    BitStream::ReadBits(&local_248,0x20,1);
+    BitStream::ReadBits(&local_244,0x20,1);
+    BitStream::ReadBits(&local_240,0x20,1);
+    BitStream::ReadBits(&local_24c,0x20,1);
+    BitStream::ReadBits(local_23c,8,1);
+    if (g_pAudioStream != 0) {
+      FUN_100661f0(local_120,local_248,local_244,local_240,local_24c,local_23c[0]);
+    }
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001cc9c call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x2c]
+    1001ccf4 call BitStream::ReadBits                      <- 
+    1001cd0b call BitStream::Read                          <- movzx ecx, byte ptr [esp + 0xb] | push ecx | push edx | lea ecx, [esp + 0x28]
+    1001cd1d call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x2c]
+    1001cd2f call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x1c] | push ecx | lea ecx, [esp + 0x2c]
+    1001cd41 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x2c]
+    1001cd53 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x2c]
+    1001cd65 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x24] | push ecx | lea ecx, [esp + 0x2c]
+    1001cd95 call 0x100661f0                               <- push edx | push eax | push edx | push eax
+    1001cda9 call BitStream::~BitStream                    <- lea ecx, [esp + 0x20]
+====================================================================================================
+RPC 42  RPC::StopAudioStream  10017a20  size=18
+  /* RPC id 42 */
+  void __cdecl RPC::StopAudioStream(RPCParameters *rpcParams)
+  {
+    if (g_pAudioStream != 0) {
+      CAudioStream::Stop(0);
+    }
+    return;
+  }
+  --- calls:
+    10017a2c call CAudioStream::Stop                       <- mov ecx, dword ptr [0x1026e8d4]{g_pAudioStream} | test ecx, ecx | push 0
+====================================================================================================
+RPC 43  RPC::RemoveBuildingForPlayer  1001cdd0  size=276
+  /* RPC id 43 */
+  void __cdecl RPC::RemoveBuildingForPlayer(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_128 = 0;
+    local_130 = 0;
+    local_134 = 0;
+    local_12c = 0;
+    local_124[0] = 0;
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(&local_134,0x20,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    FUN_1009ccc0(local_128,local_130,local_134,local_12c,local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001ce09 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x20]
+    1001ce4e call BitStream::ReadBits                      <- 
+    1001ce60 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x20]
+    1001ce72 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x20]
+    1001ce84 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x20]
+    1001ce96 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x20]
+    1001ceb3 call 0x1009ccc0                               <- push eax | push ecx | push edx | push eax
+    1001ceca call BitStream::~BitStream                    <- lea ecx, [esp + 0x14]
+====================================================================================================
+RPC 44  RPC::CreateObject  1001ac50  size=857
+  /* WARNING: Type propagation algorithm not settling */
+  /* RPC id 44 */
+  void __cdecl RPC::CreateObject(RPCParameters *rpcParams)
+  {
+    local_164 = 0xffff;
+    local_15c = 0xffffffff;
+    local_158 = 0;
+    local_154 = 0;
+    local_150 = 0;
+    local_148 = 0;
+    local_144 = 0;
+    local_140 = 0;
+    local_14c = 0;
+    local_16c = 0xffff;
+    local_168 = 0xffff;
+    local_13c[4] = 0;
+    local_13c[5] = 0;
+    local_13c[6] = 0;
+    local_13c[1] = 0;
+    local_13c[2] = 0;
+    local_13c[3] = 0;
+    local_13c[0] = local_13c[0] & 0xffffff00;
+    local_160 = local_160 & 0xffffff00;
+    local_16d = '\0';
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_164,0x10,1);
+    BitStream::ReadBits(&local_15c,0x20,1);
+    BitStream::ReadBits(&local_158,0x20,1);
+    BitStream::ReadBits(&local_154,0x20,1);
+    BitStream::ReadBits(&local_150,0x20,1);
+    BitStream::ReadBits(&local_148,0x20,1);
+    BitStream::ReadBits(&local_144,0x20,1);
+    BitStream::ReadBits(&local_140,0x20,1);
+    BitStream::ReadBits(&local_14c,0x20,1);
+    BitStream::ReadBits(&local_16d,8,1);
+    BitStream::ReadBits(&local_16c,0x10,1);
+    BitStream::ReadBits(&local_168,0x10,1);
+    if (((short)local_16c != -1) || ((short)local_168 != -1)) {
+      BitStream::ReadBits(local_13c + 4,0x20,1);
+      BitStream::ReadBits(local_13c + 5,0x20,1);
+      BitStream::ReadBits(local_13c + 6,0x20,1);
+      BitStream::ReadBits(local_13c + 1,0x20,1);
+      BitStream::ReadBits(local_13c + 2,0x20,1);
+      BitStream::ReadBits(local_13c + 3,0x20,1);
+      BitStream::ReadBits(local_13c,8,1);
+    }
+    BitStream::ReadBits(&local_160,8,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    FUN_10012580(local_164,local_15c,local_158,local_154,local_150,local_148,local_144,local_140,
+                 local_14c);
+    if (((ushort)local_164 < 0x3e9) && (*(int *)(iVar1 + 4 + (local_164 & 0xffff) * 4) != 0)) {
+      iVar1 = *(int *)(iVar1 + 0xfa4 + (local_164 & 0xffff) * 4);
+    }
+    else {
+      iVar1 = 0;
+    }
+    if ((short)local_16c == -1) {
+      if (((short)local_168 != -1) && (iVar1 != 0)) {
+        FUN_100a7910(local_168,local_13c + 4,local_13c + 1,local_13c[0]);
+      }
+    }
+    else if (iVar1 != 0) {
+      FUN_100a7880(local_16c,local_13c + 4,local_13c + 1);
+    }
+    if ((char)local_160 != '\0') {
+      FUN_1001a980(local_160,iVar1,local_120);
+    }
+    if ((iVar1 != 0) && (local_16d != '\0')) {
+      *(undefined1 *)(iVar1 + 0x53) = 1;
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001ad1a call BitStream::BitStream                     <- 
+    1001ad33 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x68]
+    1001ad45 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x28] | push ecx | lea ecx, [esp + 0x68]
+    1001ad57 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x68]
+    1001ad69 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x68]
+    1001ad7b call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x34] | push ecx | lea ecx, [esp + 0x68]
+    1001ad8d call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x68]
+    1001ad9f call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x68]
+    1001adb1 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x44] | push ecx | lea ecx, [esp + 0x68]
+    1001adc3 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x68]
+    1001add5 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x68]
+    1001ade7 call BitStream::ReadBits                      <- push 1 | push 0x10 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x68]
+    1001adf9 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x68]
+    1001ae19 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x68]
+    1001ae2b call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x5c] | push ecx | lea ecx, [esp + 0x68]
+    1001ae3d call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x68]
+    1001ae4f call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x68]
+    1001ae61 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x50] | push ecx | lea ecx, [esp + 0x68]
+    1001ae73 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x68]
+    1001ae85 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x68]
+    1001ae97 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x24] | push ecx | lea ecx, [esp + 0x68]
+    1001aeee call 0x10012580                               <- mov dword ptr [ecx + 8], edx | mov ecx, dword ptr [esp + 0x34] | push eax | push ecx | mov ecx, esi
+    1001af2b call 0x100a7880                               <- push edx | lea ecx, [esp + 0x54] | push ecx | push eax | mov ecx, esi
+    1001af51 call 0x100a7910                               <- lea ecx, [esp + 0x48] | push ecx | push edx | push eax | mov ecx, esi
+    1001af67 call 0x1001a980                               <- mov ecx, dword ptr [esp + 0x1c] | push eax | push esi | push ecx
+    1001af8c call BitStream::~BitStream                    <- lea ecx, [esp + 0x5c]
+====================================================================================================
+RPC 45  RPC::SetObjectPos  1001b320  size=272
+  /* RPC id 45 */
+  void __cdecl RPC::SetObjectPos(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_134,0x10,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    if (((local_134[0] < 0x3e9) && (*(int *)(iVar1 + 4 + (uint)local_134[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 0xfa4 + (uint)local_134[0] * 4) != 0)) {
+      CPlayerPed::Unk_1009E930(local_12c,local_130,local_128);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b359 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x20]
+    1001b376 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x20]
+    1001b388 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x20]
+    1001b39a call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x20]
+    1001b3ac call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x20]
+    1001b3be call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x20]
+    1001b402 call CPlayerPed::Unk_1009E930                 <- push edx | push eax | push edx
+    1001b416 call BitStream::~BitStream                    <- lea ecx, [esp + 0x14]
+====================================================================================================
+RPC 46  RPC::SetObjectRot  1001b430  size=248
+  /* RPC id 46 */
+  void __cdecl RPC::SetObjectRot(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_130,0x10,1);
+    BitStream::ReadBits(local_12c,0x20,1);
+    BitStream::ReadBits(local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    if ((((iVar1 != 0) && (local_130[0] < 0x3e9)) &&
+        (*(int *)(iVar1 + 4 + (uint)local_130[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 0xfa4 + (uint)local_130[0] * 4) != 0)) {
+      FUN_100a7810(local_12c);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b469 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    1001b486 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x1c]
+    1001b498 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x1c]
+    1001b4aa call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    1001b4bc call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    1001b4fa call 0x100a7810                               <- mov ecx, dword ptr [eax + ecx*4 + 0xfa4] | test ecx, ecx | push eax
+    1001b50e call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 47  RPC::DestroyObject  1001b530  size=235
+  /* RPC id 47 */
+  void __cdecl RPC::DestroyObject(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    iVar2 = *(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a);
+    if ((((ushort)local_124[0] < 0x3e9) && (*(int *)(iVar1 + 4 + (local_124[0] & 0xffff) * 4) != 0))
+       && (iVar1 = *(int *)(iVar1 + 0xfa4 + (local_124[0] & 0xffff) * 4), iVar1 != 0)) {
+      if ((iVar2 != 0) && (*(int *)(iVar2 + 0x2da) == iVar1)) {
+        *(undefined4 *)(iVar2 + 0x2da) = 0;
+        *(undefined4 *)(iVar2 + 0x2e2) = 0;
+      }
+      FUN_10012500(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b56a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001b587 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001b5eb call 0x10012500                               <- push esi
+    1001b600 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 48  RPC::Unk48  1001d560  size=174
+  /* RPC id 48 */
+  void __cdecl RPC::Unk48(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_124[0] = 0;
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = g_pDownloader;
+    if ((g_pDownloader != 0) && (*(int *)(g_pDownloader + 0x217) != local_124[0])) {
+      *(int *)(g_pDownloader + 0x217) = local_124[0];
+      *(undefined1 *)(iVar1 + 0x221) = 0;
+      *(undefined1 *)(iVar1 + 0x220) = 0;
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d59b call BitStream::BitStream                     <- push ebx | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001d5b8 call BitStream::ReadBits                      <- push 0x20 | push eax | lea ecx, [esp + 0x14]
+    1001d5f3 call BitStream::~BitStream                    <- mov dword ptr [eax + 0x217], ecx | lea ecx, [esp + 8]
+====================================================================================================
+RPC 55  RPC::DeathMessage  1001d610  size=510
+  /* RPC id 55 */
+  void __cdecl RPC::DeathMessage(RPCParameters *rpcParams)
+  {
+    iVar4 = 0;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::ReadBits(&local_128,0x10,1);
+    BitStream::ReadBits(&local_12c,0x10,1);
+    BitStream::ReadBits(local_124,8,1);
+    if ((short)local_12c == -1) {
+      BitStream::~BitStream();
+      return;
+    }
+    uVar5 = (ushort)local_128;
+    if (uVar5 != 0xffff) {
+      if (*(ushort *)(iVar1 + 0x2f1c) == uVar5) {
+        if (*(uint *)(iVar1 + 0x2f36) < 0x10) {
+          local_130 = iVar1 + 0x2f22;
+        }
+        else {
+          local_130 = *(int *)(iVar1 + 0x2f22);
+        }
+        uVar2 = FUN_10003da0();
+        goto LAB_1001d755;
+      }
+      if ((uVar5 < 0x3ec) && (*(int *)(iVar1 + 0xfb4 + (local_128 & 0xffff) * 4) != 0)) {
+        local_130 = FUN_10016f00(local_128);
+        FUN_100010f0(local_128);
+        uVar2 = FUN_10015c10();
+        goto LAB_1001d755;
+      }
+    }
+    local_130 = 0;
+    uVar2 = 0;
+  LAB_1001d755:
+    if (*(ushort *)(iVar1 + 0x2f1c) == (ushort)local_12c) {
+      if (*(uint *)(iVar1 + 0x2f36) < 0x10) {
+        iVar4 = iVar1 + 0x2f22;
+        uVar3 = FUN_10003da0();
+      }
+      else {
+        iVar4 = *(int *)(iVar1 + 0x2f22);
+        uVar3 = FUN_10003da0();
+      }
+    }
+    else if (((ushort)local_12c < 0x3ec) && (*(int *)(iVar1 + 0xfb4 + (local_12c & 0xffff) * 4) != 0))
+    {
+      iVar4 = FUN_10016f00(local_12c);
+      if (*(int *)(iVar1 + 4 + (local_12c & 0xffff) * 4) == 0) {
+        uVar3 = FUN_10015c10();
+      }
+      else {
+        uVar3 = FUN_10015c10();
+      }
+    }
+    else {
+      uVar3 = 0;
+    }
+    if (g_pDeathWindow != 0) {
+      thunk_FUN_10069e60(local_130,iVar4,uVar2,uVar3,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d64c call BitStream::BitStream                     <- push ebx | push eax | push ecx | lea ecx, [esp + 0x24]
+    1001d673 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x24]
+    1001d685 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x24]
+    1001d697 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x1c] | push ecx | lea ecx, [esp + 0x24]
+    1001d6b5 call BitStream::~BitStream                    <- lea ecx, [esp + 0x18]
+    1001d70c call 0x10003da0                               <- mov ecx, dword ptr [esi + 0x2f3a]
+    1001d72f call 0x10016f00                               <- movzx ecx, di | cmp dword ptr [esi + ecx*4 + 0xfb4], ebx | push edi | mov ecx, esi
+    1001d73b call 0x100010f0                               <- push edi | mov ecx, esi
+    1001d742 call 0x10015c10                               <- mov ecx, eax
+    1001d773 call 0x10003da0                               <- mov ecx, dword ptr [esi + 0x2f3a]
+    1001d786 call 0x10003da0                               <- mov ecx, dword ptr [esi + 0x2f3a]
+    1001d7a2 call 0x10016f00                               <- push eax | mov ecx, esi
+    1001d7b3 call 0x10015c10                               <- mov ecx, dword ptr [esi]
+    1001d7bc call 0x10015c10                               <- xor ecx, ecx
+    1001d7dc call 0x10069f40                               <- push edx | push eax | push ebp | push ebx | push eax
+    1001d7f0 call BitStream::~BitStream                    <- lea ecx, [esp + 0x20]
+====================================================================================================
+RPC 56  RPC::SetPlayerMapIcon  1001a0a0  size=287
+  /* RPC id 56 */
+  void __cdecl RPC::SetPlayerMapIcon(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_134,8,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_138,8,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(&local_139,8,1);
+    CNetGame::SetMapIcon
+              (g_pNetGame,local_134[0],local_130,local_12c,local_128,local_138[0],local_124[0],
+               (uint)local_139);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a0d9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x28]
+    1001a0f6 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x28]
+    1001a108 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x28]
+    1001a11a call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x28]
+    1001a12c call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x28]
+    1001a13e call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x28]
+    1001a150 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x28]
+    1001a162 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x28]
+    1001a191 call CNetGame::SetMapIcon                     <- push ecx | mov ecx, dword ptr [esp + 0x18] | push edx | push eax | push ecx | mov ecx, dword ptr [0x1026e8dc]{g_pNetGame}
+    1001a1a5 call BitStream::~BitStream                    <- lea ecx, [esp + 0x1c]
+====================================================================================================
+RPC 57  RPC::RemoveVehicleComponent  1001bed0  size=214
+  /* RPC id 57 */
+  void __cdecl RPC::RemoveVehicleComponent(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if (iVar1 != 0) {
+      BitStream::ReadBits(local_128,0x10,1);
+      BitStream::ReadBits(local_124,0x10,1);
+      if ((local_128[0] < 2000) && (*(int *)(iVar1 + 0x3074 + (uint)local_128[0] * 4) != 0)) {
+        FUN_100b7810(local_124[0]);
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bf0a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    1001bf39 call BitStream::ReadBits                      <- lea ecx, [esp + 0xc] | push 1 | push 0x10 | push edx
+    1001bf4b call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x18]
+    1001bf77 call 0x100b7810                               <- test ecx, ecx | mov ecx, dword ptr [esp + 8] | push ecx | mov ecx, eax
+    1001bf8b call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 64  RPC::Unk64  1001a010  size=132
+  /* RPC id 64 */
+  void __cdecl RPC::Unk64(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a049 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001a066 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    1001a07a call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 65  RPC::LinkVehicleToInterior  10019840  size=181
+  /* RPC id 65 */
+  void __cdecl RPC::LinkVehicleToInterior(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    FUN_1001e3b0(local_124[0],local_125);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019879 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    10019896 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    100198a8 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    100198c7 call 0x1001e3b0                               <- mov ecx, dword ptr [eax + 0xc] | push edx | push eax
+    100198db call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 66  RPC::SetPlayerArmour  1001a470  size=167
+  /* RPC id 66 */
+  void __cdecl RPC::SetPlayerArmour(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    CPlayerPed::Unk_100AB520(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a4bf call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001a4dc call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x14]
+    1001a4e8 call CPlayerPed::Unk_100AB520                 <- mov ecx, dword ptr [esi] | push edx
+    1001a4fc call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 67  RPC::SetPlayerArmedWeapon  10018770  size=174
+  /* RPC id 67 */
+  void __cdecl RPC::SetPlayerArmedWeapon(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = CGame::FindPlayerPed();
+    if (((iVar1 != 0) && (BitStream::ReadBits(local_124,0x20,1), -1 < local_124[0])) &&
+       (local_124[0] < 0x2f)) {
+      FUN_100ab7d0(local_124[0],0);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100187aa call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    100187c0 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    100187d8 call BitStream::ReadBits                      <- lea ecx, [esp + 8] | push 1 | push 0x20 | push eax
+    100187ef call 0x100ab7d0                               <- push 0 | push eax | mov ecx, esi
+    10018803 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 68  RPC::SetSpawnInfo  10017870  size=162
+  /* RPC id 68 */
+  void __cdecl RPC::SetSpawnInfo(RPCParameters *rpcParams)
+  {
+    PLAYER_SPAWN_INFO local_150 [7];
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::Read(local_150,0x2e);
+    CLocalPlayer::SetSpawnInfo(*(CLocalPlayer **)(iVar1 + 0x2f3a),local_150);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100178aa call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x40]
+    100178d3 call BitStream::Read                          <- mov esi, dword ptr [ecx + 8] | push 0x2e | push edx | lea ecx, [esp + 0x3c]
+    100178e3 call CLocalPlayer::SetSpawnInfo               <- mov ecx, dword ptr [esi + 0x2f3a] | push eax
+    100178f7 call BitStream::~BitStream                    <- lea ecx, [esp + 0x34]
+====================================================================================================
+RPC 69  RPC::SetPlayerTeam  10019020  size=235
+  /* RPC id 69 */
+  void __cdecl RPC::SetPlayerTeam(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    if (local_124[0] == *(ushort *)(iVar1 + 0x2f1c)) {
+      *(undefined1 *)(*(int *)(iVar1 + 0x2f3a) + 0x10c) = local_125;
+    }
+    else if (((local_124[0] < 0x3ed) &&
+             (piVar2 = *(int **)(iVar1 + 4 + (uint)local_124[0] * 4), piVar2 != (int *)0x0)) &&
+            (iVar1 = *piVar2, iVar1 != 0)) {
+      *(undefined1 *)(iVar1 + 0x109) = local_125;
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001905a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    10019085 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x18]
+    10019097 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x18]
+    100190f0 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 70  RPC::PutPlayerInVehicle  10018f10  size=263
+  /* RPC id 70 */
+  void __cdecl RPC::PutPlayerInVehicle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    iVar1 = FUN_1001e470(local_124[0]);
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if (local_124[0] < 2000) {
+      if (*(int *)(iVar2 + 0x3074 + (uint)local_124[0] * 4) != 0) {
+        iVar2 = *(int *)(iVar2 + 0x1134 + (uint)local_124[0] * 4);
+        goto LAB_10018fcd;
+      }
+    }
+    iVar2 = 0;
+  LAB_10018fcd:
+    if ((iVar1 != 0) && (iVar2 != 0)) {
+      uVar3 = (uint)local_125;
+      CGame::FindPlayerPed(iVar1,uVar3);
+      FUN_100aba00(iVar1,uVar3);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018f49 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    10018f66 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    10018f78 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    10018f92 call 0x1001e470                               <- mov ecx, dword ptr [eax + 0xc] | push edx
+    10018fe2 call CGame::FindPlayerPed                     <- test ecx, ecx | movzx ecx, byte ptr [esp + 3] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame} | push eax
+    10018fe9 call 0x100aba00                               <- mov ecx, eax
+    10018ffd call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 71  RPC::RemovePlayerFromVehicle  10017920  size=140
+  /* RPC id 71 */
+  void __cdecl RPC::RemovePlayerFromVehicle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    FUN_100abc50();
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10017959 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0xc]
+    1001797f call 0x100abc50                               <- mov ecx, dword ptr [eax + 0x3de] | mov eax, dword ptr [ecx + 8] | mov ecx, dword ptr [eax]
+    10017992 call BitStream::~BitStream                    <- lea ecx, [esp]
+====================================================================================================
+RPC 72  RPC::SetPlayerColor  10019110  size=235
+  /* RPC id 72 */
+  void __cdecl RPC::SetPlayerColor(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    if (local_128[0] == *(ushort *)(iVar1 + 0x2f1c)) {
+      FUN_10003d50(local_124[0]);
+    }
+    else if (((local_128[0] < 0x3ed) &&
+             (piVar2 = *(int **)(iVar1 + 4 + (uint)local_128[0] * 4), piVar2 != (int *)0x0)) &&
+            (*piVar2 != 0)) {
+      FUN_10015be0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001914a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    10019175 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x18]
+    10019187 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x18]
+    100191a8 call 0x10003d50                               <- mov ecx, dword ptr [esi + 0x2f3a] | push edx
+    100191cc call 0x10015be0                               <- mov ecx, dword ptr [esi] | test ecx, ecx | push edx
+    100191e0 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 73  RPC::DisplayGameText  10019200  size=260
+  /* RPC id 73 */
+  void __cdecl RPC::DisplayGameText(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    puVar2 = local_118;
+    for (iVar1 = 0x40; iVar1 != 0; iVar1 = iVar1 + -1) {
+      *puVar2 = 0;
+      puVar2 = puVar2 + 1;
+    }
+    local_c = 0;
+    BitStream::ReadBits(local_234,0x20,1);
+    BitStream::ReadBits(&local_238,0x20,1);
+    BitStream::ReadBits(&local_23c,0x20,1);
+    if ((0 < local_23c) && (local_23c < 0xc9)) {
+      BitStream::Read(local_118,local_23c);
+      *(undefined1 *)((int)local_118 + local_23c) = 0;
+      FUN_100a05d0(local_118,local_238,local_234[0]);
+    }
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001923c call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    10019269 call BitStream::ReadBits                      <- push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    1001927b call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x1c]
+    1001928d call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    100192af call BitStream::Read                          <- push eax | push eax | lea ecx, [esp + 0x18]
+    100192d8 call 0x100a05d0                               <- push edx | mov byte ptr [esp + ecx + 0x12c], 0 | push eax | lea ecx, [esp + 0x130] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    100192ec call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 74  RPC::ForceClassSelection  10017a00  size=31
+  /* RPC id 74 */
+  void __cdecl RPC::ForceClassSelection(RPCParameters *rpcParams)
+  {
+    *(undefined4 *)(*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a) + 0x2fa) = 1;
+    return;
+  }
+  --- calls:
+====================================================================================================
+RPC 75  RPC::AttachObjectToPlayer  1001bfb0  size=441
+  /* RPC id 75 */
+  void __cdecl RPC::AttachObjectToPlayer(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream();
+    local_c = 0;
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    BitStream::ReadBits();
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    if (((local_150 < 0x3e9) && (*(int *)(iVar1 + 4 + (uint)local_150 * 4) != 0)) &&
+       (iVar1 = *(int *)(iVar1 + 0xfa4 + (uint)local_150 * 4), iVar1 != 0)) {
+      iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+      if (local_14c == *(ushort *)(iVar2 + 0x2f1c)) {
+        piVar3 = *(int **)(iVar2 + 0x2f3a);
+      }
+      else if (((0x3ec < local_14c) ||
+               (piVar3 = *(int **)(iVar2 + 4 + (uint)local_14c * 4), piVar3 == (int *)0x0)) ||
+              (piVar3 = (int *)*piVar3, piVar3 == (int *)0x0)) goto LAB_1001c142;
+      game::ScriptCommand(&DAT_100e61f8,*(undefined4 *)(iVar1 + 0x44),*(undefined4 *)(*piVar3 + 0x44),
+                          (double)local_138,(double)local_140,(double)local_144,(double)local_148,
+                          (double)local_134,(double)local_13c);
+    }
+  LAB_1001c142:
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bfec call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x34]
+    1001c009 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x34]
+    1001c01b call BitStream::ReadBits                      <- push 1 | push 0x10 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x34]
+    1001c02d call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x34]
+    1001c03f call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x34]
+    1001c051 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x1c] | push ecx | lea ecx, [esp + 0x34]
+    1001c063 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x34]
+    1001c075 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x34]
+    1001c087 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x24] | push ecx | lea ecx, [esp + 0x34]
+    1001c13a call game::ScriptCommand                      <- push eax | push ecx | push 0x100e61f8
+    1001c151 call BitStream::~BitStream                    <- lea ecx, [esp + 0x28]
+====================================================================================================
+RPC 76  RPC::InitMenu  1001c170  size=701
+  /* RPC id 76 */
+  void __cdecl RPC::InitMenu(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (g_pNetGame != 0) {
+      iVar1 = **(int **)(g_pNetGame + 0x3de);
+      local_190 = 0;
+      BitStream::ReadBits(&local_194,8,1);
+      BitStream::ReadBits(&local_198,0x20,1);
+      BitStream::Read(local_180,0x20);
+      BitStream::ReadBits(&local_184,0x20,1);
+      BitStream::ReadBits(&local_188,0x20,1);
+      BitStream::ReadBits(&local_18c,0x20,1);
+      if (local_198 != 0) {
+        BitStream::ReadBits(&local_190,0x20,1);
+      }
+      BitStream::ReadBits(local_4c,0x20,1);
+      puVar3 = local_48;
+      iVar4 = 0xc;
+      do {
+        BitStream::ReadBits(puVar3,0x20,1);
+        puVar3 = puVar3 + 4;
+        iVar4 = iVar4 + -1;
+      } while (iVar4 != 0);
+      if (((byte)local_194 < 0x81) && (*(int *)(iVar1 + 0x200 + (local_194 & 0xff) * 4) != 0)) {
+        FUN_10007c00(local_194);
+      }
+      iVar1 = FUN_10007b30(local_194,local_180,local_184,local_188,(char)local_198 + '\x01',local_18c,
+                           local_190,local_4c);
+      if (iVar1 != 0) {
+        BitStream::Read(local_180,0x20);
+        FUN_100a6db0(0,local_180);
+        BitStream::ReadBits(&local_19d,8,1);
+        bVar2 = 0;
+        local_19c = local_19c & 0xffffff00;
+        if (local_19d != 0) {
+          do {
+            BitStream::Read(local_180,0x20);
+            FUN_100a6d80(0,local_19c,local_180);
+            bVar2 = bVar2 + 1;
+            local_19c = CONCAT31(local_19c._1_3_,bVar2);
+          } while (bVar2 < local_19d);
+        }
+        if (local_198 != 0) {
+          BitStream::Read(local_180,0x20);
+          FUN_100a6db0(1,local_180);
+          BitStream::ReadBits(&local_19d,8,1);
+          bVar2 = 0;
+          local_19c = local_19c & 0xffffff00;
+          if (local_19d != 0) {
+            do {
+              BitStream::Read(local_180,0x20);
+              FUN_100a6d80(1,local_19c,local_180);
+              bVar2 = bVar2 + 1;
+              local_19c = CONCAT31(local_19c._1_3_,bVar2);
+            } while (bVar2 < local_19d);
+          }
+        }
+      }
+      BitStream::~BitStream();
+      return;
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c1a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x4c]
+    1001c1d1 call BitStream::~BitStream                    <- lea ecx, [esp + 0x40]
+    1001c209 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x50]
+    1001c21b call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x50]
+    1001c22b call BitStream::Read                          <- push 0x20 | push eax | lea ecx, [esp + 0x4c]
+    1001c23d call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x28] | push ecx | lea ecx, [esp + 0x50]
+    1001c24f call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x50]
+    1001c261 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x50]
+    1001c27b call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x1c] | push ecx | lea ecx, [esp + 0x50]
+    1001c292 call BitStream::ReadBits                      <- push edi | push 1 | push 0x20 | push edx | lea ecx, [esp + 0x58]
+    1001c2ac call BitStream::ReadBits                      <- push 1 | push 0x20 | push esi | lea ecx, [esp + 0x58]
+    1001c2d0 call 0x10007c00                               <- movzx ecx, al | mov edx, dword ptr [ebx + ecx*4 + 0x200] | push eax | mov ecx, ebx
+    1001c306 call 0x10007b30                               <- push edx | push ecx | push edx | push eax | mov ecx, ebx
+    1001c320 call BitStream::Read                          <- lea ecx, [esp + 0x4c] | push 0x20 | push eax
+    1001c32e call 0x100a6db0                               <- lea ecx, [esp + 0x2c] | push ecx | push 0 | mov ecx, esi
+    1001c340 call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x58]
+    1001c35e call BitStream::Read                          <- push 0x20 | push eax | lea ecx, [esp + 0x54]
+    1001c371 call 0x100a6d80                               <- lea ecx, [esp + 0x2c] | push ecx | push edx | push 0 | mov ecx, esi
+    1001c397 call BitStream::Read                          <- push 0x20 | push eax | lea ecx, [esp + 0x54]
+    1001c3a5 call 0x100a6db0                               <- lea ecx, [esp + 0x2c] | push ecx | push 1 | mov ecx, esi
+    1001c3b7 call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x58]
+    1001c3db call BitStream::Read                          <- push 0x20 | push eax | lea ecx, [esp + 0x54]
+    1001c3ee call 0x100a6d80                               <- lea ecx, [esp + 0x2c] | push ecx | push edx | push 1 | mov ecx, esi
+    1001c410 call BitStream::~BitStream                    <- lea ecx, [esp + 0x4c]
+====================================================================================================
+RPC 77  RPC::ShowMenu  1001c430  size=164
+  /* RPC id 77 */
+  void __cdecl RPC::ShowMenu(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (g_pNetGame != 0) {
+      BitStream::ReadBits(local_124,8,1);
+      FUN_10007c50(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c469 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001c48f call BitStream::ReadBits                      <- lea ecx, [esp + 4] | push 1 | push 8 | push eax
+    1001c4a6 call 0x10007c50                               <- mov ecx, dword ptr [0x1026e8dc]{g_pNetGame} | mov edx, dword ptr [ecx + 0x3de] | mov ecx, dword ptr [edx] | push eax
+    1001c4ba call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 78  RPC::HideMenu  1001c4e0  size=164
+  /* RPC id 78 */
+  void __cdecl RPC::HideMenu(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (g_pNetGame != 0) {
+      BitStream::ReadBits(local_124,8,1);
+      FUN_10007cb0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c519 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001c53f call BitStream::ReadBits                      <- lea ecx, [esp + 4] | push 1 | push 8 | push eax
+    1001c556 call 0x10007cb0                               <- mov ecx, dword ptr [0x1026e8dc]{g_pNetGame} | mov edx, dword ptr [ecx + 0x3de] | mov ecx, dword ptr [edx] | push eax
+    1001c56a call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 79  RPC::CreateExplosion  1001b620  size=258
+  /* RPC id 79 */
+  void __cdecl RPC::CreateExplosion(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(&local_134,0x20,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    game::ScriptCommand("H\tfffii",(double)local_128,(double)local_130,(double)local_134,local_12c,
+                        (double)local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b659 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x20]
+    1001b676 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x20]
+    1001b688 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x20]
+    1001b69a call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x20]
+    1001b6ac call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x20]
+    1001b6be call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x20]
+    1001b6f1 call game::ScriptCommand                      <- push 0x100e620c
+    1001b708 call BitStream::~BitStream                    <- lea ecx, [esp + 0x14]
+====================================================================================================
+RPC 80  RPC::ShowPlayerNameTagForPlayer  1001b730  size=219
+  /* RPC id 80 */
+  void __cdecl RPC::ShowPlayerNameTagForPlayer(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if ((local_124[0] < 0x3ec) && (*(int *)(iVar2 + 0xfb4 + (uint)local_124[0] * 4) != 0)) {
+      piVar1 = *(int **)(iVar2 + 4 + (uint)local_124[0] * 4);
+      if (piVar1 == (int *)0x0) {
+        iVar2 = 0;
+      }
+      else {
+        iVar2 = *piVar1;
+      }
+      *(uint *)(iVar2 + 0x10) = (uint)(local_125 != '\0');
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b769 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001b786 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001b798 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    1001b7f1 call BitStream::~BitStream                    <- xor ecx, ecx | mov dword ptr [eax + 0x10], ecx | lea ecx, [esp + 8]
+====================================================================================================
+RPC 81  RPC::AttachCameraToObject  10019900  size=252
+  /* RPC id 81 */
+  void __cdecl RPC::AttachCameraToObject(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    if ((local_124[0] < 0x3e9) &&
+       (*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14) + 4 + (uint)local_124[0] * 4) != 0)) {
+      *(undefined4 *)(*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a) + 0x314) = 1;
+      iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+      if ((local_124[0] < 0x3e9) && (*(int *)(iVar1 + 4 + (uint)local_124[0] * 4) != 0)) {
+        uVar2 = *(undefined4 *)(iVar1 + 0xfa4 + (uint)local_124[0] * 4);
+      }
+      else {
+        uVar2 = 0;
+      }
+      FUN_1009cf50(uVar2);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019939 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10019956 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    100199ce call 0x1009cf50                               <- mov eax, dword ptr [eax + ecx*4 + 0xfa4] | mov ecx, dword ptr [edx + 4] | push eax
+    100199e2 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 82  RPC::InterpolateCamera  10019a00  size=409
+  /* RPC id 82 */
+  void __cdecl RPC::InterpolateCamera(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_141 = '\x01';
+    BitStream::ReadBit(&local_141);
+    BitStream::ReadBits(local_138,0x20,1);
+    BitStream::ReadBits(local_134,0x20,1);
+    BitStream::ReadBits(local_130,0x20,1);
+    BitStream::ReadBits(local_12c,0x20,1);
+    BitStream::ReadBits(local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(&local_13c,0x20,1);
+    BitStream::ReadBits(&local_140,8,1);
+    if (((byte)local_140 == 0) || (2 < (byte)local_140)) {
+      local_140 = CONCAT31(local_140._1_3_,2);
+    }
+    if (0 < local_13c) {
+      *(undefined4 *)(*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a) + 0x314) = 1;
+      if (local_141 == '\0') {
+        FUN_1009cef0(local_138,local_12c,local_13c,local_140);
+      }
+      else {
+        FUN_1009ce80(local_138,local_12c,local_13c,local_140);
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019a39 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x30]
+    10019a57 call BitStream::ReadBit                       <- push eax | lea ecx, [esp + 0x28]
+    10019a69 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x30]
+    10019a7b call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x30]
+    10019a8d call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x30]
+    10019a9f call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x20] | push ecx | lea ecx, [esp + 0x30]
+    10019ab1 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x30]
+    10019ac3 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x30]
+    10019ad5 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x30]
+    10019ae7 call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x30]
+    10019b48 call 0x1009ce80                               <- push eax | push edx | push eax | push edx
+    10019b6b call 0x1009cef0                               <- push edx | push eax | push edx | push eax
+    10019b7f call BitStream::~BitStream                    <- lea ecx, [esp + 0x24]
+====================================================================================================
+RPC 83  RPC::SelectTextDraw  1001cef0  size=247
+  /* RPC id 83 */
+  void __cdecl RPC::SelectTextDraw(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_125 = '\0';
+    local_124[0] = 0;
+    BitStream::ReadBit(&local_125);
+    BitStream::ReadBits(local_124,0x20,1);
+    if ((g_pObjEditB != (int *)0x0) && (*g_pObjEditB != 0)) {
+      FUN_1006d410(0);
+    }
+    if ((g_pObjEditA != 0) && (*(int *)(g_pObjEditA + 0x80) != 0)) {
+      FUN_100724d0(0);
+    }
+    if (local_125 == '\0') {
+      if (DAT_1026e8b0 != 0) {
+        FUN_10070e30();
+      }
+    }
+    else if (DAT_1026e8b0 != 0) {
+      FUN_10070d50(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001cf29 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001cf4f call BitStream::ReadBit                       <- push eax | lea ecx, [esp + 0xc]
+    1001cf61 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    1001cf77 call 0x1006d410                               <- mov ecx, dword ptr [0x1026e8ac]{g_pObjEditB} | test ecx, ecx | cmp dword ptr [ecx], 0 | push 0
+    1001cf92 call 0x100724d0                               <- test ecx, ecx | mov eax, dword ptr [ecx + 0x80] | push 0
+    1001cfae call 0x10070d50                               <- mov ecx, dword ptr [0x1026e8b0] | test ecx, ecx | push edx
+    1001cfb9 call 0x10070e30                               <- test ecx, ecx
+    1001cfcd call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 84  RPC::SetObjectMaterial  1001afb0  size=878
+  /* RPC id 84 */
+  void __cdecl RPC::SetObjectMaterial(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar5 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    local_c = 0;
+    BitStream::ReadBits(local_c74,0x10,1);
+    if ((local_c74[0] < 0x3e9) && (*(int *)(iVar5 + 4 + (uint)local_c74[0] * 4) != 0)) {
+      iVar5 = *(int *)(iVar5 + 0xfa4 + (uint)local_c74[0] * 4);
+    }
+    else {
+      iVar5 = 0;
+    }
+    pcVar2 = local_a30;
+    for (iVar4 = 0x40; iVar4 != 0; iVar4 = iVar4 + -1) {
+      pcVar2[0] = '\0';
+      pcVar2[1] = '\0';
+      pcVar2[2] = '\0';
+      pcVar2[3] = '\0';
+      pcVar2 = pcVar2 + 4;
+    }
+    *pcVar2 = '\0';
+    pcVar2 = local_928;
+    for (iVar4 = 0x40; iVar4 != 0; iVar4 = iVar4 + -1) {
+      pcVar2[0] = '\0';
+      pcVar2[1] = '\0';
+      pcVar2[2] = '\0';
+      pcVar2[3] = '\0';
+      pcVar2 = pcVar2 + 4;
+    }
+    *pcVar2 = '\0';
+    pcVar2 = local_b38;
+    for (iVar4 = 0x40; iVar4 != 0; iVar4 = iVar4 + -1) {
+      pcVar2[0] = '\0';
+      pcVar2[1] = '\0';
+      pcVar2[2] = '\0';
+      pcVar2[3] = '\0';
+      pcVar2 = pcVar2 + 4;
+    }
+    *pcVar2 = '\0';
+    pcVar2 = local_820;
+    for (iVar4 = 0x200; iVar4 != 0; iVar4 = iVar4 + -1) {
+      pcVar2[0] = '\0';
+      pcVar2[1] = '\0';
+      pcVar2[2] = '\0';
+      pcVar2[3] = '\0';
+      pcVar2 = pcVar2 + 4;
+    }
+    *pcVar2 = '\0';
+    local_c7b = 0;
+    local_c70 = 0;
+    BitStream::ReadBits(&local_c79,8,1);
+    if (local_c79 == '\x01') {
+      BitStream::ReadBits(&local_c7a,8,1);
+      BitStream::ReadBits(local_c78,0x10,1);
+      BitStream::ReadBits(&local_c7b,8,1);
+      BitStream::Read(local_a30,local_c7b);
+      BitStream::ReadBits(&local_c7b,8,1);
+      BitStream::Read(local_928,local_c7b);
+      BitStream::ReadBits(&local_c70,0x20,1);
+      pcVar2 = local_a30;
+      do {
+        cVar1 = *pcVar2;
+        pcVar2 = pcVar2 + 1;
+      } while (cVar1 != '\0');
+      if ((uint)((int)pcVar2 - (int)(local_a30 + 1)) < 0x20) {
+        pcVar2 = local_928;
+        do {
+          cVar1 = *pcVar2;
+          pcVar2 = pcVar2 + 1;
+        } while (cVar1 != '\0');
+        if ((uint)((int)pcVar2 - (int)(local_928 + 1)) < 0x20) {
+          uVar3 = (uint)local_c78[0];
+          if (uVar3 == 0xffff) {
+            uVar3 = 0xffffffff;
+          }
+          if (iVar5 != 0) {
+            FUN_100a7ca0(uVar3,local_c7a,local_a30,local_928,local_c70);
+          }
+        }
+      }
+    }
+    else if (local_c79 == '\x02') {
+      BitStream::ReadBits(&local_c7a,8,1);
+      BitStream::ReadBits(&local_c58,8,1);
+      BitStream::ReadBits(&local_c7b,8,1);
+      BitStream::Read(local_b38,local_c7b);
+      BitStream::ReadBits(&local_c60,8,1);
+      BitStream::ReadBits(&local_c68,8,1);
+      BitStream::ReadBits(&local_c6c,0x20,1);
+      BitStream::ReadBits(&local_c64,0x20,1);
+      BitStream::ReadBits(&local_c5c,8,1);
+      uVar8 = 0;
+      puVar7 = local_c50;
+      pcVar2 = local_820;
+      uVar6 = 0x800;
+      FUN_100534f0(pcVar2,0x800,puVar7,0);
+      FUN_10053b90(pcVar2,uVar6,puVar7,uVar8);
+      pcVar2 = local_b38;
+      do {
+        cVar1 = *pcVar2;
+        pcVar2 = pcVar2 + 1;
+      } while (cVar1 != '\0');
+      if ((uint)((int)pcVar2 - (int)(local_b38 + 1)) < 0x20) {
+        pcVar2 = local_820;
+        do {
+          cVar1 = *pcVar2;
+          pcVar2 = pcVar2 + 1;
+        } while (cVar1 != '\0');
+        local_c54 = (int)pcVar2 - (int)(local_820 + 1);
+        if ((local_c54 != 0) && (iVar5 != 0)) {
+          FUN_100a7e20(local_c7a,local_820,local_c58,local_b38,local_c60,local_c68,local_c6c,local_c64
+                       ,local_c5c);
+        }
+      }
+    }
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001afed call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x44]
+    1001b018 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x44]
+    1001b09c call BitStream::ReadBits                      <- push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b0ba call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x16] | push ecx | lea ecx, [esp + 0x44]
+    1001b0cc call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x44]
+    1001b0de call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b0f5 call BitStream::Read                          <- movzx ecx, byte ptr [esp + 0xd] | push ecx | push edx | lea ecx, [esp + 0x40]
+    1001b107 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b11e call BitStream::Read                          <- movzx ecx, byte ptr [esp + 0xd] | push ecx | push edx | lea ecx, [esp + 0x40]
+    1001b130 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x44]
+    1001b1a7 call 0x100a7ca0                               <- lea ecx, [esp + 0x260] | push ecx | push edx | push eax | mov ecx, esi
+    1001b1c6 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b1d8 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0x38] | push ecx | lea ecx, [esp + 0x44]
+    1001b1ea call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x44]
+    1001b201 call BitStream::Read                          <- push eax | lea ecx, [esp + 0x154] | push ecx | lea ecx, [esp + 0x40]
+    1001b213 call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x44]
+    1001b225 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b237 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x24] | push ecx | lea ecx, [esp + 0x44]
+    1001b249 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x44]
+    1001b25b call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x44]
+    1001b274 call 0x100534f0                               <- push 0 | lea ecx, [esp + 0x3c] | push ecx | push 0x800 | push edx
+    1001b27b call 0x10053b90                               <- mov ecx, eax
+    1001b2f1 call 0x100a7e20                               <- push eax | lea ecx, [esp + 0x484] | push ecx | push edx | mov ecx, esi
+    1001b305 call BitStream::~BitStream                    <- lea ecx, [esp + 0x38]
+====================================================================================================
+RPC 85  RPC::GangZoneStopFlash  1001cbb0  size=164
+  /* RPC id 85 */
+  void __cdecl RPC::GangZoneStopFlash(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x18) != 0) {
+      BitStream::ReadBits(local_124,0x10,1);
+      FUN_10002200(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001cbea call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001cc19 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x14]
+    1001cc25 call 0x10002200                               <- push eax | mov ecx, esi
+    1001cc39 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 86  RPC::ApplyAnimation  1001a260  size=516
+  /* RPC id 86 */
+  void __cdecl RPC::ApplyAnimation(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    puVar3 = local_218;
+    for (iVar2 = 0x40; iVar2 != 0; iVar2 = iVar2 + -1) {
+      *puVar3 = 0;
+      puVar3 = puVar3 + 1;
+    }
+    puVar3 = local_118;
+    for (iVar2 = 0x40; iVar2 != 0; iVar2 = iVar2 + -1) {
+      *puVar3 = 0;
+      puVar3 = puVar3 + 1;
+    }
+    local_c = 0;
+    BitStream::ReadBits(local_33c,0x10,1);
+    BitStream::ReadBits(&local_342,8,1);
+    BitStream::Read(local_218,local_342);
+    BitStream::ReadBits(&local_341,8,1);
+    BitStream::Read(local_118,local_341);
+    BitStream::ReadBits(local_334,0x20,1);
+    BitStream::ReadBit(&local_340);
+    BitStream::ReadBit(&local_33f);
+    BitStream::ReadBit(&local_33d);
+    BitStream::ReadBit(&local_33e);
+    BitStream::ReadBits(&local_338,0x20,1);
+    *(undefined1 *)((int)local_218 + (uint)local_342) = 0;
+    *(undefined1 *)((int)local_118 + (uint)local_341) = 0;
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar2 != 0) {
+      if (local_33c[0] == *(ushort *)(iVar2 + 0x2f1c)) {
+        piVar1 = *(int **)(iVar2 + 0x2f3a);
+      }
+      else {
+        if ((((0x3eb < local_33c[0]) || (*(int *)(iVar2 + 0xfb4 + (uint)local_33c[0] * 4) == 0)) ||
+            (piVar1 = *(int **)(iVar2 + 4 + (uint)local_33c[0] * 4), piVar1 == (int *)0x0)) ||
+           (piVar1 = (int *)*piVar1, piVar1 == (int *)0x0)) goto LAB_1001a43d;
+        *(undefined4 *)((int)piVar1 + 0x1cd) = 1;
+      }
+      if (*piVar1 != 0) {
+        FUN_100ac9a0(local_118,local_218,local_334[0],local_340,local_33f,local_33d,local_33e,
+                     local_338);
+      }
+    }
+  LAB_1001a43d:
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a29c call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x24]
+    1001a2d7 call BitStream::ReadBits                      <- push 0x10 | push eax | lea ecx, [esp + 0x24]
+    1001a2e9 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xe] | push ecx | lea ecx, [esp + 0x24]
+    1001a300 call BitStream::Read                          <- push edx | push eax | lea ecx, [esp + 0x20]
+    1001a312 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xf] | push ecx | lea ecx, [esp + 0x24]
+    1001a329 call BitStream::Read                          <- push edx | push eax | lea ecx, [esp + 0x20]
+    1001a33b call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x1c] | push ecx | lea ecx, [esp + 0x24]
+    1001a349 call BitStream::ReadBit                       <- push edx | lea ecx, [esp + 0x1c]
+    1001a357 call BitStream::ReadBit                       <- push eax | lea ecx, [esp + 0x1c]
+    1001a365 call BitStream::ReadBit                       <- lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x1c]
+    1001a373 call BitStream::ReadBit                       <- push edx | lea ecx, [esp + 0x1c]
+    1001a385 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x24]
+    1001a438 call 0x100ac9a0                               <- push edx | push eax | push edx | push eax
+    1001a44c call BitStream::~BitStream                    <- lea ecx, [esp + 0x18]
+====================================================================================================
+RPC 87  RPC::ClearAnimations  10017eb0  size=262
+  /* RPC id 87 */
+  void __cdecl RPC::ClearAnimations(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_164,0x10,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar1 != 0) {
+      if (local_164[0] == *(ushort *)(iVar1 + 0x2f1c)) {
+        piVar2 = *(int **)(iVar1 + 0x2f3a);
+      }
+      else {
+        if ((((0x3eb < local_164[0]) || (*(int *)(iVar1 + 0xfb4 + (uint)local_164[0] * 4) == 0)) ||
+            (piVar2 = *(int **)(iVar1 + 4 + (uint)local_164[0] * 4), piVar2 == (int *)0x0)) ||
+           (piVar2 = (int *)*piVar2, piVar2 == (int *)0x0)) goto LAB_10017f8d;
+        *(undefined4 *)((int)piVar2 + 0x1cd) = 0;
+      }
+      if (*piVar2 != 0) {
+        CEntity::GetMatrix(local_160);
+        CPlayerPed::Unk_1009E930(local_130,local_12c,local_128);
+      }
+    }
+  LAB_10017f8d:
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10017ee9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x50]
+    10017f06 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x50]
+    10017f71 call CEntity::GetMatrix                       <- push eax | mov ecx, esi
+    10017f87 call CPlayerPed::Unk_1009E930                 <- push ecx | push edx | push eax | mov ecx, esi
+    10017f9c call BitStream::~BitStream                    <- lea ecx, [esp + 0x44]
+====================================================================================================
+RPC 88  RPC::SetPlayerSpecialAction  10017fc0  size=168
+  /* RPC id 88 */
+  void __cdecl RPC::SetPlayerSpecialAction(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,8,1);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) != 0) {
+      CLocalPlayer::Unk_100030C0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10017ff9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10018016 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x10]
+    1001803a call CLocalPlayer::Unk_100030C0               <- mov ecx, dword ptr [esp] | push ecx | mov ecx, eax
+    1001804e call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 89  RPC::SetPlayerFightingStyle  10018070  size=251
+  /* RPC id 89 */
+  void __cdecl RPC::SetPlayerFightingStyle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_125 = 0;
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar1 != 0) {
+      if (local_124[0] == *(ushort *)(iVar1 + 0x2f1c)) {
+        piVar3 = *(int **)(iVar1 + 0x2f3a);
+      }
+      else {
+        if ((0x3eb < local_124[0]) || (*(int *)(iVar1 + 0xfb4 + (uint)local_124[0] * 4) == 0))
+        goto LAB_10018142;
+        puVar2 = *(undefined4 **)(iVar1 + 4 + (uint)local_124[0] * 4);
+        if (puVar2 == (undefined4 *)0x0) {
+          piVar3 = (int *)0x0;
+        }
+        else {
+          piVar3 = (int *)*puVar2;
+        }
+      }
+      if (*piVar3 != 0) {
+        FUN_100ad840(local_125);
+      }
+    }
+  LAB_10018142:
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100180a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    100180cb call BitStream::ReadBits                      <- push 0x10 | push eax | lea ecx, [esp + 0x14]
+    100180dd call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    1001813d call 0x100ad840                               <- mov ecx, dword ptr [eax] | test ecx, ecx | push edx
+    10018151 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 90  RPC::SetPlayerVelocity  10018170  size=248
+  /* RPC id 90 */
+  void __cdecl RPC::SetPlayerVelocity(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = CGame::FindPlayerPed();
+    if (iVar1 != 0) {
+      iVar1 = FUN_100acfd0();
+      if (iVar1 != 0) {
+        uVar2 = FUN_100ab540();
+        FUN_100ab560(uVar2 ^ 3);
+      }
+      FUN_1009e600(local_12c,local_128,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100181aa call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    100181c7 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    100181d9 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x1c]
+    100181eb call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    100181f6 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10018203 call 0x100acfd0                               <- mov ecx, esi
+    1001820e call 0x100ab540                               <- mov ecx, esi
+    10018219 call 0x100ab560                               <- push eax | mov ecx, esi
+    10018239 call 0x1009e600                               <- mov dword ptr [eax], ecx | mov ecx, dword ptr [esp + 0x18] | mov dword ptr [eax + 8], ecx | mov ecx, esi
+    1001824d call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 91  RPC::SetVehicleVelocity  10018270  size=368
+  /* RPC id 91 */
+  void __cdecl RPC::SetVehicleVelocity(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_12d = '\0';
+    BitStream::ReadBits(&local_12d,8,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    iVar3 = CGame::FindPlayerPed();
+    if (iVar3 != 0) {
+      iVar3 = CPlayerPed::Unk_100AB5E0();
+      if (iVar3 != 0) {
+        uVar4 = CPlayerPed::GetGtaVehicle();
+        uVar2 = CVehiclePool::FindIDFromGtaPtr(uVar4);
+        if ((((uVar2 != 0xffff) && (uVar2 < 2000)) &&
+            (*(int *)(iVar1 + 0x3074 + (uint)uVar2 * 4) != 0)) &&
+           (*(int *)(iVar1 + 0x1134 + (uint)uVar2 * 4) != 0)) {
+          if (local_12d == '\0') {
+            FUN_1009e600(local_12c,local_128,local_124[0]);
+          }
+          else if (local_12d == '\x01') {
+            FUN_1009e750(local_12c,local_128,local_124[0]);
+          }
+        }
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100182ab call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x24]
+    100182cd call BitStream::ReadBits                      <- push 8 | push eax | lea ecx, [esp + 0x24]
+    100182df call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x24]
+    100182f1 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x24]
+    10018303 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x24]
+    1001831d call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8dc]{g_pNetGame} | mov edx, dword ptr [ecx + 0x3de] | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    1001832e call CPlayerPed::Unk_100AB5E0                 <- mov ecx, esi
+    10018339 call CPlayerPed::GetGtaVehicle                <- mov ecx, esi
+    10018341 call CVehiclePool::FindIDFromGtaPtr           <- push eax | mov ecx, edi
+    1001838c call 0x1009e600                               <- 
+    100183b0 call 0x1009e750                               <- 
+    100183c4 call BitStream::~BitStream                    <- lea ecx, [esp + 0x18]
+====================================================================================================
+RPC 92  RPC::Unk92  10018570  size=166
+  /* RPC id 92 */
+  void __cdecl RPC::Unk92(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = CGame::FindPlayerPed();
+    if (iVar1 != 0) {
+      game::ScriptCommand(&DAT_100e6220,0,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100185a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    100185c6 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    100185d1 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    100185e5 call game::ScriptCommand                      <- mov ecx, dword ptr [esp] | push ecx | push 0 | push 0x100e6220
+    100185fc call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 98  RPC::Unk98  10018490  size=219
+  /* RPC id 98 */
+  void __cdecl RPC::Unk98(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,8,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if ((local_128[0] < 2000) && (*(int *)(iVar1 + 0x3074 + (uint)local_128[0] * 4) != 0)) {
+      iVar2 = *(int *)(iVar1 + 0x1134 + (uint)local_128[0] * 4);
+    }
+    else {
+      iVar2 = 0;
+    }
+    if ((iVar1 != 0) && (iVar2 != 0)) {
+      FUN_100b70b0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100184c9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    100184e6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    100184f8 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    1001853d call 0x100b70b0                               <- test ecx, ecx | push edx
+    10018551 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 99  RPC::MoveObject  1001b810  size=427
+  /* RPC id 99 */
+  void __cdecl RPC::MoveObject(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_14c,0x10,1);
+    BitStream::ReadBits(local_12c,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(local_128,0x20,1);
+    BitStream::ReadBits(&local_140,0x20,1);
+    BitStream::ReadBits(&local_144,0x20,1);
+    BitStream::ReadBits(&local_148,0x20,1);
+    BitStream::ReadBits(&local_130,0x20,1);
+    BitStream::ReadBits(&local_13c,0x20,1);
+    BitStream::ReadBits(&local_138,0x20,1);
+    BitStream::ReadBits(&local_134,0x20,1);
+    if ((((g_pObjEditA == 0) || (*(int *)(g_pObjEditA + 0x80) == 0)) ||
+        (*(ushort *)(g_pObjEditA + 0x88) != local_14c[0])) &&
+       (((iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14), local_14c[0] < 0x3e9 &&
+         (*(int *)(iVar1 + 4 + (uint)local_14c[0] * 4) != 0)) &&
+        (*(int *)(iVar1 + 0xfa4 + (uint)local_14c[0] * 4) != 0)))) {
+      FUN_100a9340(local_140,local_144,local_148,local_130,local_13c,local_138,local_134);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b849 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x38]
+    1001b866 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x38]
+    1001b878 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x28] | push ecx | lea ecx, [esp + 0x38]
+    1001b88a call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x38]
+    1001b89c call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x38]
+    1001b8ae call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x38]
+    1001b8c0 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x38]
+    1001b8d2 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x38]
+    1001b8e4 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x24] | push ecx | lea ecx, [esp + 0x38]
+    1001b8f6 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x38]
+    1001b908 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x38]
+    1001b91a call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x20] | push ecx | lea ecx, [esp + 0x38]
+    1001b98d call 0x100a9340                               <- push eax | push edx | push eax | push edx
+    1001b9a1 call BitStream::~BitStream                    <- lea ecx, [esp + 0x2c]
+====================================================================================================
+RPC 104  RPC::EnableStuntBonus  10017670  size=142
+  /* RPC id 104 */
+  void __cdecl RPC::EnableStuntBonus(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBit(local_124);
+    FUN_100a0e10(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100176a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    100176c1 call BitStream::ReadBit                       <- push eax | lea ecx, [esp + 8]
+    100176d0 call 0x100a0e10                               <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    100176e4 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 105  RPC::TextDrawSetString  1001c810  size=268
+  /* RPC id 105 */
+  void __cdecl RPC::TextDrawSetString(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_448 = 0;
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x20);
+    if (iVar1 != 0) {
+      BitStream::ReadBits(local_444,0x10,1);
+      BitStream::ReadBits(&local_448,0x10,1);
+      if ((ushort)local_448 < 0x321) {
+        BitStream::Read(local_32c,local_448 & 0xffff);
+        local_32c[local_448 & 0xffff] = 0;
+        if (((local_444[0] < 0x900) && (*(int *)(iVar1 + (uint)local_444[0] * 4) != 0)) &&
+           (*(int *)(iVar1 + 0x2400 + (uint)local_444[0] * 4) != 0)) {
+          FUN_100b26d0(local_32c);
+        }
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c84a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    1001c881 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x18]
+    1001c893 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x18]
+    1001c8b2 call BitStream::Read                          <- movzx ecx, ax | push ecx | push edx | lea ecx, [esp + 0x14]
+    1001c8ed call 0x100b26d0                               <- lea ecx, [esp + 0x120] | push ecx | mov ecx, eax
+    1001c901 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 108  RPC::GangZoneCreate  1001c920  size=283
+  /* RPC id 108 */
+  void __cdecl RPC::GangZoneCreate(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x18) != 0) {
+      BitStream::ReadBits(&local_128,0x10,1);
+      BitStream::ReadBits(&local_130,0x20,1);
+      BitStream::ReadBits(&local_138,0x20,1);
+      BitStream::ReadBits(&local_12c,0x20,1);
+      BitStream::ReadBits(local_124,0x20,1);
+      BitStream::ReadBits(&local_134,0x20,1);
+      FUN_10002160(local_128,local_130,local_138,local_12c,local_124[0],local_134);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c95a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x28]
+    1001c98d call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x28]
+    1001c99f call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x28]
+    1001c9b1 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x28]
+    1001c9c3 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x28]
+    1001c9d5 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x28]
+    1001c9e7 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x28]
+    1001ca0c call 0x10002160                               <- push ecx | mov ecx, dword ptr [esp + 0x20] | push edx | push eax | push ecx | mov ecx, esi
+    1001ca20 call BitStream::~BitStream                    <- lea ecx, [esp + 0x1c]
+====================================================================================================
+RPC 111  RPC::ToggleWidescreen  100183e0  size=174
+  /* RPC id 111 */
+  void __cdecl RPC::ToggleWidescreen(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_121,8,1);
+    CChat::AddInfoMessage(g_pChat,"Widescreen = %i",local_121[0]);
+    game::ScriptCommand(&DAT_100e61e4,local_121[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018419 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10018436 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x10]
+    1001844d call CChat::AddInfoMessage                    <- movzx ecx, byte ptr [esp + 3] | push ecx | push 0x100e63bc"Widescreen = %i" | push edx
+    1001845d call game::ScriptCommand                      <- push eax | push 0x100e61e4
+    10018474 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 112  RPC::PlayCrimeReport  10018960  size=309
+  /* RPC id 112 */
+  void __cdecl RPC::PlayCrimeReport(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_140 = 0;
+    local_13c = 0;
+    local_134 = 0;
+    local_138 = 0;
+    BitStream::ReadBits(local_130,0x10,1);
+    BitStream::ReadBits(&local_140,0x20,1);
+    BitStream::ReadBits(&local_13c,0x20,1);
+    BitStream::ReadBits(&local_134,0x20,1);
+    BitStream::ReadBits(&local_138,0x20,1);
+    BitStream::ReadBits(local_12c,0x20,1);
+    BitStream::ReadBits(local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    FUN_100a1060(local_138,local_12c,local_140,local_13c,local_134);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001899b call BitStream::BitStream                     <- push esi | push eax | push ecx | lea ecx, [esp + 0x30]
+    100189c4 call BitStream::ReadBits                      <- lea ecx, [esp + 0x30]
+    100189d6 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x30]
+    100189e8 call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x30]
+    100189fa call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x30]
+    10018a0c call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x14] | push ecx | lea ecx, [esp + 0x30]
+    10018a1e call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x30]
+    10018a30 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x30]
+    10018a42 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x28] | push ecx | lea ecx, [esp + 0x30]
+    10018a66 call 0x100a1060                               <- push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame} | push edx | push eax
+    10018a7a call BitStream::~BitStream                    <- lea ecx, [esp + 0x24]
+====================================================================================================
+RPC 113  RPC::SetPlayerAttachedObject  10018820  size=317
+  /* RPC id 113 */
+  void __cdecl RPC::SetPlayerAttachedObject(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    puVar3 = local_154;
+    for (iVar2 = 0xd; iVar2 != 0; iVar2 = iVar2 + -1) {
+      *puVar3 = 0;
+      puVar3 = puVar3 + 1;
+    }
+    BitStream::ReadBits(local_15c,0x10,1);
+    BitStream::ReadBits(&local_158,0x20,1);
+    BitStream::ReadBit(&local_15d);
+    if (local_15d != '\0') {
+      BitStream::Read(local_154,0x34);
+    }
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar2 != 0) {
+      if (local_15c[0] == *(ushort *)(iVar2 + 0x2f1c)) {
+        piVar1 = *(int **)(iVar2 + 0x2f3a);
+      }
+      else {
+        if ((0x3eb < local_15c[0]) || (*(int *)(iVar2 + 0xfb4 + (uint)local_15c[0] * 4) == 0))
+        goto LAB_10018932;
+        puVar3 = *(undefined4 **)(iVar2 + 4 + (uint)local_15c[0] * 4);
+        if (puVar3 == (undefined4 *)0x0) {
+          piVar1 = (int *)0x0;
+        }
+        else {
+          piVar1 = (int *)*puVar3;
+        }
+      }
+      if (*piVar1 != 0) {
+        if (local_15d == '\0') {
+          FUN_100ae5c0(local_158);
+        }
+        else {
+          FUN_100b0280(local_158,local_154);
+        }
+      }
+    }
+  LAB_10018932:
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001885b call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x54]
+    10018885 call BitStream::ReadBits                      <- push 0x10 | push eax | lea ecx, [esp + 0x54]
+    10018897 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x18] | push ecx | lea ecx, [esp + 0x54]
+    100188a5 call BitStream::ReadBit                       <- push edx | lea ecx, [esp + 0x4c]
+    100188bd call BitStream::Read                          <- push 0x34 | push eax | lea ecx, [esp + 0x50]
+    10018920 call 0x100ae5c0                               <- test ecx, ecx | push eax
+    1001892d call 0x100b0280                               <- push edx | push eax
+    10018941 call BitStream::~BitStream                    <- lea ecx, [esp + 0x48]
+====================================================================================================
+RPC 120  RPC::GangZoneDestroy  1001ca40  size=164
+  /* RPC id 120 */
+  void __cdecl RPC::GangZoneDestroy(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x18) != 0) {
+      BitStream::ReadBits(local_124,0x10,1);
+      FUN_10002220(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001ca7a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001caa9 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x14]
+    1001cab5 call 0x10002220                               <- push eax | mov ecx, esi
+    1001cac9 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 121  RPC::GangZoneFlash  1001caf0  size=187
+  /* RPC id 121 */
+  void __cdecl RPC::GangZoneFlash(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x18) != 0) {
+      BitStream::ReadBits(&local_128,0x10,1);
+      BitStream::ReadBits(local_124,0x20,1);
+      FUN_100021e0(local_128,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001cb2a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    1001cb59 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x18]
+    1001cb6b call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x18]
+    1001cb7c call 0x100021e0                               <- mov ecx, dword ptr [esp + 8] | push ecx | push edx | mov ecx, esi
+    1001cb90 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 122  RPC::StopObject  1001b9c0  size=185
+  /* RPC id 122 */
+  void __cdecl RPC::StopObject(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    if (((local_124[0] < 0x3e9) && (*(int *)(iVar1 + 4 + (uint)local_124[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 0xfa4 + (uint)local_124[0] * 4) != 0)) {
+      FUN_100a77a0();
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001b9f9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001ba16 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    1001ba4b call 0x100a77a0                               <- mov edx, dword ptr [eax + ecx*4 + 4] | mov ecx, dword ptr [eax + ecx*4 + 0xfa4] | test ecx, ecx
+    1001ba5f call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 123  RPC::SetNumberPlate  1001bb40  size=281
+  /* RPC id 123 */
+  void __cdecl RPC::SetNumberPlate(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_144 = 0;
+    local_140 = 0;
+    local_13c = 0;
+    local_138 = 0;
+    local_134 = 0;
+    local_130 = 0;
+    local_12c = 0;
+    local_128 = 0;
+    local_149 = 0;
+    local_124 = 0;
+    BitStream::ReadBits(local_148,0x10,1);
+    BitStream::ReadBits(&local_149,8,1);
+    if (local_149 < 0x21) {
+      BitStream::Read(&local_144,local_149);
+      iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+      if (((iVar1 != 0) && (local_148[0] < 2000)) &&
+         (*(int *)(iVar1 + 0x3074 + (uint)local_148[0] * 4) != 0)) {
+        FUN_100b78b0(&local_144);
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bb79 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x38]
+    1001bbc1 call BitStream::ReadBits                      <- push ecx | lea ecx, [esp + 0x38]
+    1001bbd3 call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x38]
+    1001bbed call BitStream::Read                          <- push eax | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x34]
+    1001bc2b call 0x100b78b0                               <- mov edx, dword ptr [eax + ecx*4 + 0x3074] | mov ecx, dword ptr [eax + ecx*4 + 0x1134] | push edx
+    1001bc3f call BitStream::~BitStream                    <- lea ecx, [esp + 0x2c]
+====================================================================================================
+RPC 124  RPC::TogglePlayerSpectating  1001bc60  size=165
+  /* RPC id 124 */
+  void __cdecl RPC::TogglePlayerSpectating(RPCParameters *rpcParams)
+  {
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    CLocalPlayer::SetSpectating(*(CLocalPlayer **)(iVar1 + 0x2f3a),local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bca9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001bcc6 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x14]
+    1001bcd6 call CLocalPlayer::SetSpectating              <- mov ecx, dword ptr [esi + 0x2f3a] | push edx
+    1001bcea call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 125  RPC::Unk125  100179f0  size=1
+  /* RPC id 125 */
+  void __cdecl RPC::Unk125(RPCParameters *rpcParams)
+  {
+    return;
+  }
+  --- calls:
+====================================================================================================
+RPC 126  RPC::PlayerSpectatePlayer  1001bd10  size=213
+  /* RPC id 126 */
+  void __cdecl RPC::PlayerSpectatePlayer(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    if (local_125 == '\x02') {
+      local_125 = '\x0f';
+    }
+    else if (local_125 == '\x03') {
+      local_125 = '\x0e';
+    }
+    else {
+      local_125 = '\x04';
+    }
+    *(char *)(*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a) + 0x30e) = local_125;
+    FUN_100040d0(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bd49 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001bd66 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001bd78 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    1001bdb7 call 0x100040d0                               <- mov ecx, dword ptr [eax + 0x3de] | mov eax, dword ptr [ecx + 8] | mov ecx, dword ptr [eax + 0x2f3a] | mov byte ptr [ecx + 0x30e], dl | push edx
+    1001bdcb call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 127  RPC::PlayerSpectateVehicle  1001bdf0  size=213
+  /* RPC id 127 */
+  void __cdecl RPC::PlayerSpectateVehicle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(&local_125,8,1);
+    if (local_125 == '\x02') {
+      local_125 = '\x0f';
+    }
+    else if (local_125 == '\x03') {
+      local_125 = '\x0e';
+    }
+    else {
+      local_125 = '\x03';
+    }
+    *(char *)(*(int *)(*(int *)(*(int *)(g_pNetGame + 0x3de) + 8) + 0x2f3a) + 0x30e) = local_125;
+    FUN_10004080(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001be29 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001be46 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001be58 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 0xb] | push ecx | lea ecx, [esp + 0x14]
+    1001be97 call 0x10004080                               <- mov ecx, dword ptr [eax + 0x3de] | mov eax, dword ptr [ecx + 8] | mov ecx, dword ptr [eax + 0x2f3a] | mov byte ptr [ecx + 0x30e], dl | push edx
+    1001beab call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 133  RPC::SetPlayerWantedLevel  1001c590  size=156
+  /* RPC id 133 */
+  void __cdecl RPC::SetPlayerWantedLevel(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (g_pGame != 0) {
+      BitStream::ReadBits(local_124,8,1);
+      CGame::Unk_100A0CF0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c5c9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001c5ef call BitStream::ReadBits                      <- lea ecx, [esp + 4] | push 1 | push 8 | push eax
+    1001c5fe call CGame::Unk_100A0CF0                      <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    1001c612 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 134  RPC::ShowTextDraw  1001c630  size=297
+  /* RPC id 134 */
+  void __cdecl RPC::ShowTextDraw(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_488 = 0;
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x20) != 0) {
+      BitStream::ReadBits(&local_484,0x10,1);
+      BitStream::Read(local_480,0x3f);
+      BitStream::ReadBits(&local_488,0x10,1);
+      if ((ushort)local_488 < 800) {
+        BitStream::Read(local_32c,local_488 & 0xffff);
+        local_32c[local_488 & 0xffff] = 0;
+        FUN_1001e1c0(local_484,local_480,local_32c);
+      }
+      else if (g_pChat != 0) {
+        CChat::AddDebugMessage(g_pChat,"Warning: ignoring large TextDraw size=%u",local_488 & 0xffff);
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c66a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x58]
+    1001c6a5 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x58]
+    1001c6b5 call BitStream::Read                          <- push 0x3f | push eax | lea ecx, [esp + 0x54]
+    1001c6c7 call BitStream::ReadBits                      <- push 1 | push 0x10 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x58]
+    1001c6ea call CChat::AddDebugMessage                   <- test ecx, ecx | push edx | push 0x100e6404"Warning: ignoring large TextDraw size=%u" | push ecx
+    1001c704 call BitStream::Read                          <- push eax | lea ecx, [esp + 0x164] | push ecx | lea ecx, [esp + 0x54]
+    1001c72a call 0x1001e1c0                               <- lea ecx, [esp + 0x10] | push ecx | push edx | mov ecx, esi
+    1001c73e call BitStream::~BitStream                    <- lea ecx, [esp + 0x4c]
+====================================================================================================
+RPC 135  RPC::HideTextDraw  1001c760  size=164
+  /* RPC id 135 */
+  void __cdecl RPC::HideTextDraw(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0x20) != 0) {
+      BitStream::ReadBits(local_124,0x10,1);
+      FUN_1001e0a0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001c79a call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001c7c9 call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx | lea ecx, [esp + 0x14]
+    1001c7d5 call 0x1001e0a0                               <- push eax | mov ecx, esi
+    1001c7e9 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 144  RPC::RemovePlayerMapIcon  1001a1c0  size=147
+  /* RPC id 144 */
+  void __cdecl RPC::RemovePlayerMapIcon(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,8,1);
+    CNetGame::DisableMapIcon(g_pNetGame,local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a1f9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001a216 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x10]
+    1001a225 call CNetGame::DisableMapIcon                 <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8dc]{g_pNetGame}
+    1001a239 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 145  RPC::SetPlayerAmmo  1001a520  size=190
+  /* RPC id 145 */
+  void __cdecl RPC::SetPlayerAmmo(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_128,8,1);
+    BitStream::ReadBits(local_124,0x10,1);
+    FUN_100af7f0(local_128,local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a56f call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    1001a58c call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x18]
+    1001a59e call BitStream::ReadBits                      <- push 1 | push 0x10 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x18]
+    1001a5af call 0x100af7f0                               <- mov ecx, dword ptr [esi] | push edx | push eax
+    1001a5c3 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 146  RPC::SetGravity  1001a5e0  size=147
+  /* RPC id 146 */
+  void __cdecl RPC::SetGravity(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    CGame::SetGravity(local_124[0]);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a619 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001a636 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    1001a645 call CGame::SetGravity                        <- mov ecx, dword ptr [esp] | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    1001a659 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 147  RPC::SetVehicleHealth  1001a680  size=219
+  /* RPC id 147 */
+  void __cdecl RPC::SetVehicleHealth(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if ((iVar1 != 0) && (local_128[0] < 2000)) {
+      iVar2 = *(int *)(iVar1 + 0x3074 + (uint)local_128[0] * 4);
+      if ((iVar2 != 0) && ((iVar2 != 0 && (*(int *)(iVar1 + 0x1134 + (uint)local_128[0] * 4) != 0))))
+      {
+        FUN_100b6a30(local_124[0]);
+      }
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a6b9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001a6d6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001a6e8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    1001a72d call 0x100b6a30                               <- mov ecx, dword ptr [eax + ecx*4 + 0x1134] | test ecx, ecx | push edx
+    1001a741 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 148  RPC::AttachTrailerToVehicle  1001a760  size=318
+  /* RPC id 148 */
+  void __cdecl RPC::AttachTrailerToVehicle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc) == 0) {
+      BitStream::~BitStream();
+      return;
+    }
+    BitStream::ReadBits(local_124,0x10,1);
+    BitStream::ReadBits(local_128,0x10,1);
+    iVar2 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if ((local_124[0] < 2000) && (*(int *)(iVar2 + 0x3074 + (uint)local_124[0] * 4) != 0)) {
+      iVar1 = *(int *)(iVar2 + 0x1134 + (uint)local_124[0] * 4);
+    }
+    else {
+      iVar1 = 0;
+    }
+    if ((local_128[0] < 2000) && (*(int *)(iVar2 + 0x3074 + (uint)local_128[0] * 4) != 0)) {
+      iVar2 = *(int *)(iVar2 + 0x1134 + (uint)local_128[0] * 4);
+    }
+    else {
+      iVar2 = 0;
+    }
+    if ((iVar1 != 0) && (iVar2 != 0)) {
+      CVehicle::SetTrailer(iVar1);
+      FUN_100b7380();
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001a799 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001a7ca call BitStream::~BitStream                    <- mov eax, dword ptr [ecx + 0xc] | lea ecx, [esp + 8]
+    1001a7ed call BitStream::ReadBits                      <- push 1 | push 0x10 | push edx
+    1001a7ff call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001a868 call CVehicle::SetTrailer                     <- push edx | mov ecx, esi
+    1001a86f call 0x100b7380                               <- mov ecx, esi
+    1001a883 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 149  RPC::DetachTrailerFromVehicle  1001a8a0  size=221
+  /* RPC id 149 */
+  void __cdecl RPC::DetachTrailerFromVehicle(RPCParameters *rpcParams)
+  {
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc) != 0) {
+      BitStream::BitStream
+                (rpcParams->input,
+                 ((int)(rpcParams->numberOfBitsOfData +
+                       ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+      BitStream::ReadBits(local_124,0x10,1);
+      iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+      if (((local_124[0] < 2000) && (*(int *)(iVar1 + 0x3074 + (uint)local_124[0] * 4) != 0)) &&
+         (*(int *)(iVar1 + 0x1134 + (uint)local_124[0] * 4) != 0)) {
+        FUN_100b73a0();
+        CVehicle::SetTrailer(0);
+      }
+      BitStream::~BitStream();
+    }
+    return;
+  }
+  --- calls:
+    1001a8ed call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001a90a call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    1001a945 call 0x100b73a0                               <- push esi | mov esi, dword ptr [eax + ecx*4 + 0x1134] | mov ecx, esi
+    1001a94e call CVehicle::SetTrailer                     <- push 0 | mov ecx, esi
+    1001a963 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 150  RPC::Unk150  10018620  size=166
+  /* RPC id 150 */
+  void __cdecl RPC::Unk150(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = CGame::FindPlayerPed();
+    if (iVar1 != 0) {
+      game::ScriptCommand(&DAT_100e6234,0,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018659 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10018676 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x10]
+    10018681 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    10018695 call game::ScriptCommand                      <- mov ecx, dword ptr [esp] | push ecx | push 0 | push 0x100e6234
+    100186ac call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 153  RPC::SetPlayerSkin  10018aa0  size=392
+  /* RPC id 153 */
+  void __cdecl RPC::SetPlayerSkin(RPCParameters *rpcParams)
+  {
+    local_128 = 0;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 8);
+    if (iVar1 == 0) {
+      BitStream::~BitStream();
+      return;
+    }
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    uVar2 = local_128;
+    iVar3 = FUN_100b3540(local_128);
+    if (iVar3 != 0) {
+      if ((local_124[0] == *(ushort *)(iVar1 + 0x2f1c)) ||
+         (((((ushort)local_124[0] < 0x3ec &&
+            (*(int *)(iVar1 + 0xfb4 + (local_124[0] & 0xffff) * 4) != 0)) &&
+           (piVar4 = (int *)FUN_100010f0(local_124[0]), *piVar4 != 0)) &&
+          ((*(char *)((int)piVar4 + 0x10a) != '\0' &&
+           (piVar4 = (int *)FUN_100010f0(local_124[0]), *piVar4 != 0)))))) {
+        CPlayerPed::SetModelIndex(uVar2);
+      }
+      BitStream::~BitStream();
+      return;
+    }
+    if (g_pChat != 0) {
+      CChat::AddDebugMessage(g_pChat,"Warning: SetPlayerSkin %d isn\'t a valid ped model.",uVar2);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10018ae2 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    10018b13 call BitStream::~BitStream                    <- mov esi, dword ptr [ecx + 8] | lea ecx, [esp + 0xc]
+    10018b38 call BitStream::ReadBits                      <- push ebp | push 1 | push 0x20 | push edx
+    10018b4a call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    10018b56 call 0x100b3540                               <- push eax
+    10018b6f call CChat::AddDebugMessage                   <- push ebp | push 0x100e63cc"Warning: SetPlayerSkin %d isn't a valid ped model." | push eax
+    10018b86 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+    10018bd4 call 0x100010f0                               <- push edi | mov ecx, esi
+    10018beb call 0x100010f0                               <- push edi | mov ecx, esi
+    10018bf7 call CPlayerPed::SetModelIndex                <- mov ecx, dword ptr [eax] | test ecx, ecx | push ebp
+    10018c0b call BitStream::~BitStream                    <- lea ecx, [esp + 0x14]
+====================================================================================================
+RPC 156  RPC::SetPlayerInterior  10019310  size=156
+  /* RPC id 156 */
+  void __cdecl RPC::SetPlayerInterior(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,8,1);
+    uVar1 = 1;
+    CGame::FindPlayerPed(local_124[0],1);
+    CPlayerPed::Unk_100ACAB0(local_124[0],uVar1);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10019349 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    10019366 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x10]
+    10019377 call CGame::FindPlayerPed                     <- mov ecx, dword ptr [esp] | push 1 | push ecx | mov ecx, dword ptr [0x1026e8f4]{g_pGame}
+    1001937e call CPlayerPed::Unk_100ACAB0                 <- mov ecx, eax
+    10019392 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 157  RPC::SetCameraPos  100193b0  size=202
+  /* RPC id 157 */
+  void __cdecl RPC::SetCameraPos(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    CCamera::SetPosition(local_12c,local_128,local_124[0],0,0,0);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100193e9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    10019406 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x18]
+    10019418 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x18]
+    1001942a call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x18]
+    1001944c call CCamera::SetPosition                     <- push 0 | push 0 | push edx | push eax | push edx
+    10019460 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 158  RPC::SetCameraLookAt  10019480  size=242
+  /* RPC id 158 */
+  void __cdecl RPC::SetCameraLookAt(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_12d = 0;
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    BitStream::ReadBits(&local_12d,8,1);
+    if ((local_12d == 0) || (2 < local_12d)) {
+      local_12d = 2;
+    }
+    CCamera::LookAt(local_12c,local_128,local_124[0],local_12d);
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100194b9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    100194db call BitStream::ReadBits                      <- push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    100194ed call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x1c]
+    100194ff call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    10019511 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x1c]
+    10019544 call CCamera::LookAt                          <- push edx | push eax | push edx | push eax
+    10019558 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 159  RPC::SetVehiclePos  10019580  size=268
+  /* RPC id 159 */
+  void __cdecl RPC::SetVehiclePos(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_130,0x10,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    if ((((g_pNetGame != 0) && (iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc), iVar1 != 0)) &&
+        (local_130[0] < 2000)) && (*(int *)(iVar1 + 0x3074 + (uint)local_130[0] * 4) != 0)) {
+      CPlayerPed::Unk_1009E930(local_128,local_12c,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100195b9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    100195d6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x1c]
+    100195e8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x1c]
+    100195fa call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    1001960c call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    1001965e call CPlayerPed::Unk_1009E930                 <- push edx | push eax | push edx
+    10019672 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 160  RPC::SetVehicleZAngle  10019690  size=211
+  /* RPC id 160 */
+  void __cdecl RPC::SetVehicleZAngle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc);
+    if (((iVar1 != 0) && (local_128[0] < 2000)) &&
+       (*(int *)(iVar1 + 0x3074 + (uint)local_128[0] * 4) != 0)) {
+      FUN_100b78d0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100196c9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    100196e6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    100196f8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    10019735 call 0x100b78d0                               <- mov edx, dword ptr [eax + ecx*4 + 0x3074] | mov ecx, dword ptr [eax + ecx*4 + 0x1134] | push edx
+    10019749 call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 161  RPC::SetVehicleParamsForPlayer  10019770  size=205
+  /* RPC id 161 */
+  void __cdecl RPC::SetVehicleParamsForPlayer(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(&local_128,0x10,1);
+    BitStream::ReadBits(&local_12c,8,1);
+    BitStream::ReadBits(local_124,8,1);
+    if (*(int *)(*(int *)(g_pNetGame + 0x3de) + 0xc) != 0) {
+      FUN_1001e3e0(local_128,local_12c,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    100197a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x18]
+    100197c6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x18]
+    100197d8 call BitStream::ReadBits                      <- push 1 | push 8 | lea ecx, [esp + 8] | push ecx | lea ecx, [esp + 0x18]
+    100197ea call BitStream::ReadBits                      <- push 1 | push 8 | push edx | lea ecx, [esp + 0x18]
+    1001980f call 0x1001e3e0                               <- push edx | push eax | push edx
+    10019823 call BitStream::~BitStream                    <- lea ecx, [esp + 0xc]
+====================================================================================================
+RPC 162  RPC::SetCameraBehindPlayer  100179b0  size=13
+  /* RPC id 162 */
+  void __cdecl RPC::SetCameraBehindPlayer(RPCParameters *rpcParams)
+  {
+    CCamera::Unk_1009D030();
+    return;
+  }
+  --- calls:
+====================================================================================================
+RPC 167  RPC::DisableVehicleCollisions  10017700  size=95
+  /* RPC id 167 */
+  void __cdecl RPC::DisableVehicleCollisions(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    local_115[0] = 0;
+    BitStream::ReadBit(local_115);
+    if (g_pNetGame != 0) {
+      *(undefined1 *)(g_pNetGame + 0x232) = local_115[0];
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    10017724 call BitStream::BitStream                     <- push 0 | push eax | mov eax, dword ptr [ecx] | push eax | lea ecx, [esp + 0x10]
+    10017737 call BitStream::ReadBit                       <- lea ecx, [esp + 3] | push ecx | lea ecx, [esp + 8]
+    10017753 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 169  RPC::Unk169  1001ba80  size=184
+  /* RPC id 169 */
+  void __cdecl RPC::Unk169(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 0x14);
+    if (((local_124[0] < 0x3e9) && (*(int *)(iVar1 + 4 + (uint)local_124[0] * 4) != 0)) &&
+       (iVar1 = *(int *)(iVar1 + 0xfa4 + (uint)local_124[0] * 4), iVar1 != 0)) {
+      *(undefined1 *)(iVar1 + 0x53) = 1;
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001bab9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001bad6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    1001bb1e call BitStream::~BitStream                    <- mov eax, dword ptr [eax + ecx*4 + 0xfa4] | lea ecx, [esp + 4]
+====================================================================================================
+RPC 173  RPC::ApplyActorAnimation  1001cff0  size=477
+  /* RPC id 173 */
+  void __cdecl RPC::ApplyActorAnimation(RPCParameters *rpcParams)
+  {
+    local_c = 0xffffffff;
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 4);
+    local_c = 0;
+    if (iVar1 != 0) {
+      puVar3 = local_218;
+      for (iVar2 = 0x40; iVar2 != 0; iVar2 = iVar2 + -1) {
+        *puVar3 = 0;
+        puVar3 = puVar3 + 1;
+      }
+      puVar3 = local_118;
+      for (iVar2 = 0x40; iVar2 != 0; iVar2 = iVar2 + -1) {
+        *puVar3 = 0;
+        puVar3 = puVar3 + 1;
+      }
+      BitStream::ReadBits(local_33c,0x10,1);
+      BitStream::ReadBits(&local_342,8,1);
+      BitStream::Read(local_218,local_342);
+      BitStream::ReadBits(&local_341,8,1);
+      BitStream::Read(local_118,local_341);
+      BitStream::ReadBits(local_334,0x20,1);
+      BitStream::ReadBit(&local_340);
+      BitStream::ReadBit(&local_33f);
+      BitStream::ReadBit(&local_33d);
+      BitStream::ReadBit(&local_33e);
+      BitStream::ReadBits(&local_338,0x20,1);
+      *(undefined1 *)((int)local_218 + (uint)local_342) = 0;
+      *(undefined1 *)((int)local_118 + (uint)local_341) = 0;
+      if (((local_33c[0] < 1000) && (*(int *)(iVar1 + 0xfa4 + (uint)local_33c[0] * 4) != 0)) &&
+         (*(int *)(iVar1 + 4 + (uint)local_33c[0] * 4) != 0)) {
+        FUN_1009bd50(local_118,local_218,local_334[0],local_340,local_33f,local_33d,local_33e,
+                     local_338);
+      }
+    }
+    local_c = 0xffffffff;
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d02d call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x2c]
+    1001d07e call BitStream::ReadBits                      <- push 0x10 | push edx | lea ecx, [esp + 0x2c]
+    1001d090 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x2c]
+    1001d0a7 call BitStream::Read                          <- movzx ecx, byte ptr [esp + 0xe] | push ecx | push edx | lea ecx, [esp + 0x28]
+    1001d0b9 call BitStream::ReadBits                      <- push 1 | push 8 | push eax | lea ecx, [esp + 0x2c]
+    1001d0d0 call BitStream::Read                          <- movzx ecx, byte ptr [esp + 0xf] | push ecx | push edx | lea ecx, [esp + 0x28]
+    1001d0e2 call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x2c]
+    1001d0f0 call BitStream::ReadBit                       <- lea ecx, [esp + 0x10] | push ecx | lea ecx, [esp + 0x24]
+    1001d0fe call BitStream::ReadBit                       <- push edx | lea ecx, [esp + 0x24]
+    1001d10c call BitStream::ReadBit                       <- push eax | lea ecx, [esp + 0x24]
+    1001d11a call BitStream::ReadBit                       <- lea ecx, [esp + 0x12] | push ecx | lea ecx, [esp + 0x24]
+    1001d12c call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x2c]
+    1001d1a0 call 0x1009bd50                               <- push ecx | push edx | lea ecx, [esp + 0x254] | push ecx | mov ecx, eax
+    1001d1b4 call BitStream::~BitStream                    <- lea ecx, [esp + 0x20]
+====================================================================================================
+RPC 174  RPC::ClearActorAnimation  1001d1d0  size=189
+  /* RPC id 174 */
+  void __cdecl RPC::ClearActorAnimation(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_124,0x10,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 4);
+    if ((((iVar1 != 0) && (local_124[0] < 1000)) &&
+        (*(int *)(iVar1 + 0xfa4 + (uint)local_124[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 4 + (uint)local_124[0] * 4) != 0)) {
+      FUN_1009be40();
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d209 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x10]
+    1001d226 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x10]
+    1001d25f call 0x1009be40                               <- mov edx, dword ptr [eax + ecx*4 + 0xfa4] | mov ecx, dword ptr [eax + ecx*4 + 4] | test ecx, ecx
+    1001d273 call BitStream::~BitStream                    <- lea ecx, [esp + 4]
+====================================================================================================
+RPC 175  RPC::SetActorFacingAngle  1001d290  size=212
+  /* RPC id 175 */
+  void __cdecl RPC::SetActorFacingAngle(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 4);
+    if ((((iVar1 != 0) && (local_128[0] < 1000)) &&
+        (*(int *)(iVar1 + 0xfa4 + (uint)local_128[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 4 + (uint)local_128[0] * 4) != 0)) {
+      FUN_1009be60(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d2c9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001d2e6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001d2f8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    1001d336 call 0x1009be60                               <- mov ecx, dword ptr [eax + ecx*4 + 4] | test ecx, ecx | push edx
+    1001d34a call BitStream::~BitStream                    <- lea ecx, [esp + 8]
+====================================================================================================
+RPC 176  RPC::SetActorPos  1001d370  size=258
+  /* RPC id 176 */
+  void __cdecl RPC::SetActorPos(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_130,0x10,1);
+    BitStream::ReadBits(&local_12c,0x20,1);
+    BitStream::ReadBits(&local_128,0x20,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 4);
+    if ((((iVar1 != 0) && (local_130[0] < 1000)) &&
+        (*(int *)(iVar1 + 0xfa4 + (uint)local_130[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 4 + (uint)local_130[0] * 4) != 0)) {
+      CPlayerPed::Unk_1009E930(local_12c,local_128,local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d3a9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x1c]
+    1001d3c6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x1c]
+    1001d3d8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x1c]
+    1001d3ea call BitStream::ReadBits                      <- push 1 | push 0x20 | push edx | lea ecx, [esp + 0x1c]
+    1001d3fc call BitStream::ReadBits                      <- push 1 | push 0x20 | push eax | lea ecx, [esp + 0x1c]
+    1001d444 call CPlayerPed::Unk_1009E930                 <- push eax | push edx | push eax
+    1001d458 call BitStream::~BitStream                    <- lea ecx, [esp + 0x10]
+====================================================================================================
+RPC 178  RPC::SetActorHealth  1001d480  size=212
+  /* RPC id 178 */
+  void __cdecl RPC::SetActorHealth(RPCParameters *rpcParams)
+  {
+    BitStream::BitStream
+              (rpcParams->input,
+               ((int)(rpcParams->numberOfBitsOfData +
+                     ((int)rpcParams->numberOfBitsOfData >> 0x1f & 7U)) >> 3) + 1,0);
+    BitStream::ReadBits(local_128,0x10,1);
+    BitStream::ReadBits(local_124,0x20,1);
+    iVar1 = *(int *)(*(int *)(g_pNetGame + 0x3de) + 4);
+    if ((((iVar1 != 0) && (local_128[0] < 1000)) &&
+        (*(int *)(iVar1 + 0xfa4 + (uint)local_128[0] * 4) != 0)) &&
+       (*(int *)(iVar1 + 4 + (uint)local_128[0] * 4) != 0)) {
+      FUN_1009bec0(local_124[0]);
+    }
+    BitStream::~BitStream();
+    return;
+  }
+  --- calls:
+    1001d4b9 call BitStream::BitStream                     <- push 0 | push eax | push ecx | lea ecx, [esp + 0x14]
+    1001d4d6 call BitStream::ReadBits                      <- push 1 | push 0x10 | push eax | lea ecx, [esp + 0x14]
+    1001d4e8 call BitStream::ReadBits                      <- push 1 | push 0x20 | lea ecx, [esp + 0xc] | push ecx | lea ecx, [esp + 0x14]
+    1001d526 call 0x1009bec0                               <- mov ecx, dword ptr [eax + ecx*4 + 4] | test ecx, ecx | push edx
+    1001d53a call BitStream::~BitStream                    <- lea ecx, [esp + 8]

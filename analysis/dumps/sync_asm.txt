@@ -1,0 +1,1379 @@
+==== Unoccupied 10004b60
+  10004b60  push   -1
+  10004b62  push   0x100e078b
+  10004b6d  push   eax
+  10004b75  sub    esp, 0x1b8
+  10004b7b  mov    eax, dword ptr [0x1026e8dc]
+  10004b80  mov    eax, dword ptr [eax + 0x3de]
+  10004b86  mov    ecx, dword ptr [eax + 8]
+  10004b89  push   ebx
+  10004b8a  mov    ebx, dword ptr [eax + 0xc]
+  10004b8d  push   ebp
+  10004b8e  mov    bp, word ptr [esp + 0x1d0]
+  10004b96  cmp    bp, 0x7d0
+  10004b9b  mov    dword ptr [esp + 0xc], ecx
+  10004b9f  jae    0x10004d1c
+  10004ba5  push   edi
+  10004ba6  movzx  edi, bp
+  10004ba9  mov    eax, dword ptr [ebx + edi*4 + 0x3074]
+  10004bb0  test   eax, eax
+  10004bb2  je     0x10004d1b
+  10004bb8  push   esi
+  10004bb9  mov    esi, dword ptr [ebx + edi*4 + 0x1134]
+  10004bc0  lea    ecx, [esp + 0xb4]
+  10004bc7  call   0x1001eff0   ; BitStream::BitStream
+  10004bcc  lea    edx, [esp + 0x74]
+  10004bd0  push   edx
+  10004bd1  mov    ecx, esi
+  10004bd3  mov    dword ptr [esp + 0x1d4], 0
+  10004bde  call   0x1009e400   ; 
+  10004be3  lea    eax, [esp + 0x24]
+  10004be7  push   eax
+  10004be8  mov    ecx, esi
+  10004bea  call   0x1009e5d0   ; 
+  10004bef  lea    ecx, [esp + 0x18]
+  10004bf3  push   ecx
+  10004bf4  mov    ecx, esi
+  10004bf6  call   0x1009e720   ; 
+  10004bfb  mov    edx, dword ptr [esp + 0x74]
+  10004bff  mov    ecx, dword ptr [esp + 0x7c]
+  10004c03  mov    eax, dword ptr [esp + 0x78]
+  10004c07  mov    dword ptr [esp + 0x33], edx
+  10004c0b  mov    edx, dword ptr [esp + 0x84]
+  10004c12  mov    dword ptr [esp + 0x3b], ecx
+  10004c16  mov    ecx, dword ptr [esp + 0x8c]
+  10004c1d  mov    dword ptr [esp + 0x37], eax
+  10004c21  mov    eax, dword ptr [esp + 0x88]
+  10004c28  mov    dword ptr [esp + 0x3f], edx
+  10004c2c  mov    edx, dword ptr [esp + 0xa4]
+  10004c33  mov    dword ptr [esp + 0x47], ecx
+  10004c37  mov    ecx, dword ptr [esp + 0xac]
+  10004c3e  mov    dword ptr [esp + 0x43], eax
+  10004c42  mov    eax, dword ptr [esp + 0xa8]
+  10004c49  mov    dword ptr [esp + 0x4b], edx
+  10004c4d  mov    edx, dword ptr [esp + 0x24]
+  10004c51  mov    dword ptr [esp + 0x53], ecx
+  10004c55  mov    ecx, dword ptr [esp + 0x2c]
+  10004c59  mov    dword ptr [esp + 0x4f], eax
+  10004c5d  mov    eax, dword ptr [esp + 0x28]
+  10004c61  mov    dword ptr [esp + 0x57], edx
+  10004c65  mov    edx, dword ptr [esp + 0x18]
+  10004c69  mov    dword ptr [esp + 0x5f], ecx
+  10004c6d  mov    ecx, dword ptr [esp + 0x20]
+  10004c71  mov    dword ptr [esp + 0x5b], eax
+  10004c75  mov    eax, dword ptr [esp + 0x1c]
+  10004c79  mov    dword ptr [esp + 0x63], edx
+  10004c7d  mov    dl, byte ptr [esp + 0x1dc]
+  10004c84  mov    dword ptr [esp + 0x6b], ecx
+  10004c88  mov    ecx, esi
+  10004c8a  mov    word ptr [esp + 0x30], bp
+  10004c8f  mov    dword ptr [esp + 0x67], eax
+  10004c93  mov    byte ptr [esp + 0x32], dl
+  10004c97  call   0x100b6a10   ; 
+  10004c9c  fstp   dword ptr [esp + 0x6f]
+  10004ca0  push   1
+  10004ca2  push   8
+  10004ca4  lea    eax, [esp + 0x18]
+  10004ca8  push   eax
+  10004ca9  lea    ecx, [esp + 0xc0]
+  10004cb0  mov    byte ptr [esp + 0x1c], 0xd1
+  10004cb5  call   0x1001f8a0   ; BitStream::WriteBits
+  10004cba  push   0x43
+  10004cbc  lea    ecx, [esp + 0x34]
+  10004cc0  push   ecx
+  10004cc1  lea    ecx, [esp + 0xbc]
+  10004cc8  call   0x1001f950   ; BitStream::Write
+  10004ccd  mov    edx, dword ptr [0x1026e8dc]
+  10004cd3  mov    ecx, dword ptr [edx + 0x2c]
+  10004cd6  mov    eax, dword ptr [ecx]
+  10004cd8  push   1
+  10004cda  push   7
+  10004cdc  push   1
+  10004cde  lea    edx, [esp + 0xc0]
+  10004ce5  push   edx
+  10004ce6  call   dword ptr [eax + 0x18]
+  10004ce9  mov    eax, dword ptr [esp + 0x14]
+  10004ced  mov    ax, word ptr [eax + 0x2f1c]
+  10004cf4  mov    word ptr [ebx + edi*2 + 0x8e34], ax
+  10004cfc  mov    dword ptr [esi + 0x7f], 1
+  10004d03  mov    dword ptr [esp + 0x1d0], 0xffffffff
+  10004d0e  lea    ecx, [esp + 0xb4]
+  10004d15  call   0x1001f190   ; BitStream::~BitStream
+  10004d1a  pop    esi
+  10004d1b  pop    edi
+  10004d1c  mov    ecx, dword ptr [esp + 0x1c0]
+  10004d23  pop    ebp
+  10004d24  pop    ebx
+  10004d2c  add    esp, 0x1c4
+  10004d32  ret    8
+==== Aim 10005040
+  10005040  push   -1
+  10005042  push   0x100e07cb
+  1000504d  push   eax
+  10005055  sub    esp, 0x13c
+  1000505b  push   ebx
+  1000505c  push   ebp
+  1000505d  push   esi
+  1000505e  mov    ebx, ecx
+  10005060  push   edi
+  10005061  lea    ecx, [esp + 0x38]
+  10005065  call   0x1001eff0   ; BitStream::BitStream
+  1000506a  mov    ecx, dword ptr [ebx]
+  1000506c  mov    dword ptr [esp + 0x154], 0
+  10005077  call   0x100ab390   ; 
+  1000507c  mov    esi, eax
+  1000507e  mov    eax, dword ptr [ebx]
+  10005080  mov    al, byte ptr [eax + 0x2b0]
+  10005086  test   al, al
+  10005088  jne    0x10005091
+  1000508a  call   0x1009c1b0   ; 
+  1000508f  jmp    0x10005097
+  10005091  push   eax
+  10005092  call   0x1009c1a0   ; 
+  10005097  mov    byte ptr [esp + 0x14], al
+  1000509b  mov    eax, dword ptr [esi]
+  1000509d  mov    dword ptr [esp + 0x15], eax
+  100050a1  mov    ecx, dword ptr [esi + 4]
+  100050a4  mov    dword ptr [esp + 0x19], ecx
+  100050a8  mov    edx, dword ptr [esi + 8]
+  100050ab  mov    dword ptr [esp + 0x1d], edx
+  100050af  mov    eax, dword ptr [esi + 0xc]
+  100050b2  mov    dword ptr [esp + 0x21], eax
+  100050b6  mov    ecx, dword ptr [esi + 0x10]
+  100050b9  mov    dword ptr [esp + 0x25], ecx
+  100050bd  mov    edx, dword ptr [esi + 0x14]
+  100050c0  mov    ecx, dword ptr [ebx]
+  100050c2  mov    dword ptr [esp + 0x29], edx
+  100050c6  call   0x100ad060   ; 
+  100050cb  fstp   dword ptr [esp + 0x2d]
+  100050cf  call   0x1009c120   ; 
+  100050d4  fstp   dword ptr [esp + 0x34]
+  100050d8  call   0x1009c110   ; 
+  100050dd  fmul   dword ptr [0x100e58dc]
+  100050e3  call   0x100c7c84   ; 
+  100050e8  fld    dword ptr [esp + 0x34]
+  100050ec  fmul   dword ptr [0x100e58d8]
+  100050f2  mov    byte ptr [esp + 0x32], al
+  100050f6  call   0x100c7c84   ; 
+  100050fb  mov    cl, al
+  100050fd  mov    al, byte ptr [esp + 0x31]
+  10005101  xor    cl, al
+  10005103  and    cl, 0x3f
+  10005106  xor    al, cl
+  10005108  mov    ecx, dword ptr [ebx]
+  1000510a  mov    byte ptr [esp + 0x31], al
+  1000510e  call   0x100ab8b0   ; 
+  10005113  cmp    dword ptr [eax + 4], 2
+  10005117  jne    0x10005121
+  10005119  mov    al, byte ptr [esp + 0x31]
+  1000511d  or     al, 0xc0
+  1000511f  jmp    0x1000513a
+  10005121  mov    eax, dword ptr [eax + 8]
+  10005124  cmp    eax, 1
+  10005127  jbe    0x1000512e
+  10005129  mov    eax, 2
+  1000512e  mov    dl, byte ptr [esp + 0x31]
+  10005132  shl    al, 6
+  10005135  and    dl, 0x3f
+  10005138  or     al, dl
+  1000513a  mov    ebp, dword ptr [0x100e5238]
+  10005140  mov    byte ptr [esp + 0x31], al
+  10005144  call   ebp
+  10005146  sub    eax, dword ptr [ebx + 0x13f]
+  1000514c  cmp    eax, 0x1f4
+  10005151  ja     0x10005165
+  10005153  mov    ecx, 0x1f
+  10005158  lea    edi, [esp + 0x14]
+  1000515c  lea    esi, [ebx + 0x43]
+  1000515f  xor    eax, eax
+  10005161  repe cmpsb byte ptr [esi], byte ptr es:[edi]
+  10005163  je     0x100051bd
+  10005165  call   ebp
+  10005167  push   1
+  10005169  push   8
+  1000516b  lea    ecx, [esp + 0x18]
+  1000516f  push   ecx
+  10005170  lea    ecx, [esp + 0x44]
+  10005174  mov    dword ptr [ebx + 0x13f], eax
+  1000517a  mov    byte ptr [esp + 0x1c], 0xcb
+  1000517f  call   0x1001f8a0   ; BitStream::WriteBits
+  10005184  push   0x1f
+  10005186  lea    edx, [esp + 0x18]
+  1000518a  push   edx
+  1000518b  lea    ecx, [esp + 0x40]
+  1000518f  call   0x1001f950   ; BitStream::Write
+  10005194  mov    eax, dword ptr [0x1026e8dc]
+  10005199  mov    ecx, dword ptr [eax + 0x2c]
+  1000519c  mov    edx, dword ptr [ecx]
+  1000519e  push   1
+  100051a0  push   7
+  100051a2  push   1
+  100051a4  lea    eax, [esp + 0x44]
+  100051a8  push   eax
+  100051a9  call   dword ptr [edx + 0x18]
+  100051ac  lea    edi, [ebx + 0x43]
+  100051af  mov    ecx, 7
+  100051b4  lea    esi, [esp + 0x14]
+  100051b8  rep movsd dword ptr es:[edi], dword ptr [esi]
+  100051ba  movsw  word ptr es:[edi], word ptr [esi]
+  100051bc  movsb  byte ptr es:[edi], byte ptr [esi]
+  100051bd  lea    ecx, [esp + 0x38]
+  100051c1  mov    dword ptr [esp + 0x154], 0xffffffff
+  100051cc  call   0x1001f190   ; BitStream::~BitStream
+  100051d1  mov    ecx, dword ptr [esp + 0x14c]
+  100051d8  pop    edi
+  100051d9  pop    esi
+  100051da  pop    ebp
+  100051db  pop    ebx
+  100051e3  add    esp, 0x148
+  100051e9  ret    
+==== Trailer 100051f0
+  100051f6  push   -1
+  100051f8  push   0x100e07eb
+  100051fd  push   eax
+  100051fe  mov    eax, dword ptr [0x1026e8dc]
+  1000520a  sub    esp, 0x1a0
+  10005210  push   ebx
+  10005211  push   edi
+  10005212  mov    di, word ptr [esp + 0x1b8]
+  1000521a  cmp    di, 0x7d0
+  1000521f  mov    ebx, ecx
+  10005221  mov    ecx, dword ptr [eax + 0x3de]
+  10005227  mov    ecx, dword ptr [ecx + 0xc]
+  1000522a  jae    0x10005395
+  10005230  movzx  eax, di
+  10005233  mov    edx, dword ptr [ecx + eax*4 + 0x3074]
+  1000523a  test   edx, edx
+  1000523c  je     0x10005395
+  10005242  push   esi
+  10005243  mov    esi, dword ptr [ecx + eax*4 + 0x1134]
+  1000524a  test   esi, esi
+  1000524c  je     0x10005394
+  10005252  push   ebp
+  10005253  lea    edx, [esp + 0x5c]
+  10005257  push   edx
+  10005258  mov    ecx, esi
+  1000525a  call   0x1009e400   ; 
+  1000525f  lea    eax, [esp + 0x14]
+  10005263  push   eax
+  10005264  lea    ecx, [esp + 0x60]
+  10005268  push   ecx
+  10005269  call   0x100b4a20   ; 
+  1000526e  lea    edx, [esp + 0x1c]
+  10005272  push   edx
+  10005273  call   0x100b4c70   ; 
+  10005278  mov    ecx, dword ptr [esp + 0x24]
+  1000527c  mov    eax, dword ptr [esp + 0x20]
+  10005280  mov    edx, dword ptr [esp + 0x28]
+  10005284  mov    dword ptr [esp + 0x42], ecx
+  10005288  mov    ecx, dword ptr [esp + 0x98]
+  1000528f  mov    dword ptr [esp + 0x3e], eax
+  10005293  mov    eax, dword ptr [esp + 0x2c]
+  10005297  mov    dword ptr [esp + 0x32], ecx
+  1000529b  add    esp, 0xc
+  1000529e  lea    ecx, [esp + 0x42]
+  100052a2  mov    dword ptr [esp + 0x3a], edx
+  100052a6  mov    edx, dword ptr [esp + 0x90]
+  100052ad  mov    dword ptr [esp + 0x3e], eax
+  100052b1  mov    eax, dword ptr [esp + 0x94]
+  100052b8  push   ecx
+  100052b9  mov    ecx, esi
+  100052bb  mov    word ptr [esp + 0x28], di
+  100052c0  mov    dword ptr [esp + 0x2e], edx
+  100052c4  mov    dword ptr [esp + 0x32], eax
+  100052c8  call   0x1009e5d0   ; 
+  100052cd  lea    edx, [esp + 0x4e]
+  100052d1  push   edx
+  100052d2  mov    ecx, esi
+  100052d4  call   0x1009e720   ; 
+  100052d9  mov    ebp, dword ptr [0x100e5238]
+  100052df  call   ebp
+  100052e1  sub    eax, dword ptr [ebx + 0x13f]
+  100052e7  cmp    eax, 0x1f4
+  100052ec  ja     0x10005305
+  100052ee  mov    ecx, 0x1b
+  100052f3  lea    edi, [esp + 0x24]
+  100052f7  lea    esi, [ebx + 0x62]
+  100052fa  xor    eax, eax
+  100052fc  repe cmpsw word ptr [esi], word ptr es:[edi]
+  100052ff  je     0x10005393
+  10005305  call   ebp
+  10005307  lea    ecx, [esp + 0x9c]
+  1000530e  mov    dword ptr [ebx + 0x13f], eax
+  10005314  call   0x1001eff0   ; BitStream::BitStream
+  10005319  push   1
+  1000531b  push   8
+  1000531d  lea    ecx, [esp + 0x18]
+  10005321  push   ecx
+  10005322  lea    ecx, [esp + 0xa8]
+  10005329  mov    dword ptr [esp + 0x1c4], 0
+  10005334  mov    byte ptr [esp + 0x1c], 0xd2
+  10005339  call   0x1001f8a0   ; BitStream::WriteBits
+  1000533e  push   0x36
+  10005340  lea    edx, [esp + 0x28]
+  10005344  push   edx
+  10005345  lea    ecx, [esp + 0xa4]
+  1000534c  call   0x1001f950   ; BitStream::Write
+  10005351  mov    eax, dword ptr [0x1026e8dc]
+  10005356  mov    ecx, dword ptr [eax + 0x2c]
+  10005359  mov    edx, dword ptr [ecx]
+  1000535b  push   1
+  1000535d  push   7
+  1000535f  push   1
+  10005361  lea    eax, [esp + 0xa8]
+  10005368  push   eax
+  10005369  call   dword ptr [edx + 0x18]
+  1000536c  lea    edi, [ebx + 0x62]
+  1000536f  mov    ecx, 0xd
+  10005374  lea    esi, [esp + 0x24]
+  10005378  rep movsd dword ptr es:[edi], dword ptr [esi]
+  1000537a  lea    ecx, [esp + 0x9c]
+  10005381  movsw  word ptr es:[edi], word ptr [esi]
+  10005383  mov    dword ptr [esp + 0x1b8], 0xffffffff
+  1000538e  call   0x1001f190   ; BitStream::~BitStream
+  10005393  pop    ebp
+  10005394  pop    esi
+  10005395  mov    ecx, dword ptr [esp + 0x1a8]
+  1000539c  pop    edi
+  1000539d  pop    ebx
+  100053a5  add    esp, 0x1ac
+  100053ab  ret    4
+==== Passenger 100053b0
+  100053b0  push   -1
+  100053b2  push   0x100e080b
+  100053bd  push   eax
+  100053c5  sub    esp, 0x178
+  100053cb  push   ebx
+  100053cc  push   ebp
+  100053cd  push   esi
+  100053ce  mov    ebp, ecx
+  100053d0  push   edi
+  100053d1  lea    ecx, [esp + 0x74]
+  100053d5  call   0x1001eff0   ; BitStream::BitStream
+  100053da  mov    eax, dword ptr [0x1026e8dc]
+  100053df  mov    ecx, dword ptr [eax + 0x3de]
+  100053e5  mov    esi, dword ptr [ecx + 0xc]
+  100053e8  mov    ecx, dword ptr [ebp]
+  100053eb  lea    edx, [esp + 0x2c]
+  100053ef  push   edx
+  100053f0  lea    eax, [esp + 0x34]
+  100053f4  push   eax
+  100053f5  mov    dword ptr [esp + 0x198], 0
+  10005400  call   0x100aed40   ; 
+  10005405  mov    ecx, dword ptr [ebp]
+  10005408  mov    edi, eax
+  1000540a  call   0x100ab360   ; 
+  1000540f  xor    ecx, ecx
+  10005411  mov    dword ptr [esp + 0x14], ecx
+  10005415  mov    dword ptr [esp + 0x18], ecx
+  10005419  mov    dword ptr [esp + 0x1c], ecx
+  1000541d  mov    dword ptr [esp + 0x20], ecx
+  10005421  mov    dword ptr [esp + 0x24], ecx
+  10005425  mov    dword ptr [esp + 0x28], ecx
+  10005429  mov    ecx, dword ptr [ebp]
+  1000542c  mov    bl, al
+  1000542e  call   0x100ab770   ; 
+  10005433  push   eax
+  10005434  mov    ecx, esi
+  10005436  call   0x1001e440   ; 
+  1000543b  cmp    ax, 0xffff
+  1000543f  mov    word ptr [esp + 0x14], ax
+  10005444  je     0x100055e6
+  1000544a  mov    cl, byte ptr [esp + 0x17]
+  1000544e  mov    dx, word ptr [esp + 0x30]
+  10005453  mov    ax, word ptr [esp + 0x2c]
+  10005458  and    cl, 0x3f
+  1000545b  shl    bl, 6
+  1000545e  or     cl, bl
+  10005460  mov    byte ptr [esp + 0x17], cl
+  10005464  mov    ecx, dword ptr [ebp]
+  10005467  mov    word ptr [esp + 0x1a], dx
+  1000546c  mov    word ptr [esp + 0x1c], ax
+  10005471  mov    word ptr [esp + 0x1e], di
+  10005476  call   0x100ab4c0   ; 
+  1000547b  call   0x100c7c84   ; 
+  10005480  mov    ecx, dword ptr [ebp]
+  10005483  mov    byte ptr [esp + 0x18], al
+  10005487  call   0x100ab500   ; 
+  1000548c  call   0x100c7c84   ; 
+  10005491  mov    ecx, dword ptr [ebp]
+  10005494  mov    byte ptr [esp + 0x19], al
+  10005498  call   0x100ab970   ; 
+  1000549d  mov    cl, byte ptr [esp + 0x16]
+  100054a1  xor    al, cl
+  100054a3  and    al, 0x3f
+  100054a5  xor    cl, al
+  100054a7  mov    byte ptr [esp + 0x16], cl
+  100054ab  mov    ecx, dword ptr [ebp]
+  100054ae  call   0x100ac660   ; 
+  100054b3  test   eax, eax
+  100054b5  mov    al, byte ptr [esp + 0x16]
+  100054b9  je     0x100054bf
+  100054bb  or     al, 0x80
+  100054bd  jmp    0x100054c1
+  100054bf  and    al, 0x7f
+  100054c1  mov    dl, byte ptr [ebp + 0x1cb]
+  100054c7  mov    ecx, dword ptr [ebp]
+  100054ca  shl    dl, 6
+  100054cd  xor    dl, al
+  100054cf  and    dl, 0x40
+  100054d2  xor    al, dl
+  100054d4  mov    byte ptr [esp + 0x16], al
+  100054d8  call   0x100ab3c0   ; 
+  100054dd  mov    cl, byte ptr [esp + 0x17]
+  100054e1  xor    al, cl
+  100054e3  and    al, 0x3f
+  100054e5  xor    cl, al
+  100054e7  lea    eax, [esp + 0x34]
+  100054eb  mov    byte ptr [esp + 0x17], cl
+  100054ef  mov    ecx, dword ptr [ebp]
+  100054f2  push   eax
+  100054f3  call   0x1009e400   ; 
+  100054f8  mov    ecx, dword ptr [esp + 0x64]
+  100054fc  mov    edx, dword ptr [esp + 0x68]
+  10005500  mov    eax, dword ptr [esp + 0x6c]
+  10005504  mov    ebx, dword ptr [0x100e5238]
+  1000550a  mov    dword ptr [esp + 0x20], ecx
+  1000550e  mov    dword ptr [esp + 0x24], edx
+  10005512  mov    dword ptr [esp + 0x28], eax
+  10005516  call   ebx
+  10005518  sub    eax, dword ptr [ebp + 0x13f]
+  1000551e  cmp    eax, 0x1f4
+  10005523  ja     0x1000553a
+  10005525  mov    ecx, 6
+  1000552a  lea    edi, [esp + 0x14]
+  1000552e  lea    esi, [ebp + 0xdc]
+  10005534  xor    edx, edx
+  10005536  repe cmpsd dword ptr [esi], dword ptr es:[edi]
+  10005538  je     0x100055b7
+  1000553a  call   ebx
+  1000553c  push   1
+  1000553e  mov    dword ptr [ebp + 0x13f], eax
+  10005544  push   8
+  10005546  lea    eax, [esp + 0x18]
+  1000554a  push   eax
+  1000554b  lea    ecx, [esp + 0x80]
+  10005552  mov    byte ptr [esp + 0x1c], 0xd3
+  10005557  call   0x1001f8a0   ; BitStream::WriteBits
+  1000555c  push   0x18
+  1000555e  lea    ecx, [esp + 0x18]
+  10005562  push   ecx
+  10005563  lea    ecx, [esp + 0x7c]
+  10005567  call   0x1001f950   ; BitStream::Write
+  1000556c  mov    edx, dword ptr [0x1026e8dc]
+  10005572  mov    ecx, dword ptr [edx + 0x2c]
+  10005575  mov    eax, dword ptr [ecx]
+  10005577  push   1
+  10005579  push   7
+  1000557b  push   1
+  1000557d  lea    edx, [esp + 0x80]
+  10005584  push   edx
+  10005585  call   dword ptr [eax + 0x18]
+  10005588  mov    ecx, dword ptr [esp + 0x14]
+  1000558c  mov    edx, dword ptr [esp + 0x18]
+  10005590  lea    eax, [ebp + 0xdc]
+  10005596  mov    dword ptr [eax], ecx
+  10005598  mov    ecx, dword ptr [esp + 0x1c]
+  1000559c  mov    dword ptr [eax + 4], edx
+  1000559f  mov    edx, dword ptr [esp + 0x20]
+  100055a3  mov    dword ptr [eax + 8], ecx
+  100055a6  mov    ecx, dword ptr [esp + 0x24]
+  100055aa  mov    dword ptr [eax + 0xc], edx
+  100055ad  mov    edx, dword ptr [esp + 0x28]
+  100055b1  mov    dword ptr [eax + 0x10], ecx
+  100055b4  mov    dword ptr [eax + 0x14], edx
+  100055b7  mov    eax, dword ptr [ebp + 0x1cb]
+  100055bd  test   eax, eax
+  100055bf  mov    esi, 0x3e8
+  100055c4  je     0x100055cb
+  100055c6  mov    esi, 0x64
+  100055cb  call   ebx
+  100055cd  sub    eax, dword ptr [ebp + 0x117]
+  100055d3  cmp    eax, esi
+  100055d5  jbe    0x100055e6
+  100055d7  call   ebx
+  100055d9  mov    ecx, ebp
+  100055db  mov    dword ptr [ebp + 0x117], eax
+  100055e1  call   0x10005040   ; CLocalPlayer::SendAimSync
+  100055e6  lea    ecx, [esp + 0x74]
+  100055ea  mov    dword ptr [esp + 0x190], 0xffffffff
+  100055f5  call   0x1001f190   ; BitStream::~BitStream
+  100055fa  mov    ecx, dword ptr [esp + 0x188]
+==== Weapons 10005b10
+  10005b10  push   -1
+  10005b12  push   0x100e08eb
+  10005b1d  push   eax
+  10005b25  sub    esp, 0x11c
+  10005b2b  push   esi
+  10005b2c  mov    esi, ecx
+  10005b2e  push   edi
+  10005b2f  lea    ecx, [esp + 0x10]
+  10005b33  call   0x1001eff0   ; BitStream::BitStream
+  10005b38  mov    ecx, dword ptr [0x1026e8f4]
+  10005b3e  mov    dword ptr [esp + 0x12c], 0
+  10005b49  call   0x100a0860   ; 
+  10005b4e  mov    ecx, dword ptr [esi]
+  10005b50  mov    edi, eax
+  10005b52  call   0x100ad710   ; 
+  10005b57  push   1
+  10005b59  mov    esi, eax
+  10005b5b  push   8
+  10005b5d  lea    eax, [esp + 0x10]
+  10005b61  push   eax
+  10005b62  lea    ecx, [esp + 0x1c]
+  10005b66  mov    byte ptr [esp + 0x14], 0xcd
+  10005b6b  call   0x1001f8a0   ; BitStream::WriteBits
+  10005b70  push   1
+  10005b72  push   0x20
+  10005b74  lea    ecx, [esp + 0x14]
+  10005b78  push   ecx
+  10005b79  lea    ecx, [esp + 0x1c]
+  10005b7d  mov    dword ptr [esp + 0x18], edi
+  10005b81  call   0x1001f8a0   ; BitStream::WriteBits
+  10005b86  push   1
+  10005b88  push   0x20
+  10005b8a  lea    edx, [esp + 0x14]
+  10005b8e  push   edx
+  10005b8f  lea    ecx, [esp + 0x1c]
+  10005b93  mov    dword ptr [esp + 0x18], esi
+  10005b97  call   0x1001f8a0   ; BitStream::WriteBits
+  10005b9c  mov    eax, dword ptr [0x1026e8dc]
+  10005ba1  mov    ecx, dword ptr [eax + 0x2c]
+  10005ba4  mov    edx, dword ptr [ecx]
+  10005ba6  push   0
+  10005ba8  push   6
+  10005baa  push   1
+  10005bac  lea    eax, [esp + 0x1c]
+  10005bb0  push   eax
+  10005bb1  call   dword ptr [edx + 0x18]
+  10005bb4  lea    ecx, [esp + 0x10]
+  10005bb8  mov    dword ptr [esp + 0x12c], 0xffffffff
+  10005bc3  call   0x1001f190   ; BitStream::~BitStream
+  10005bc8  mov    ecx, dword ptr [esp + 0x124]
+  10005bcf  pop    edi
+  10005bd0  pop    esi
+  10005bd8  add    esp, 0x128
+  10005bde  ret    
+  10005be6  push   -1
+  10005be8  push   0x100e090b
+  10005bed  push   eax
+  10005bee  mov    eax, dword ptr [0x1026e8dc]
+  10005bfa  sub    esp, 0x11c
+  10005c00  push   ebx
+  10005c01  mov    bx, word ptr [esp + 0x130]
+  10005c09  cmp    bx, 0x7d0
+  10005c0e  push   esi
+  10005c0f  mov    esi, ecx
+  10005c11  mov    ecx, dword ptr [eax + 0x3de]
+  10005c17  mov    ecx, dword ptr [ecx + 0xc]
+  10005c1a  jae    0x10005dd4
+  10005c20  movzx  eax, bx
+  10005c23  mov    edx, dword ptr [ecx + eax*4 + 0x3074]
+  10005c2a  test   edx, edx
+  10005c2c  je     0x10005dd4
+  10005c32  push   edi
+  10005c33  mov    edi, dword ptr [ecx + eax*4 + 0x1134]
+  10005c3a  test   edi, edi
+  10005c3c  je     0x10005dd3
+  10005c42  cmp    bx, word ptr [esi + 0x318]
+  10005c49  mov    ecx, edi
+  10005c4b  je     0x10005c8b
+  10005c4d  call   0x100b72f0   ; 
+  10005c52  mov    ecx, edi
+  10005c54  mov    dword ptr [esi + 0x31a], eax
+  10005c5a  call   0x100b7320   ; 
+  10005c5f  mov    ecx, edi
+  10005c61  mov    dword ptr [esi + 0x31e], eax
+  10005c67  call   0x100b7350   ; 
+  10005c6c  mov    ecx, edi
+  10005c6e  mov    byte ptr [esi + 0x322], al
+  10005c74  call   0x100b71a0   ; 
+  10005c79  mov    byte ptr [esi + 0x323], al
+  10005c7f  mov    word ptr [esi + 0x318], bx
+==== Stats 10006090
+  10006090  push   -1
+  10006092  push   0x100e092b
+  1000609d  push   eax
+  100060a5  sub    esp, 0x124
+  100060ab  push   ebx
+  100060ac  push   esi
+  100060ad  mov    esi, ecx
+  100060af  mov    ecx, dword ptr [esi]
+  100060b1  push   edi
+  100060b2  call   0x100ab3c0   ; 
+  100060b7  mov    ecx, dword ptr [esi]
+  100060b9  test   ecx, ecx
+  100060bb  mov    bl, al
+  100060bd  mov    byte ptr [esp + 0x13], 0
+  100060c2  jne    0x100060cb
+  100060c4  mov    edi, 0xffff
+  100060c9  jmp    0x100060fd
+  100060cb  call   0x100ae6d0   ; 
+  100060d0  test   eax, eax
+  100060d2  jne    0x100060db
+  100060d4  mov    edi, 0xffff
+  100060d9  jmp    0x100060fd
+  100060db  mov    ecx, dword ptr [0x1026e8dc]
+  100060e1  mov    edx, dword ptr [ecx + 0x3de]
+  100060e7  mov    ecx, dword ptr [edx + 8]
+  100060ea  test   ecx, ecx
+  100060ec  jne    0x100060f5
+  100060ee  mov    edi, 0xffff
+  100060f3  jmp    0x100060fd
+  100060f5  push   eax
+  100060f6  call   0x10013570   ; 
+  100060fb  mov    edi, eax
+  100060fd  mov    ecx, dword ptr [esi]
+  100060ff  test   ecx, ecx
+  10006101  jne    0x1000610a
+  10006103  mov    eax, 0xffff
+  10006108  jmp    0x1000613a
+  1000610a  call   0x100ae6d0   ; 
+  1000610f  test   eax, eax
+  10006111  jne    0x1000611a
+  10006113  mov    eax, 0xffff
+  10006118  jmp    0x1000613a
+  1000611a  mov    ecx, dword ptr [0x1026e8dc]
+  10006120  mov    edx, dword ptr [ecx + 0x3de]
+  10006126  mov    ecx, dword ptr [edx + 4]
+  10006129  test   ecx, ecx
+  1000612b  jne    0x10006134
+  1000612d  mov    eax, 0xffff
+  10006132  jmp    0x1000613a
+  10006134  push   eax
+  10006135  call   0x100018a0   ; 
+  1000613a  cmp    di, word ptr [esi + 0x185]
+  10006141  jne    0x1000617d
+  10006143  cmp    ax, word ptr [esi + 0x187]
+  1000614a  jne    0x1000617d
+  1000614c  cmp    bl, byte ptr [esi + 0x189]
+  10006152  jne    0x10006198
+  10006154  call   dword ptr [0x100e5238]
+  1000615a  sub    eax, dword ptr [esi + 0x181]
+  10006160  cmp    eax, 0x64
+  10006163  jae    0x10006190
+  10006165  pop    edi
+  10006166  pop    esi
+  10006167  pop    ebx
+  10006168  mov    ecx, dword ptr [esp + 0x124]
+  10006176  add    esp, 0x130
+  1000617c  ret    
+  1000617d  mov    word ptr [esi + 0x185], di
+  10006184  mov    word ptr [esi + 0x187], ax
+  1000618b  mov    byte ptr [esp + 0x13], 1
+  10006190  cmp    bl, byte ptr [esi + 0x189]
+  10006196  je     0x1000619e
+  10006198  mov    byte ptr [esi + 0x189], bl
+  1000619e  push   ebp
+  1000619f  lea    ecx, [esp + 0x20]
+  100061a3  call   0x1001eff0   ; BitStream::BitStream
+  100061a8  push   1
+  100061aa  push   8
+  100061ac  lea    eax, [esp + 0x18]
+  100061b0  push   eax
+  100061b1  lea    ecx, [esp + 0x2c]
+  100061b5  mov    dword ptr [esp + 0x148], 0
+  100061c0  mov    byte ptr [esp + 0x1c], 0xcc
+  100061c5  call   0x1001f8a0   ; BitStream::WriteBits
+  100061ca  xor    ecx, ecx
+  100061cc  mov    cx, word ptr [esi + 0x185]
+  100061d3  push   1
+  100061d5  push   0x10
+  100061d7  lea    edx, [esp + 0x20]
+  100061db  push   edx
+  100061dc  mov    dword ptr [esp + 0x24], ecx
+  100061e0  lea    ecx, [esp + 0x2c]
+  100061e4  call   0x1001f8a0   ; BitStream::WriteBits
+  100061e9  xor    eax, eax
+  100061eb  mov    ax, word ptr [esi + 0x187]
+  100061f2  push   1
+  100061f4  push   0x10
+  100061f6  lea    ecx, [esp + 0x20]
+  100061fa  push   ecx
+  100061fb  lea    ecx, [esp + 0x2c]
+  100061ff  mov    dword ptr [esp + 0x24], eax
+  10006203  call   0x1001f8a0   ; BitStream::WriteBits
+  10006208  xor    bl, bl
+  1000620a  xor    ecx, ecx
+  1000620c  mov    dword ptr [esp + 0x18], ecx
+  10006210  lea    edi, [esi + 0x18a]
+  10006216  lea    ebp, [esi + 0x197]
+  1000621c  lea    esp, [esp]
+  10006220  mov    edx, dword ptr [esi]
+  10006222  mov    eax, dword ptr [edx + 0x2a4]
+  10006228  movzx  edx, byte ptr [edi]
+  1000622b  add    eax, ecx
+  1000622d  cmp    edx, dword ptr [eax + 0x5a0]
+  10006233  jne    0x10006240
+  10006235  mov    edx, dword ptr [ebp]
+  10006238  cmp    edx, dword ptr [eax + 0x5ac]
+  1000623e  je     0x100062ad
+  10006240  mov    al, byte ptr [eax + 0x5a0]
+  10006246  mov    byte ptr [edi], al
+  10006248  mov    edx, dword ptr [esi]
+  1000624a  mov    eax, dword ptr [edx + 0x2a4]
+  10006250  mov    ecx, dword ptr [eax + ecx + 0x5ac]
+  10006257  push   1
+  10006259  push   8
+  1000625b  lea    edx, [esp + 0x18]
+  1000625f  mov    dword ptr [ebp], ecx
+  10006262  push   edx
+  10006263  lea    ecx, [esp + 0x2c]
+  10006267  mov    byte ptr [esp + 0x1c], bl
+  1000626b  call   0x1001f8a0   ; BitStream::WriteBits
+  10006270  mov    al, byte ptr [edi]
+  10006272  push   1
+  10006274  push   8
+  10006276  lea    ecx, [esp + 0x18]
+  1000627a  push   ecx
+  1000627b  lea    ecx, [esp + 0x2c]
+  1000627f  mov    byte ptr [esp + 0x1c], al
+  10006283  call   0x1001f8a0   ; BitStream::WriteBits
+  10006288  xor    edx, edx
+  1000628a  mov    dx, word ptr [ebp]
+  1000628e  push   1
+  10006290  push   0x10
+  10006292  lea    eax, [esp + 0x24]
+  10006296  push   eax
+  10006297  lea    ecx, [esp + 0x2c]
+  1000629b  mov    dword ptr [esp + 0x28], edx
+  1000629f  call   0x1001f8a0   ; BitStream::WriteBits
+  100062a4  mov    ecx, dword ptr [esp + 0x18]
+  100062a8  mov    byte ptr [esp + 0x17], 1
+  100062ad  add    ecx, 0x1c
+  100062b0  inc    bl
+  100062b2  inc    edi
+  100062b3  add    ebp, 4
+  100062b6  cmp    bl, 0xd
+  100062b9  mov    dword ptr [esp + 0x18], ecx
+  100062bd  jb     0x10006220
+  100062c3  mov    al, byte ptr [esp + 0x17]
+  100062c7  test   al, al
+  100062c9  pop    ebp
+  100062ca  je     0x100062f1
+  100062cc  call   dword ptr [0x100e5238]
+  100062d2  mov    dword ptr [esi + 0x181], eax
+  100062d8  mov    ecx, dword ptr [0x1026e8dc]
+  100062de  mov    ecx, dword ptr [ecx + 0x2c]
+  100062e1  mov    edx, dword ptr [ecx]
+  100062e3  push   0
+  100062e5  push   6
+  100062e7  push   1
+  100062e9  lea    eax, [esp + 0x28]
+  100062ed  push   eax
+  100062ee  call   dword ptr [edx + 0x18]
+  100062f1  lea    ecx, [esp + 0x1c]
+  100062f5  mov    dword ptr [esp + 0x138], 0xffffffff
+  10006300  call   0x1001f190   ; BitStream::~BitStream
+  10006305  mov    ecx, dword ptr [esp + 0x130]
+  1000630c  pop    edi
+  1000630d  pop    esi
+  1000630e  pop    ebx
+  10006316  add    esp, 0x130
+  1000631c  ret    
+==== Spectator 10006320
+  10006320  push   -1
+  10006322  push   0x100e094b
+  1000632d  push   eax
+  10006335  sub    esp, 0x178
+  1000633b  push   ebx
+  1000633c  push   esi
+  1000633d  mov    esi, ecx
+  1000633f  push   edi
+  10006340  lea    ecx, [esp + 0x70]
+  10006344  call   0x1001eff0   ; BitStream::BitStream
+  10006349  lea    eax, [esp + 0x14]
+  1000634d  push   eax
+  1000634e  lea    ecx, [esp + 0x14]
+  10006352  push   ecx
+  10006353  mov    ecx, dword ptr [esi]
+  10006355  mov    dword ptr [esp + 0x194], 0
+  10006360  call   0x100aed40   ; 
+  10006365  mov    edx, dword ptr [0x1026e8f4]
+  1000636b  mov    ecx, dword ptr [edx + 4]
+  1000636e  mov    ebx, eax
+  10006370  lea    eax, [esp + 0x30]
+  10006374  push   eax
+  10006375  call   0x1009cd50   ; 
+  1000637a  mov    ecx, dword ptr [0x1026e8dc]
+  10006380  mov    eax, dword ptr [ecx + 0x3de]
+  10006386  mov    edi, dword ptr [eax + 8]
+  10006389  test   edi, edi
+  1000638b  mov    eax, dword ptr [eax + 0xc]
+  1000638e  mov    dword ptr [esp + 0x2c], eax
+  10006392  je     0x1000663b
+  10006398  test   eax, eax
+  1000639a  je     0x1000663b
+  100063a0  mov    edx, dword ptr [esp + 0x60]
+  100063a4  mov    eax, dword ptr [esp + 0x64]
+  100063a8  mov    ecx, dword ptr [esp + 0x68]
+  100063ac  mov    dword ptr [esp + 0x1e], edx
+  100063b0  mov    dx, word ptr [esp + 0x10]
+  100063b5  mov    dword ptr [esp + 0x22], eax
+  100063b9  mov    ax, word ptr [esp + 0x14]
+  100063be  mov    dword ptr [esp + 0x26], ecx
+  100063c2  push   ebp
+  100063c3  mov    ecx, esi
+  100063c5  mov    word ptr [esp + 0x1c], dx
+  100063ca  mov    word ptr [esp + 0x1e], ax
+  100063cf  mov    word ptr [esp + 0x20], bx
+  100063d4  call   0x100039b0   ; 
+  100063d9  mov    ebp, dword ptr [0x100e5238]
+  100063df  mov    ebx, eax
+  100063e1  call   ebp
+  100063e3  sub    eax, dword ptr [esi + 0x113]
+  100063e9  cmp    eax, ebx
+  100063eb  jbe    0x10006460
+  100063ed  call   ebp
+  100063ef  push   1
+  100063f1  push   8
+  100063f3  lea    ecx, [esp + 0x18]
+  100063f7  push   ecx
+  100063f8  lea    ecx, [esp + 0x80]
+  100063ff  mov    dword ptr [esi + 0x113], eax
+  10006405  mov    byte ptr [esp + 0x1c], 0xd4
+  1000640a  call   0x1001f8a0   ; BitStream::WriteBits
+  1000640f  push   0x12
+  10006411  lea    edx, [esp + 0x20]
+  10006415  push   edx
+  10006416  lea    ecx, [esp + 0x7c]
+  1000641a  call   0x1001f950   ; BitStream::Write
+  1000641f  mov    eax, dword ptr [0x1026e8dc]
+  10006424  mov    ecx, dword ptr [eax + 0x2c]
+  10006427  mov    edx, dword ptr [ecx]
+  10006429  push   1
+  1000642b  push   6
+  1000642d  push   1
+  1000642f  lea    eax, [esp + 0x80]
+  10006436  push   eax
+  10006437  call   dword ptr [edx + 0x18]
+  1000643a  mov    ecx, esi
+  1000643c  call   0x100039b0   ; 
+  10006441  mov    ebx, eax
+  10006443  shl    ebx, 1
+  10006445  call   ebp
+  10006447  sub    eax, dword ptr [esi + 0x117]
+  1000644d  cmp    eax, ebx
+  1000644f  jbe    0x10006460
+  10006451  call   ebp
+  10006453  mov    ecx, esi
+  10006455  mov    dword ptr [esi + 0x117], eax
+  1000645b  call   0x10005040   ; CLocalPlayer::SendAimSync
+  10006460  mov    ecx, dword ptr [0x1026e8f4]
+  10006466  xor    ebx, ebx
+  10006468  push   ebx
+  10006469  call   0x100a1680   ; CGame::Unk_100A1680
+  1000646e  mov    ecx, dword ptr [esi]
+  10006470  push   0x42c80000
+  10006475  call   0x100ab4e0   ; 
+  1000647a  fld    dword ptr [esp + 0x2a]
+  1000647e  mov    ecx, dword ptr [esi]
+  10006480  fadd   dword ptr [0x100e5804]
+  10006486  mov    edx, dword ptr [esp + 0x26]
+  1000648a  mov    eax, dword ptr [esp + 0x22]
+  1000648e  push   ecx
+  1000648f  fstp   dword ptr [esp]
+  10006492  push   edx
+  10006493  push   eax
+  10006494  call   0x1009e930   ; CPlayerPed::Unk_1009E930
+  10006499  cmp    byte ptr [esi + 0x30f], 1
+  100064a0  jne    0x1000651d
+  100064a2  mov    ax, word ptr [esi + 0x310]
+  100064a9  cmp    ax, 0x3ec
+  100064ad  jae    0x100064bb
+  100064af  movzx  ecx, ax
+  100064b2  cmp    dword ptr [edi + ecx*4 + 0xfb4], ebx
+  100064b9  jne    0x100064c7
+  100064bb  mov    byte ptr [esi + 0x30f], bl
+  100064c1  mov    dword ptr [esi + 0x314], ebx
+  100064c7  cmp    byte ptr [esi + 0x30f], 1
+  100064ce  jne    0x1000651d
+  100064d0  xor    ebp, ebp
+  100064d2  mov    bp, word ptr [esi + 0x310]
+  100064d9  cmp    bp, 0x3ec
+  100064de  jae    0x1000651d
+  100064e0  movzx  edx, bp
+  100064e3  cmp    dword ptr [edi + edx*4 + 0xfb4], ebx
+  100064ea  je     0x1000651d
+  100064ec  push   ebp
+  100064ed  mov    ecx, edi
+  100064ef  call   0x100010f0   ; 
+  100064f4  cmp    dword ptr [eax], ebx
+  100064f6  je     0x10006511
+  100064f8  cmp    byte ptr [eax + 0x10a], bl
+  100064fe  je     0x10006511
+==== Bullet 10006990
+  10006990  push   -1
+  10006992  push   0x100e09cb
+  1000699d  push   eax
+  100069a5  sub    esp, 0x154
+  100069ab  mov    dword ptr [esp + 0x38], ecx
+  100069af  mov    ecx, dword ptr [ecx]
+  100069b1  test   ecx, ecx
+  100069b3  je     0x10006baa
+  100069b9  xor    eax, eax
+  100069bb  mov    dword ptr [esp + 0x10], eax
+  100069bf  mov    dword ptr [esp + 0x14], eax
+  100069c3  mov    dword ptr [esp + 0x18], eax
+  100069c7  mov    dword ptr [esp + 0x1c], eax
+  100069cb  mov    dword ptr [esp + 0x20], eax
+  100069cf  mov    dword ptr [esp + 0x24], eax
+  100069d3  push   ebx
+  100069d4  mov    dword ptr [esp + 0x2c], eax
+  100069d8  push   ebp
+  100069d9  mov    dword ptr [esp + 0x34], eax
+  100069dd  mov    dword ptr [esp + 0x38], eax
+  100069e1  push   esi
+  100069e2  xor    bl, bl
+  100069e4  mov    ebp, 0xffff
+  100069e9  mov    dword ptr [esp + 0x40], eax
+  100069ed  call   0x100ab3c0   ; 
+  100069f2  cmp    al, 0x22
+  100069f4  mov    esi, dword ptr [esp + 0x170]
+  100069fb  jne    0x10006a08
+  100069fd  mov    eax, dword ptr [esi + 0x28]
+  10006a00  test   eax, eax
+  10006a02  je     0x10006ba7
+  10006a08  mov    edx, dword ptr [esi + 0x28]
+  10006a0b  test   edx, edx
+  10006a0d  je     0x10006ae8
+  10006a13  mov    ecx, dword ptr [0x1026e8dc]
+  10006a19  mov    eax, dword ptr [ecx + 0x3de]
+  10006a1f  mov    ecx, dword ptr [eax + 8]
+  10006a22  test   ecx, ecx
+  10006a24  push   edi
+  10006a25  mov    edi, dword ptr [eax + 0xc]
+  10006a28  mov    eax, dword ptr [eax + 0x14]
+  10006a2b  mov    dword ptr [esp + 0x4c], eax
+  10006a2f  je     0x10006ae7
+  10006a35  test   edi, edi
+  10006a37  je     0x10006ae7
+  10006a3d  push   edx
+  10006a3e  call   0x10013570   ; 
+  10006a43  cmp    ax, 0xffff
+  10006a47  je     0x10006a52
+  10006a49  mov    bl, 1
+  10006a4b  mov    ebp, eax
+  10006a4d  jmp    0x10006ae7
+  10006a52  mov    ecx, dword ptr [esi + 0x28]
+  10006a55  push   ecx
+  10006a56  mov    ecx, edi
+  10006a58  call   0x1001e440   ; 
+  10006a5d  cmp    ax, 0xffff
+  10006a61  je     0x10006a69
+  10006a63  mov    bl, 2
+  10006a65  mov    ebp, eax
+  10006a67  jmp    0x10006ae7
+  10006a69  mov    edx, dword ptr [esi + 0x28]
+  10006a6c  mov    ecx, dword ptr [esp + 0x4c]
+  10006a70  push   edx
+  10006a71  call   0x100126c0   ; 
+  10006a76  cmp    ax, 0xffff
+  10006a7a  je     0x10006a82
+  10006a7c  mov    bl, 3
+  10006a7e  mov    ebp, eax
+  10006a80  jmp    0x10006ae7
+  10006a82  mov    eax, dword ptr [esi + 0x28]
+  10006a85  mov    dword ptr [esp + 0x14], 0
+  10006a8d  mov    dword ptr [esp + 0x18], 0
+  10006a95  mov    dword ptr [esp + 0x1c], 0
+  10006a9d  mov    ecx, dword ptr [eax + 0x14]
+  10006aa0  test   ecx, ecx
+  10006aa2  je     0x10006acc
+  10006aa4  lea    edi, [esi + 0x1c]
+  10006aa7  push   edi
+  10006aa8  push   ecx
+  10006aa9  lea    eax, [esp + 0x1c]
+  10006aad  push   eax
+  10006aae  call   0x100b4480   ; 
+  10006ab3  mov    ecx, dword ptr [esp + 0x20]
+  10006ab7  mov    edx, dword ptr [esp + 0x24]
+  10006abb  mov    eax, dword ptr [esp + 0x28]
+  10006abf  add    esp, 0xc
+  10006ac2  mov    dword ptr [edi], ecx
+  10006ac4  mov    dword ptr [esi + 0x20], edx
+  10006ac7  mov    dword ptr [esi + 0x24], eax
+  10006aca  jmp    0x10006ae7
+  10006acc  fld    dword ptr [eax + 4]
+  10006acf  fadd   dword ptr [esi + 0x1c]
+  10006ad2  fstp   dword ptr [esi + 0x1c]
+  10006ad5  fld    dword ptr [eax + 8]
+  10006ad8  fadd   dword ptr [esi + 0x20]
+  10006adb  fstp   dword ptr [esi + 0x20]
+  10006ade  fld    dword ptr [eax + 0xc]
+  10006ae1  fadd   dword ptr [esi + 0x24]
+  10006ae4  fstp   dword ptr [esi + 0x24]
+  10006ae7  pop    edi
+  10006ae8  mov    ecx, dword ptr [esi + 4]
+  10006aeb  mov    edx, dword ptr [esi + 8]
+  10006aee  mov    eax, dword ptr [esi + 0xc]
+  10006af1  mov    dword ptr [esp + 0x1f], ecx
+  10006af5  mov    ecx, dword ptr [esi + 0x10]
+  10006af8  mov    dword ptr [esp + 0x2b], ecx
+  10006afc  mov    ecx, dword ptr [esi + 0x1c]
+  10006aff  mov    dword ptr [esp + 0x23], edx
+  10006b03  mov    edx, dword ptr [esi + 0x14]
+  10006b06  mov    dword ptr [esp + 0x27], eax
+  10006b0a  mov    eax, dword ptr [esi + 0x18]
+  10006b0d  mov    dword ptr [esp + 0x37], ecx
+  10006b11  mov    ecx, dword ptr [esp + 0x44]
+  10006b15  mov    ecx, dword ptr [ecx]
+  10006b17  mov    dword ptr [esp + 0x2f], edx
+  10006b1b  mov    edx, dword ptr [esi + 0x20]
+  10006b1e  mov    dword ptr [esp + 0x33], eax
+  10006b22  mov    eax, dword ptr [esi + 0x24]
+  10006b25  mov    byte ptr [esp + 0x1c], bl
+  10006b29  mov    word ptr [esp + 0x1d], bp
+  10006b2e  mov    dword ptr [esp + 0x3b], edx
+  10006b32  mov    dword ptr [esp + 0x3f], eax
+  10006b36  call   0x100ab3c0   ; 
+  10006b3b  lea    ecx, [esp + 0x4c]
+  10006b3f  mov    byte ptr [esp + 0x43], al
+  10006b43  call   0x1001eff0   ; BitStream::BitStream
+  10006b48  push   1
+  10006b4a  push   8
+  10006b4c  lea    edx, [esp + 0x14]
+  10006b50  push   edx
+  10006b51  lea    ecx, [esp + 0x58]
+  10006b55  mov    dword ptr [esp + 0x174], 0
+  10006b60  mov    byte ptr [esp + 0x18], 0xce
+  10006b65  call   0x1001f8a0   ; BitStream::WriteBits
+  10006b6a  push   0x28
+  10006b6c  lea    eax, [esp + 0x20]
+  10006b70  push   eax
+  10006b71  lea    ecx, [esp + 0x54]
+  10006b75  call   0x1001f950   ; BitStream::Write
+  10006b7a  mov    ecx, dword ptr [0x1026e8dc]
+  10006b80  mov    ecx, dword ptr [ecx + 0x2c]
+  10006b83  mov    edx, dword ptr [ecx]
+  10006b85  push   0
+  10006b87  push   7
+  10006b89  push   1
+  10006b8b  lea    eax, [esp + 0x58]
+  10006b8f  push   eax
+  10006b90  call   dword ptr [edx + 0x18]
+  10006b93  lea    ecx, [esp + 0x4c]
+  10006b97  mov    dword ptr [esp + 0x168], 0xffffffff
+  10006ba2  call   0x1001f190   ; BitStream::~BitStream
+  10006ba7  pop    esi
+  10006ba8  pop    ebp
+  10006ba9  pop    ebx
+  10006baa  mov    ecx, dword ptr [esp + 0x154]
+  10006bb8  add    esp, 0x160
+  10006bbe  ret    4
+  10006bd0  sub    esp, 0xc
+  10006bd3  push   ebx
+  10006bd4  push   ebp
+  10006bd5  push   esi
+  10006bd6  push   edi
+  10006bd7  mov    dword ptr [esp + 0x14], ecx
+  10006bdb  call   dword ptr [0x100e5238]
+  10006be1  mov    edi, dword ptr [esp + 0x24]
+  10006be5  mov    eax, dword ptr [0x1026e8dc]
+  10006bea  mov    esi, dword ptr [edi + 0x4c]
+  10006bed  mov    ecx, dword ptr [eax + 0x3de]
+  10006bf3  mov    ebp, dword ptr [ecx + 8]
+  10006bf6  xor    ebx, ebx
+  10006bf8  cmp    esi, ebx
+  10006bfa  je     0x10006d92
+==== InCar 10006e40
+  10006e40  push   -1
+  10006e42  push   0x100e09eb
+  10006e4d  push   eax
+  10006e55  sub    esp, 0x1c0
+  10006e5b  push   ebx
+  10006e5c  push   ebp
+  10006e5d  push   esi
+  10006e5e  mov    ebp, ecx
+  10006e60  push   edi
+  10006e61  lea    ecx, [esp + 0xbc]
+  10006e68  call   0x1001eff0   ; BitStream::BitStream
+  10006e6d  mov    eax, dword ptr [0x1026e8dc]
+  10006e72  mov    ecx, dword ptr [eax + 0x3de]
+  10006e78  mov    edx, dword ptr [ecx + 0xc]
+  10006e7b  lea    eax, [esp + 0x14]
+  10006e7f  push   eax
+  10006e80  lea    ecx, [esp + 0x1c]
+  10006e84  push   ecx
+  10006e85  mov    ecx, dword ptr [ebp]
+  10006e88  mov    dword ptr [esp + 0x1e0], 0
+  10006e93  mov    dword ptr [esp + 0x24], edx
+  10006e97  call   0x100aed40   ; 
+  10006e9c  mov    ecx, dword ptr [ebp]
+  10006e9f  mov    esi, eax
+  10006ea1  call   0x100ab360   ; 
+  10006ea6  mov    bl, al
+  10006ea8  xor    eax, eax
+  10006eaa  mov    ecx, 0xf
+  10006eaf  lea    edi, [esp + 0x20]
+  10006eb3  rep stosd dword ptr es:[edi], eax
+  10006eb5  mov    ecx, dword ptr [ebp]
+  10006eb8  test   ecx, ecx
+  10006eba  stosw  word ptr es:[edi], ax
+  10006ebc  stosb  byte ptr es:[edi], al
+  10006ebd  je     0x10007232
+  10006ec3  call   0x100ab770   ; 
+  10006ec8  mov    edi, dword ptr [esp + 0x1c]
+  10006ecc  push   eax
+  10006ecd  mov    ecx, edi
+  10006ecf  call   0x1001e440   ; 
+  10006ed4  cmp    ax, 0xffff
+  10006ed8  mov    word ptr [esp + 0x20], ax
+  10006edd  je     0x10007232
+  10006ee3  mov    dx, word ptr [esp + 0x18]
+  10006ee8  mov    cx, word ptr [esp + 0x14]
+  10006eed  mov    word ptr [esp + 0x22], dx
+  10006ef2  mov    dl, byte ptr [esp + 0x56]
+  10006ef6  and    dl, 0x3f
+  10006ef9  shl    bl, 6
+  10006efc  or     dl, bl
+  10006efe  cmp    ax, 0x7d0
+  10006f02  mov    word ptr [esp + 0x24], cx
+  10006f07  mov    word ptr [esp + 0x26], si
+  10006f0c  mov    byte ptr [esp + 0x56], dl
+  10006f10  jae    0x10007232
+  10006f16  movzx  eax, ax
+  10006f19  mov    ecx, dword ptr [edi + eax*4 + 0x3074]
+  10006f20  test   ecx, ecx
+  10006f22  je     0x10007232
+  10006f28  mov    ebx, dword ptr [edi + eax*4 + 0x1134]
+  10006f2f  test   ebx, ebx
+  10006f31  je     0x10007232
+  10006f37  lea    eax, [esp + 0x7c]
+  10006f3b  push   eax
+  10006f3c  mov    ecx, ebx
+  10006f3e  call   0x1009e400   ; 
+  10006f43  lea    ecx, [esp + 0x70]
+  10006f47  push   ecx
+  10006f48  mov    ecx, ebx
+  10006f4a  call   0x1009e5d0   ; 
+  10006f4f  lea    edx, [esp + 0x60]
+  10006f53  push   edx
+  10006f54  lea    eax, [esp + 0x80]
+  10006f5b  push   eax
+  10006f5c  call   0x100b4a20   ; 
+  10006f61  lea    ecx, [esp + 0x68]
+  10006f65  push   ecx
+  10006f66  call   0x100b4c70   ; 
+  10006f6b  mov    ecx, dword ptr [esp + 0x74]
+  10006f6f  mov    edx, dword ptr [esp + 0x70]
+  10006f73  mov    eax, dword ptr [esp + 0x6c]
+  10006f77  mov    dword ptr [esp + 0x3c], ecx
+  10006f7b  mov    ecx, dword ptr [ebp + 0xc]
+  10006f7e  mov    dword ptr [esp + 0x38], edx
+  10006f82  mov    edx, dword ptr [esp + 0x78]
+  10006f86  push   ecx
+  10006f87  push   eax
+  10006f88  mov    dword ptr [esp + 0x3c], eax
+  10006f8c  mov    dword ptr [esp + 0x48], edx
+  10006f90  call   0x100b4020   ; 
+  10006f95  fcomp  dword ptr [0x100e58d4] "¬Å'7"
+  10006f9b  add    esp, 0x14
+  10006f9e  fnstsw ax
+  10006fa0  test   ah, 5
+  10006fa3  jp     0x1000701b
+  10006fa5  mov    edx, dword ptr [ebp + 0x10]
+  10006fa8  mov    eax, dword ptr [esp + 0x2c]
+  10006fac  push   edx
+  10006fad  push   eax
+  10006fae  call   0x100b4020   ; 
+  10006fb3  fcomp  dword ptr [0x100e58d4] "¬Å'7"
+  10006fb9  add    esp, 8
+  10006fbc  fnstsw ax
+  10006fbe  test   ah, 5
+  10006fc1  jp     0x1000701b
+  10006fc3  mov    ecx, dword ptr [ebp + 0x14]
+  10006fc6  mov    edx, dword ptr [esp + 0x30]
+  10006fca  push   ecx
+  10006fcb  push   edx
+  10006fcc  call   0x100b4020   ; 
+  10006fd1  fcomp  dword ptr [0x100e58d4] "¬Å'7"
+  10006fd7  add    esp, 8
+  10006fda  fnstsw ax
+  10006fdc  test   ah, 5
+  10006fdf  jp     0x1000701b
+  10006fe1  mov    eax, dword ptr [ebp + 0x18]
+  10006fe4  mov    ecx, dword ptr [esp + 0x34]
+  10006fe8  push   eax
+  10006fe9  push   ecx
+  10006fea  call   0x100b4020   ; 
+  10006fef  fcomp  dword ptr [0x100e58d4] "¬Å'7"
+  10006ff5  add    esp, 8
+  10006ff8  fnstsw ax
+  10006ffa  test   ah, 5
+  10006ffd  jp     0x1000701b
+  10006fff  mov    edx, dword ptr [ebp + 0xc]
+  10007002  mov    eax, dword ptr [ebp + 0x10]
+  10007005  mov    ecx, dword ptr [ebp + 0x14]
+  10007008  mov    dword ptr [esp + 0x28], edx
+  1000700c  mov    edx, dword ptr [ebp + 0x18]
+  1000700f  mov    dword ptr [esp + 0x2c], eax
+  10007013  mov    dword ptr [esp + 0x30], ecx
+  10007017  mov    dword ptr [esp + 0x34], edx
+  1000701b  mov    ecx, dword ptr [esp + 0xb0]
+  10007022  mov    eax, dword ptr [esp + 0xac]
+  10007029  mov    edx, dword ptr [esp + 0xb4]
+  10007030  mov    dword ptr [esp + 0x3c], ecx
+  10007034  mov    ecx, dword ptr [esp + 0x74]
+  10007038  mov    dword ptr [esp + 0x38], eax
+  1000703c  mov    eax, dword ptr [esp + 0x70]
+  10007040  mov    dword ptr [esp + 0x40], edx
+  10007044  mov    edx, dword ptr [esp + 0x78]
+  10007048  mov    dword ptr [esp + 0x48], ecx
+  1000704c  mov    ecx, ebx
+  1000704e  mov    dword ptr [esp + 0x44], eax
+  10007052  mov    dword ptr [esp + 0x4c], edx
+  10007056  call   0x100b6a10   ; 
+  1000705b  fstp   dword ptr [esp + 0x50]
+  1000705f  mov    ecx, dword ptr [ebp]
+  10007062  call   0x100ab4c0   ; 
+  10007067  call   0x100c7c84   ; 
+  1000706c  mov    ecx, dword ptr [ebp]
+  1000706f  mov    byte ptr [esp + 0x54], al
+  10007073  call   0x100ab500   ; 
+  10007078  call   0x100c7c84   ; 
+  1000707d  mov    ecx, dword ptr [ebp]
+  10007080  mov    byte ptr [esp + 0x55], al
+  10007084  call   0x100ab3c0   ; 
+  10007089  mov    cl, byte ptr [esp + 0x56]
+  1000708d  xor    al, cl
+  1000708f  and    al, 0x3f
+  10007091  xor    cl, al
+  10007093  mov    byte ptr [esp + 0x56], cl
+  10007097  mov    ecx, ebx
+  10007099  mov    word ptr [esp + 0x59], 0
+  100070a0  call   0x100b7400   ; 
+  100070a5  mov    edi, eax
+  100070a7  test   edi, edi
+  100070a9  je     0x100070d9
+  100070ab  mov    eax, dword ptr [edi + 0x4c]
+  100070ae  test   eax, eax
+  100070b0  je     0x100070d9
+  100070b2  mov    ecx, edi
+  100070b4  call   0x100b7460   ; 
+  100070b9  cmp    eax, ebx
+  100070bb  jne    0x100070d9
+  100070bd  push   edi
+  100070be  mov    ecx, ebx
+  100070c0  call   0x100b73f0   ; 
+  100070c5  mov    eax, dword ptr [edi + 0x4c]
+  100070c8  mov    ecx, dword ptr [esp + 0x1c]
+  100070cc  push   eax
+  100070cd  call   0x1001e440   ; 
+  100070d2  mov    word ptr [esp + 0x59], ax
+  100070d7  jmp    0x100070e2
+  100070d9  push   0
+  100070db  mov    ecx, ebx
+  100070dd  call   0x100b73f0   ; 
+  100070e2  mov    ecx, ebx
+  100070e4  call   0x1009e920   ; 
+  100070e9  cmp    eax, 0x208
+  100070ee  mov    ecx, ebx
+  100070f0  jne    0x100070fd
+  100070f2  call   0x100b6e30   ; 
+  100070f7  mov    dword ptr [esp + 0x5b], eax
+  100070fb  jmp    0x1000715b
+  100070fd  call   0x1009e920   ; 
+  10007102  cmp    eax, 0x21a
+  10007107  je     0x10007150
+  10007109  mov    ecx, ebx
+  1000710b  call   0x1009e920   ; 
+  10007110  cmp    eax, 0x219
+  10007115  je     0x10007150
+  10007117  mov    ecx, ebx
+  10007119  call   0x1009e920   ; 
+  1000711e  cmp    eax, 0x1c1
+  10007123  je     0x10007150
+  10007125  mov    ecx, ebx
+  10007127  call   0x100b6b00   ; 
+  1000712c  cmp    eax, 2
+  1000712f  je     0x10007147
+  10007131  mov    ecx, ebx
+  10007133  call   0x100b6b00   ; 
+  10007138  cmp    eax, 6
+  1000713b  je     0x10007147
+  1000713d  mov    dword ptr [esp + 0x5b], 0
+  10007145  jmp    0x1000715b
+  10007147  mov    ecx, ebx
+  10007149  call   0x100b7a10   ; 
+  1000714e  jmp    0x10007157
+  10007150  mov    ecx, ebx
+  10007152  call   0x100b7050   ; 
+  10007157  fstp   dword ptr [esp + 0x5b]
+  1000715b  mov    ecx, ebx
+  1000715d  call   0x100b6cd0   ; 
+  10007162  test   eax, eax
+  10007164  setne  cl
+  10007167  mov    byte ptr [esp + 0x57], cl
+  1000716b  mov    ecx, ebx
+  1000716d  call   0x100b6da0   ; 
+  10007172  test   eax, eax
+  10007174  push   0x3f
+  10007176  lea    eax, [esp + 0x24]
+  1000717a  push   eax
+  1000717b  setne  dl
+  1000717e  lea    edi, [ebp + 4]
+  10007181  push   edi
+  10007182  mov    ecx, ebp
+  10007184  mov    byte ptr [esp + 0x64], dl
+  10007188  call   0x10003920   ; 
+  1000718d  test   eax, eax
+  1000718f  je     0x100071e7
+  10007191  push   1
+  10007193  push   8
+  10007195  lea    ecx, [esp + 0x18]
+  10007199  push   ecx
+  1000719a  lea    ecx, [esp + 0xc8]
+  100071a1  mov    byte ptr [esp + 0x1c], 0xc8
+  100071a6  call   0x1001f8a0   ; BitStream::WriteBits
+  100071ab  push   0x3f
+  100071ad  lea    edx, [esp + 0x24]
+  100071b1  push   edx
+  100071b2  lea    ecx, [esp + 0xc4]
+  100071b9  call   0x1001f950   ; BitStream::Write
+  100071be  mov    eax, dword ptr [0x1026e8dc]
+  100071c3  mov    ecx, dword ptr [eax + 0x2c]
+  100071c6  mov    edx, dword ptr [ecx]
+  100071c8  push   1
+  100071ca  push   7
+  100071cc  push   1
+  100071ce  lea    eax, [esp + 0xc8]
+  100071d5  push   eax
+  100071d6  call   dword ptr [edx + 0x18]
+  100071d9  mov    ecx, 0xf
+  100071de  lea    esi, [esp + 0x20]
+  100071e2  rep movsd dword ptr es:[edi], dword ptr [esi]
+  100071e4  movsw  word ptr es:[edi], word ptr [esi]
+  100071e6  movsb  byte ptr es:[edi], byte ptr [esi]
+  100071e7  mov    ax, word ptr [esp + 0x59]
+  100071ec  test   ax, ax
+  100071ef  je     0x10007203
+  100071f1  cmp    ax, 0x7d0
+  100071f5  jae    0x10007203
+  100071f7  mov    ecx, dword ptr [esp + 0x59]
+  100071fb  push   ecx
+  100071fc  mov    ecx, ebp
+  100071fe  call   0x100051f0   ; CLocalPlayer::SendTrailerSync
+  10007203  mov    ecx, ebx
+  10007205  call   0x100b6c10   ; 
+  1000720a  test   eax, eax
+  1000720c  mov    esi, dword ptr [0x100e5238]
+  10007212  jne    0x10007223
+  10007214  call   esi
+  10007216  sub    eax, dword ptr [ebp + 0x117]
+  1000721c  cmp    eax, 0x3e8
+  10007221  jbe    0x10007232
+  10007223  call   esi
+  10007225  mov    ecx, ebp
+  10007227  mov    dword ptr [ebp + 0x117], eax
+  1000722d  call   0x10005040   ; CLocalPlayer::SendAimSync
+  10007232  lea    ecx, [esp + 0xbc]
+  10007239  mov    dword ptr [esp + 0x1d8], 0xffffffff
+  10007244  call   0x1001f190   ; BitStream::~BitStream
+  10007249  mov    ecx, dword ptr [esp + 0x1d0]
+  10007250  pop    edi
+  10007251  pop    esi
+  10007252  pop    ebp
+  10007253  pop    ebx
+  1000725b  add    esp, 0x1cc
+  10007261  ret    

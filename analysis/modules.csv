@@ -1,0 +1,41 @@
+start;end;module;kind;evidence
+10001000;10002490;core/Util;own;no strings, small helpers
+10002490;10003000;net/HttpClient;own;"GET %s HTTP/1.0", "CHttpClient::ProcessURL"
+10003000;10007AE0;net/LocalPlayer;own;Send*Sync 0x10004B60..0x100071A1, CAMERA_TARGET_TYPE_*
+10007AE0;10008000;net/MenuPool;own;CMenuPool ctor 0x10007AE0, dtor 0x10007E50, Process 0x10007E90
+10008000;1000B7E0;net/NetGame;own;TryConnect 0x100085D0, UpdateNetwork 0x1000AF20, ctor 0x1000B5F0
+1000B7E0;1000E000;net/Downloader;own;"%s\\0x%X.dff", "AddURLRequest", DownloadRedirect
+1000E000;10012B00;net/NetRPC;own;core RPC handlers, RegisterCoreRPCs 0x10012100
+10012B00;10016800;net/Unknown_12B00;own;"Sphere1", "FollowPedSA", "CARRY"; purpose unknown
+10016800;1001E000;net/ScriptRPC;own;script RPC handlers, RegisterScriptRPCs 0x1001D9E0
+1001E000;1001F100;net/VehiclePool;own;"All vehicle waiting slots are consumed!", "vehicle %u was not deleted"
+1001F100;10057F00;lib/RakNet;lib;BitStream 0x1001F100, RakNet console/parsers, PlayerID API
+10057F00;1005F900;lib/ttmath;lib;c:\\sampcvs\\main\\ttmath\\ttmathuint*.h, RTTI ttmath::*
+1005F900;10060500;core/Exception;own;"Thanks for reporting this problem.", register dump
+10060500;10061B00;gui/NetStats;own;"Client Network Stats", ctor 0x100605C0
+10061B00;10065800;core/Unknown_61B00;own;screens, "%08X%08X%08X%08X%08X" (hash), ShowCursor
+10065800;10065D10;core/Config;own;CConfig ctor 0x10065C70, '%s="%s"'
+10065D10;10066670;audio/AudioStream;own;BASS, "StreamTitle='", "Audio stream: %s"
+10066670;10066F00;gui/ChatBubble;own;ctor 0x10066670
+10066F00;10067D60;gui/Chat;own;"[%H:%M:%S]", "ChatWindow:", ctor 0x10067C00
+10067D60;10068C00;gui/Commands;own;command handlers, RegisterCommands 0x100689A0
+10068C00;10069400;gui/Input;own;ctor 0x10068C60, "I don't know that command."
+10069400;1006A500;gui/DeathWindow;own;"GTAWEAPON3", ctor 0x10069EE0
+1006A500;1006B100;gui/SpawnScreen;own;"Progress", "%.0f%%", ctor 0x1006A860
+1006B100;1006B3B0;gui/Fonts;own;ctor 0x1006B380
+1006B3B0;1006C550;gui/KeyHelp;own;"SA-MP Keys:"
+1006C550;1006D240;gui/Unknown_6C550;own;"bland.png", ctors 0x1006C550/0x1006C580
+1006D240;1006E2C0;gui/Unknown_6D240;own;ctors 0x1006D240/0x1006D290 (Label/ObjectSelection?)
+1006E2C0;1006ED30;gui/Scoreboard;own;"Players: %d"
+1006ED30;10070190;gui/Dialog;own;"BUTTON1/BUTTON2", RPC ShowDialog
+10070190;10070800;gui/Unknown_70190;own;ctor 0x10070190
+10070800;10070B30;gui/HelpDialog;own;"SA-MP 0.3.7-R3"
+10070B30;10070F70;gui/SrvNetStats;own;ctor 0x10070B30
+10070F70;10071470;gui/Unknown_70F70;own;"Transform"
+10071470;10074C30;gui/ObjectEdit;own;ctor 0x10071470, RPC EditObject
+10074C30;10075750;core/Screenshot;own;"Screenshot Taken", debug output of entities
+10075750;1009C000;lib/DXUT;lib-modified;DirectX SDK DXUT + DXUTgui + IME; modified (sampgui.png)
+1009C000;100A0180;game/Debug;own;HeightMap, "Vehicle Select", DEBUGSCRIPT, AddStaticVehicle
+100A0180;100C4370;game/Game;own;CGame, CPlayerPed, CVehicle, animations, models, objects, textures
+100C4370;100C64F8;main;own;InitSamp 0x100C5020, %s\\SAMP paths, fonts, cursor
+100C64F8;100E4CA4;crt;crt;import thunks + static MSVC 7.1 CRT

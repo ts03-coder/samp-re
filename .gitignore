@@ -1,0 +1,22 @@
+# The original binary (property of SA-MP), never commit it
+/bin/
+
+# Derived files, the tools can recreate them
+/analysis/db.pkl
+/ghidra/project/
+/ghidra/*.log
+*.log
+__pycache__/
+
+# Stray copies of db.pkl (an old tool used to write them when called with an address instead of an output file)
+/10[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]
+
+# Build
+/samp-re/build/
+
+# open.mp test server (third-party binaries)
+/testserver/
+
+# Local Claude Code settings
+/.claude/settings.local.json
+/samp-mcp/build/
