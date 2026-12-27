@@ -1,5 +1,5 @@
 #pragma once
-// __except filter: writes the exception to samp-re.log (module+offset of EIP and return addresses from the stack), then
+// __except filter: in Debug builds writes the exception to samp-re.log (module+offset of EIP and return addresses from the stack), then
 // calls the original filter 0x10060270 (stdcall, ret 0xC), which prints "Warning(tag): Exception ..." to the chat and
 // lets the first 10 exceptions be handled.
 #include "Base.h"
@@ -68,7 +68,7 @@ inline void LogStack(const uintptr_t* sp, int maxShown, bool skipSystem = false,
 }
 
 inline int SehFilter(unsigned long code, EXCEPTION_POINTERS* ep, const char* tag) {
-    LogException(code, ep, tag);
+    if constexpr (log::kEnabled) LogException(code, ep, tag);
     return Stdcall<int>(0x10060270, code, ep, tag);
 }
 }

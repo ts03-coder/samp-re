@@ -1,0 +1,3 @@
+LIBRARY d3dx9_25.dll
+EXPORTS
+  D3DXCreateSprite

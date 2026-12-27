@@ -14,7 +14,9 @@ LONG CALLBACK CrashVeh(EXCEPTION_POINTERS* ep) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 }
-void InstallCrashLog() { AddVectoredExceptionHandler(1, CrashVeh); }
+void InstallCrashLog() {
+    if (log::kEnabled) AddVectoredExceptionHandler(1, CrashVeh);
+}
 }
 
 #include <tlhelp32.h>

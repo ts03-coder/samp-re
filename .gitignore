@@ -1,4 +1,4 @@
-# The original samp.dll, needed only to build our own one. Never commit it
+# A local copy of the original samp.dll. Never commit it
 /bin/
 
 # Build output

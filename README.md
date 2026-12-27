@@ -27,23 +27,25 @@ cmake --preset win32
 cmake --build --preset release
 ```
 
-This builds the plugin. The standalone `samp.dll` also needs Python 3 with `pefile`, and the original `samp.dll` 0.3.7-R3-1 saved as
-`bin/samp.dll` in the root of the repository. Its data tables (strings, constants, initial values) are copied during the build. The
-original file isn't included here. Put it in place before you run `cmake --preset win32`, then build:
+This builds the plugin. To build the standalone `samp.dll` and its launcher:
 
 ```powershell
-pip install pefile
 cmake --build build --config RelWithDebInfo --target samp
 ```
 
+Nothing from the original is needed to build either of them.
+
 Everything ends up in `samp-re/build/RelWithDebInfo/`.
+
+These builds don't write any log. For a log in `samp-re.log`, make a Debug build: `cmake --build --preset debug` for the plugin, or
+`cmake --build build --config Debug --target samp` for the standalone `samp.dll`. The files go to `samp-re/build/Debug/`.
 
 ## Running
 
 You need GTA San Andreas with SA-MP 0.3.7-R3-1 installed.
 
 **Plugin.** Copy `samp-re.asi` and `samp-re.ini` next to `gta_sa.exe`. An ASI loader is required. To turn off a function, set its line in
-`samp-re.ini` to 0, for example `CChat::Draw=0`. The log is written to `samp-re.log`.
+`samp-re.ini` to 0, for example `CChat::Draw=0`.
 
 **Standalone.** Back up the original `samp.dll` in the game folder, put the new one in its place and start `samp.exe` as usual. Or use
 the launcher, which doesn't change any game files:
@@ -66,8 +68,14 @@ Don't use the plugin and the standalone `samp.dll` together.
 | `src/archive/`, `src/audio/` | the `samp.saa` archive, audio streams |
 | `src/raknet/`, `src/dxut/`, `src/detours/` | the libraries the original was built with |
 | `standalone/` | what only the standalone `samp.dll` needs, and the launcher |
+| `standalone/data/` | the data tables: strings, constants, virtual tables, animation names and so on |
 
 The hexadecimal addresses in the comments are the functions' addresses in the original `samp.dll`, with the base at `0x10000000`.
+
+## License
+
+The work done for this project is under the [MIT License](LICENSE). It can't give you any rights to what belongs to others: SA-MP, its
+data tables and the libraries it was built with (RakNet, DXUT, ttmath, Detours) remain the property of their authors.
 
 ## Disclaimer
 

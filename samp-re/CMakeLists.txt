@@ -13,7 +13,7 @@ file(GLOB_RECURSE SAMP_RE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_library(samp-re SHARED ${SAMP_RE_SOURCES})
 
 target_include_directories(samp-re PRIVATE src)
-target_compile_definitions(samp-re PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE=0)
+target_compile_definitions(samp-re PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE=0 $<$<CONFIG:Debug>:SAMP_RE_LOG>)   # only Debug writes samp-re.log
 target_compile_options(samp-re PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus /MP)
 target_link_options(samp-re PRIVATE /SAFESEH:NO /MAP)
 
@@ -26,28 +26,28 @@ if(SAMP_RE_GAME_DIR)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:samp-re> "${SAMP_RE_GAME_DIR}/")
 endif()
 
-# Our own samp.dll that replaces the original: the same code plus standalone/. ../bin/samp.dll is needed only at build time,
-# for its data tables (.rdata, .data). Build: cmake --build build --config RelWithDebInfo --target samp
-option(SAMP_RE_LOG "Our own samp.dll writes samp-re.log" ON)
-set(SAMP_ORIGINAL "${CMAKE_CURRENT_SOURCE_DIR}/../bin/samp.dll" CACHE FILEPATH "The original samp.dll 0.3.7-R3-1")
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND AND EXISTS "${SAMP_ORIGINAL}")
-    set(IMAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/standalone")
-    add_custom_command(
-        OUTPUT "${IMAGE_DIR}/image.obj" "${IMAGE_DIR}/imports.inc" "${IMAGE_DIR}/BASS.lib" "${IMAGE_DIR}/d3dx9_25.lib"
-        COMMAND ${Python3_EXECUTABLE} -X utf8 "${CMAKE_CURRENT_SOURCE_DIR}/standalone/mkimage.py" "${SAMP_ORIGINAL}" "${IMAGE_DIR}"
-        COMMAND "${CMAKE_AR}" /nologo /machine:x86 "/def:${IMAGE_DIR}/BASS.def" "/out:${IMAGE_DIR}/BASS.lib"
-        COMMAND "${CMAKE_AR}" /nologo /machine:x86 "/def:${IMAGE_DIR}/d3dx9_25.def" "/out:${IMAGE_DIR}/d3dx9_25.lib"
-        DEPENDS standalone/mkimage.py "${SAMP_ORIGINAL}")
-    set_source_files_properties("${IMAGE_DIR}/image.obj" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    add_library(samp SHARED EXCLUDE_FROM_ALL ${SAMP_RE_SOURCES} standalone/Standalone.cpp standalone/samp.rc "${IMAGE_DIR}/image.obj" "${IMAGE_DIR}/imports.inc")
-    target_include_directories(samp PRIVATE src "${IMAGE_DIR}")
-    target_compile_definitions(samp PRIVATE SAMP_RE_STANDALONE _CRT_SECURE_NO_WARNINGS UNICODE=0 $<$<BOOL:${SAMP_RE_LOG}>:SAMP_RE_LOG>)
-    target_compile_options(samp PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /Zc:__cplusplus /MP>)
-    target_link_options(samp PRIVATE /SAFESEH:NO /MAP /INCREMENTAL:NO /BASE:0x10000000 /DYNAMICBASE:NO /INCLUDE:_samp_static_imports)
-    target_link_libraries(samp PRIVATE ws2_32 "${IMAGE_DIR}/BASS.lib" "${IMAGE_DIR}/d3dx9_25.lib")
-    add_executable(samp-launch EXCLUDE_FROM_ALL standalone/launcher.cpp)
-    target_compile_options(samp-launch PRIVATE /W4 /permissive- /utf-8)
-    target_compile_definitions(samp-launch PRIVATE _CRT_SECURE_NO_WARNINGS)
-    add_dependencies(samp samp-launch)
-endif()
+# Our own samp.dll that replaces the original: the same code plus standalone/.
+# Build: cmake --build build --config RelWithDebInfo --target samp
+enable_language(ASM_MASM)
+# BASS and D3DX 9.25 aren't in the Windows SDK. They are linked statically, so that the system loader loads them before DllMain.
+set(IMPORT_LIBS)
+foreach(name BASS d3dx9_25)
+    set(lib "${CMAKE_CURRENT_BINARY_DIR}/standalone/${name}.lib")
+    add_custom_command(OUTPUT "${lib}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/standalone"
+        COMMAND "${CMAKE_AR}" /nologo /machine:x86 "/def:${CMAKE_CURRENT_SOURCE_DIR}/standalone/${name}.def" "/out:${lib}"
+        DEPENDS standalone/${name}.def)
+    list(APPEND IMPORT_LIBS "${lib}")
+endforeach()
+file(GLOB SAMP_DATA CONFIGURE_DEPENDS standalone/data/*.inc)
+add_library(samp SHARED EXCLUDE_FROM_ALL ${SAMP_RE_SOURCES} standalone/Standalone.cpp standalone/Data.cpp standalone/Data.h
+    standalone/image.asm standalone/samp.rc ${SAMP_DATA} ${IMPORT_LIBS})
+target_include_directories(samp PRIVATE src standalone)
+target_compile_definitions(samp PRIVATE SAMP_RE_STANDALONE _CRT_SECURE_NO_WARNINGS UNICODE=0 $<$<CONFIG:Debug>:SAMP_RE_LOG>)
+target_compile_options(samp PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /Zc:__cplusplus /MP>)
+target_link_options(samp PRIVATE /SAFESEH:NO /MAP /INCREMENTAL:NO /BASE:0x10000000 /DYNAMICBASE:NO /INCLUDE:_samp_static_imports)
+target_link_libraries(samp PRIVATE ws2_32 ${IMPORT_LIBS})
+add_executable(samp-launch EXCLUDE_FROM_ALL standalone/launcher.cpp)
+target_compile_options(samp-launch PRIVATE /W4 /permissive- /utf-8)
+target_compile_definitions(samp-launch PRIVATE _CRT_SECURE_NO_WARNINGS)
+add_dependencies(samp samp-launch)

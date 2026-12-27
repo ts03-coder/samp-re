@@ -1,12 +1,14 @@
 // Standalone samp.dll: all of the code is rebuilt from scratch, and the original library isn't needed at run time.
 //
 // The project refers to functions and variables by their addresses in the original image (samp::VA). So the DLL starts with an
-// area that has exactly the same layout (image.obj, see mkimage.py): data sits where it used to, and every function starts with
-// a jmp to our implementation. The rest of the code range is int3, so a call into code we don't have stops at once instead of corrupting memory.
+// area that has exactly the same layout (image.asm). When the DLL loads, Data.cpp puts the data where it used to be, and every
+// function gets a jmp to our implementation. The rest of the code range is int3, so a call into code we don't have stops at once
+// instead of corrupting memory.
 //
 // Left out on purpose, because nothing in R3-1 can reach it:
 //   CDownloader (0x1000BAF0–0x1000D5E0): only 0x10011B60 creates it and nobody calls that, so pDownloader is always 0;
 //   the static object 0x10118A7C (constructor 0x100E4B50) and the key copy 0x10118A74 (0x100E4B70): only dead code reads them.
+#include "Data.h"
 #include "core/Base.h"
 #include "core/Hook.h"
 #include "core/Log.h"
@@ -106,6 +108,12 @@ void __fastcall ExceptionDestruct(Exception71* e) {
     e->vtable = samp::VA(0x100F03F8);
     if (e->owned) std::free(const_cast<char*>(e->what));
 }
+const char* __fastcall ExceptionWhat(Exception71* e) { return e->what ? e->what : "Unknown exception"; }
+Exception71* __fastcall ExceptionScalarDelete(Exception71* e, void*, uint8_t flags) {
+    ExceptionDestruct(e);
+    if (flags & 1) Free(e);
+    return e;
+}
 void __cdecl PureCall() { std::abort(); }
 
 // ---- short samp functions that are too small to hook ----
@@ -147,15 +155,16 @@ const Entry kRuntime[] = {
     CRT(0x100C83CE, BeginThread), CRT(0x100C9628, BeginThreadEx), CRT(0x100CAB0B, Time), CRT(0x100CB8A9, SRand), CRT(0x100CB8B6, Rand),
     CRT(0x100C890F, VectorConstruct), CRT(0x100C88AF, VectorDestruct), CRT(0x100C881B, PureCall), CRT(0x100C7E05, CxxThrow),
     CRT(0x100C96CD, ExceptionConstruct), CRT(0x100C971B, ExceptionCopy), CRT(0x100C9765, ExceptionDestruct),
+    CRT(0x100C977B, ExceptionWhat), CRT(0x100C983B, ExceptionScalarDelete),
     CRT(0x100179F0, RpcNothing), CRT(0x10056240, Nothing), CRT(0x10065340, Nothing), CRT(0x10070B70, Nothing), CRT(0x1000CE90, NothingArg),
     CRT(0x100BB050, MemReaderRead),
 };
 // Thunks from the original: `jmp function`.
 const uintptr_t kThunks[][2] = {{0x10008570, 0x1002E0B0}, {0x10069F40, 0x10069E60}, {0x10072B10, 0x10072540}};
 
-struct Import { const char* dll; const char* name; uint32_t rva; };
+struct Import { const char* dll; const char* name; uintptr_t slot; uintptr_t thunk; };
 const Import kImports[] = {
-#include "imports.inc"
+#include "data/Imports.inc"
 };
 
 void Jump(uintptr_t from, const void* to) {
@@ -170,7 +179,13 @@ bool FillImports() {
         const HMODULE m = LoadLibraryA(i.dll);
         const FARPROC f = m ? GetProcAddress(m, i.name) : nullptr;
         if (!f) return false;
-        samp::Var<FARPROC>(samp::kOrigImageBase + i.rva) = f;
+        samp::Var<FARPROC>(i.slot) = f;
+        if (!i.thunk) continue;
+        auto* p = reinterpret_cast<uint8_t*>(samp::VA(i.thunk));   // jmp dword ptr [slot]
+        const uintptr_t slot = samp::VA(i.slot);
+        p[0] = 0xFF;
+        p[1] = 0x25;
+        std::memcpy(p + 2, &slot, 4);
     }
     return true;
 }
@@ -204,6 +219,8 @@ bool Prepare() {
     constexpr size_t text = 0xE4000, rdata = 0x19000, all = 0x270000;
     DWORD old;
     if (!VirtualProtect(samp_image, all, PAGE_READWRITE, &old)) return false;
+    std::memset(samp_image, 0xCC, text);
+    FillImageData();
     InjectAll();
     for (auto& h : samp::hooks::Registry()) Jump(h.origAddr, h.impl);
     for (auto& e : kRuntime) Jump(e.address, e.fn);
@@ -221,10 +238,8 @@ extern "C" const void* const samp_static_imports[] = {reinterpret_cast<const voi
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
-#ifdef SAMP_RE_LOG
         samp::log::Open(".\\samp-re.log");
         samp::InstallCrashLog();
-#endif
         if (!Prepare()) return FALSE;
         samp::log::Write("standalone samp.dll at 0x%08X, %zu functions", static_cast<unsigned>(samp::g_base), samp::hooks::Registry().size());
         ConstructStatics();

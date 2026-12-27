@@ -278,12 +278,14 @@ DWORD WINAPI Bootstrap(LPVOID) {
     for (auto& h : samp::hooks::Registry()) off += !h.wanted;
     samp::log::Write("config %s: %zu hooks disabled", ini, off);
     samp::hooks::InstallAll();
-    // Launcher mods may hook samp.dll after us, so note that in the log.
-    Sleep(15000);
-    samp::hooks::VerifyAll("15s");
-    if (!samp::Var<void*>(0x1026E8DC)) samp::DumpThreads("no CNetGame after 15 s");   // hung at startup
-    Sleep(45000);
-    samp::hooks::VerifyAll("60s");
+    if constexpr (samp::log::kEnabled) {
+        // Launcher mods may hook samp.dll after us, so note that in the log.
+        Sleep(15000);
+        samp::hooks::VerifyAll("15s");
+        if (!samp::Var<void*>(0x1026E8DC)) samp::DumpThreads("no CNetGame after 15 s");   // hung at startup
+        Sleep(45000);
+        samp::hooks::VerifyAll("60s");
+    }
     return 0;
 }
 
@@ -295,7 +297,7 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
         g_self = mod;
         samp::log::Open(".\\samp-re.log");
         if (HANDLE t = CreateThread(nullptr, 0, Bootstrap, nullptr, 0, nullptr)) CloseHandle(t);
-    } else if (reason == DLL_PROCESS_DETACH) {
+    } else if (reason == DLL_PROCESS_DETACH && samp::log::kEnabled) {
         // Who is ending the process: the stack of the thread that called ExitProcess (crashes are logged in CrashLog.cpp).
         uintptr_t marker = 0;
         samp::log::Write("process detach (%s), thread %lu", reserved ? "process exit" : "FreeLibrary", GetCurrentThreadId());

@@ -4,6 +4,7 @@
 #include <share.h>
 #include <mutex>
 
+#ifdef SAMP_RE_LOG
 namespace samp::log {
 static FILE* g_file = nullptr;
 static std::mutex g_mtx;
@@ -24,3 +25,4 @@ void Write(const char* fmt, ...) {
     fflush(g_file);
 }
 }
+#endif
