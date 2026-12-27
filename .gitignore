@@ -1,0 +1,5 @@
+# The original samp.dll, needed only to build our own one. Never commit it
+/bin/
+
+# Build output
+/samp-re/build/
