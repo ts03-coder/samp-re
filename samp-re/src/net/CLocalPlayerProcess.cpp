@@ -5,6 +5,7 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../gui/CChat.h"
+#include "../dxut/DXUT.h"
 #include "../game/CGame.h"
 
 namespace {
@@ -108,15 +109,15 @@ int CLocalPlayer::Process() {
             if (ped->IsDancing()) {
                 game->Unk_100A1680(0);
                 ped->Unk_100AF820();
-                if (game::orig::GetPadState()->f1E) ped->StopDancing();
+                if (game::orig::GetPadState()->now.triangle) ped->StopDancing();
             }
             if (ped->IsCuffed())   ped->Unk_100AC690();
             if (ped->IsCarrying()) ped->Unk_100AC600();
-            if (ped->HasHandsUp() && game::orig::GetPadState()->f1E) ped->Unk_100ABF00(1);
-            if ((ped->IsPissing() && game::orig::GetPadState()->f1E) || (ped->IsPissing() && ped->Unk_100AB5E0()))
+            if (ped->HasHandsUp() && game::orig::GetPadState()->now.triangle) ped->Unk_100ABF00(1);
+            if ((ped->IsPissing() && game::orig::GetPadState()->now.triangle) || (ped->IsPissing() && ped->Unk_100AB5E0()))
                 ped->StopPissing();
             if (ped->GetStuffType()) {
-                if (!game::orig::GetPadState()->f1E && !ped->Unk_100AB5E0()) ped->Unk_100AD410();
+                if (!game::orig::GetPadState()->now.triangle && !ped->Unk_100AB5E0()) ped->Unk_100AD410();
                 else ped->Unk_100AD370();
             }
             ped->Unk_100AD560();
@@ -229,10 +230,10 @@ int CLocalPlayer::Process() {
                 // ---------------- passenger ----------------
                 Unk_10002F80();
                 LeaveRCMode(this);
-                game::orig::PadState* pad = game::orig::GetPadState();
+                CPadGta* pad = game::orig::GetPadState();
                 m_pPed->GetCurrentWeapon();                                   // the result is unused (same as in the original)
                 if (!m_bPassengerDriveBy) {
-                    if (pad->f24 && m_pPed->Unk_100AC700()) m_bPassengerDriveBy = 1;
+                    if (pad->now.leftStickButton && m_pPed->Unk_100AC700()) m_bPassengerDriveBy = 1;
                 } else if ((m_pPed->GetCurrentWeapon() == 0 || !m_pPed->Unk_100AB8D0()) && m_bPassengerDriveBy) {
                     m_pPed->Unk_100AC7F0();
                     m_bPassengerDriveBy = 0;
@@ -256,7 +257,7 @@ afterDrunk:
     if (m_bIsSpectating && !m_bIsActive) {
         if (m_bClassSelectionActive == 1) {
             m_bClassSelectionActive = 0;
-            if (uint8_t* obj = samp::Var<uint8_t*>(samp::addr::pClassSelectionDialog)) obj[0x13] = 0;
+            if (auto* dialog = samp::Var<dxut::CDXUTDialog*>(samp::addr::pClassSelectionDialog)) dialog->m_bVisible = false;
             game->Unk_1009FFE0(0, 0);
         }
         ProcessSpectating();

@@ -76,13 +76,13 @@ void __cdecl SendScriptEvent(int vehicleRef, int p1, int p2, int type) {
         WriteEventFields(bs, id, p1, p2, type);
         SendEvent(bs);
         if (!v) break;
-        uint8_t* gta = *reinterpret_cast<uint8_t**>(reinterpret_cast<uint8_t*>(v) + 0x4C);
+        CVehicleGta* gta = v->m_pVehicle;
         if (!gta) break;
-        int& inModShop = *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(v) + 0x71);
+        int& inModShop = v->m_bInModShop;
         if (p1) {
             inModShop = 1;
         } else {
-            v->SetColor(gta[0x434], gta[0x435]);
+            v->SetColor(gta->primaryColor, gta->secondaryColor);
             inModShop = 0;
         }
         break;

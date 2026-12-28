@@ -9,15 +9,15 @@
 #include "../../game/CGame.h"
 #include "../../game/GameObjects.h"
 #include "../../gui/CChat.h"
+#include "../../gui/CLicensePlate.h"
 
 using raknet::BitStream;
 
 namespace {
 int g_rpcVehicleDestroyed = 136;   // 0x100E648C
 
-// Object with the license plate textures (0x1026E8E8) [~]: +0x20 is the loaded texture "XYZSR998".
-inline uint8_t*& LicensePlateHolder() { return samp::Var<uint8_t*>(0x1026E8E8); }
-inline int LoadTexture(uint8_t* holder, const char* name) { return samp::Thiscall<int>(0x1006D110, holder, name); } // [~]
+inline CLicensePlate*& LicensePlateHolder() { return samp::Var<CLicensePlate*>(0x1026E8E8); }
+inline void* LoadTexture(CLicensePlate* holder, const char* name) { return samp::Thiscall<void*>(0x1006D110, holder, name); } // [~]
 }
 
 // 0x1001E2C0. GetTickCount is called for every slot.
@@ -116,7 +116,7 @@ void CVehiclePool::SetParamsForPlayer(uint16_t id, uint8_t objective, uint8_t do
     if (!veh || !m_bIsActive[id]) return;
     if (objective) {
         veh->m_bShowMarker = 1;
-        veh->m_dwMarker = 0;
+        veh->m_bMarkerShown = 0;
     }
     veh->SetDoorsLocked(doorsLocked);
 }
@@ -152,8 +152,8 @@ uint16_t CVehiclePool::FindNearestToCamera() {
 // 0x1001E620
 void CVehiclePool::ProcessLicensePlates() {
     if (!m_bNeedsToInitLicensePlates) return;
-    if (LicensePlateHolder() && !*reinterpret_cast<int*>(LicensePlateHolder() + 0x20))
-        *reinterpret_cast<int*>(LicensePlateHolder() + 0x20) = LoadTexture(LicensePlateHolder(), "XYZSR998");
+    if (LicensePlateHolder() && !LicensePlateHolder()->m_pDefaultTexture)
+        LicensePlateHolder()->m_pDefaultTexture = LoadTexture(LicensePlateHolder(), "XYZSR998");
     for (uint16_t i = 0; static_cast<int>(i) <= m_nLastIndex; ++i)
         if (m_bNotEmpty[i]) m_pObject[i]->Unk_100B7900();
 }
@@ -201,7 +201,7 @@ uint16_t CVehiclePool::FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int
         if (veh->Unk_100B6B90()) continue;
         VECTOR pt;
         veh->Unk_1009E7E0(&pt);
-        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, veh->GtaEntity(), &pt, 1.0f, 1)) continue;
+        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, veh->m_pGtaEntity, &pt, 1.0f, 1)) continue;
         double d = veh->GetDistanceFromPoint(from->X, from->Y, from->Z);
         if (d < best) {
             best = static_cast<float>(d);

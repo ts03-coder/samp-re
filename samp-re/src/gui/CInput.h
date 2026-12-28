@@ -1,6 +1,11 @@
 #pragma once
 #include "../core/Base.h"
 
+namespace dxut {
+struct CDXUTDialog;
+struct CDXUTEditBox;
+}
+
 using CMDPROC = void(__cdecl*)(const char* params);
 
 // CInput: the chat input and client commands. Singleton samp::pInput() (0x1026E8CC), ctor 0x10068C60, size 0x1AFC.
@@ -11,8 +16,8 @@ inline constexpr int MAX_CMD_HISTORY = 10;
 class CInput {
 public:
     void*    m_pDevice;                               // +0x0000 [v] IDirect3DDevice9
-    void*    m_pDialog;                               // +0x0004 [v] CDXUTDialog
-    void*    m_pEditBox;                              // +0x0008 [v] CDXUTEditBox (IME)
+    dxut::CDXUTDialog*  m_pDialog;                    // +0x0004 [v]
+    dxut::CDXUTEditBox* m_pEditBox;                   // +0x0008 [v] with IME support
     CMDPROC  m_commandProcs[MAX_CLIENT_CMDS];         // +0x000C [v]
     char     m_commandNames[MAX_CLIENT_CMDS][0x21];   // +0x024C [v]
     int      m_nCommandCount;                         // +0x14DC [v]
@@ -35,7 +40,9 @@ public:
     void     SetDefaultCommand(CMDPROC proc);         // 0x10068FF0
     void     AddCommand(const char* name, CMDPROC proc); // 0x10069000
     bool     Unk_100690A0();                          // 0x100690A0 [~] the input takes the keys
-    void     CreateEditBox(void* dialog);             // 0x100690D0
+    RECT*    GetRect(RECT* r);                        // 0x10068CD0 (WndProc.cpp)
+    int      MsgProc(UINT msg, WPARAM wp, LPARAM lp); // 0x10069060 (WndProc.cpp)
+    void     CreateEditBox(dxut::CDXUTDialog* dialog); // 0x100690D0
     void     SendServerCommand(const char* text);     // 0x10069190 RPC 50
     void     ProcessInput();                          // 0x10069260 (Enter in the input)
 };

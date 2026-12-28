@@ -79,23 +79,24 @@ void* __cdecl FindPlayerPedGta() { return Abs<void*>(0xB7CD98); }
 void* __cdecl PoolObjects_B74498() { return *Abs<void**>(0xB74498); }
 void* __cdecl PoolObjects_B744A0() { return *Abs<void**>(0xB744A0); }
 void* __cdecl PoolObjects_B7449C() { return *Abs<void**>(0xB7449C); }
-// 0x100B3440 / 0x100B3470: counts non-zero bytes pool+4+i (i < pool+8). Same as in the original, these are bytes
+// 0x100B3440 / 0x100B3470: counts the non-zero bytes after pool->objects. Same as in the original, these are bytes
 // of the CPool structure itself, not of its usage map.
-static int CountPoolBytes(uint8_t* pool) {
-    int n = 0, size = *reinterpret_cast<int*>(pool + 8);
+static int CountPoolBytes(CPoolGta* pool) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&pool->slots);
+    int n = 0, size = pool->size;
     for (int i = 0; i < size; ++i)
-        if (pool[i + 4]) ++n;
+        if (bytes[i]) ++n;
     return n;
 }
-int __cdecl Unk_100B3440() { return CountPoolBytes(Abs<uint8_t*>(0xB7449C)); }
-int __cdecl Unk_100B3470() { return CountPoolBytes(Abs<uint8_t*>(0xC8800C)); }
-// 0x100B34A0: is there a GTA object with this model (3000 slots of 0x19C).
+int __cdecl Unk_100B3440() { return CountPoolBytes(Abs<CPoolGta*>(0xB7449C)); }
+int __cdecl Unk_100B3470() { return CountPoolBytes(Abs<CPoolGta*>(0xC8800C)); }
+// 0x100B34A0: is there a GTA object with this model.
 bool __cdecl IsObjectModelUsed(int model) {
-    auto* e = static_cast<uint8_t*>(PoolObjects_B7449C());
-    for (int i = 0; i < 3000; ++i, e += 0x19C) {
+    auto* e = static_cast<CObjectGta*>(PoolObjects_B7449C());
+    for (int i = 0; i < 3000; ++i, ++e) {
         if (!e) continue;
-        uintptr_t vt = *reinterpret_cast<uintptr_t*>(e);
-        if (vt && vt != 0x863C40 && *reinterpret_cast<uint16_t*>(e + 0x22) == model) return true;
+        uintptr_t vt = e->vtable;
+        if (vt && vt != kPlaceableVtable && e->modelIndex == model) return true;
     }
     return false;
 }
@@ -118,7 +119,8 @@ int __cdecl FreeIdeSlots() {
 }
 } // namespace game
 
-// ---- memory reader: +0 buffer, +4 position, +8 size, +0xC reached the end ----
+// ---- memory reader ----
+#pragma pack(push, 1)
 class CMemReader {
 public:
     CMemReader* Construct(uint8_t* buf, int size);   // 0x100B31A0
@@ -131,17 +133,26 @@ public:
     CMemReader* ScalarDelete(uint8_t flags);         // 0x100B6030 (frees the buffer if it owns it)
 private:
     void Read(void* dst, int n) { samp::Thiscall<void>(0x100BB050, this, dst, n); }
-    template <typename T> T& F(size_t off) { return *reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(this) + off); }
+
+    uint8_t* m_pBuffer;       // +0x00
+    int      m_nPosition;     // +0x04
+    int      m_nSize;         // +0x08
+    uint8_t  m_bEnd;          // +0x0C reached the end
+    uint8_t  m_bOwnsBuffer;   // +0x0D
+    int      m_nUnkE;         // +0x0E
+    int      m_nUnk12;        // +0x12
+    uint8_t  m_byteUnk16;     // +0x16
 };
+#pragma pack(pop)
 CMemReader* CMemReader::Construct(uint8_t* buf, int size) {
-    F<uint8_t*>(0) = buf;
-    F<int>(8) = size;
-    F<int>(4) = 0;
-    F<uint8_t>(0xC) = 0;
-    F<uint8_t>(0xD) = 0;
-    F<uint8_t>(0x16) = 0;
-    F<int>(0x12) = 0;
-    F<int>(0xE) = 0;
+    m_pBuffer = buf;
+    m_nSize = size;
+    m_nPosition = 0;
+    m_bEnd = 0;
+    m_bOwnsBuffer = 0;
+    m_byteUnk16 = 0;
+    m_nUnk12 = 0;
+    m_nUnkE = 0;
     return this;
 }
 float CMemReader::ReadFloat() {
@@ -160,25 +171,25 @@ uint8_t CMemReader::ReadByte() {
     return v;
 }
 int CMemReader::Skip(int n) {
-    unsigned pos = static_cast<unsigned>(F<int>(4) + n);
-    unsigned size = static_cast<unsigned>(F<int>(8));
+    unsigned pos = static_cast<unsigned>(m_nPosition + n);
+    unsigned size = static_cast<unsigned>(m_nSize);
     if (pos < size) {
-        F<int>(4) = static_cast<int>(pos);
+        m_nPosition = static_cast<int>(pos);
         return static_cast<int>(pos);
     }
-    F<int>(4) = static_cast<int>(size);
-    F<uint8_t>(0xC) = 1;
+    m_nPosition = static_cast<int>(size);
+    m_bEnd = 1;
     return static_cast<int>(size);
 }
 void CMemReader::Reset() {
-    F<int>(4) = 0;
-    F<uint8_t>(0xC) = 0;
+    m_nPosition = 0;
+    m_bEnd = 0;
 }
-uint8_t CMemReader::IsEnd() { return F<uint8_t>(0xC); }
+uint8_t CMemReader::IsEnd() { return m_bEnd; }
 CMemReader* CMemReader::ScalarDelete(uint8_t flags) {
-    if (F<uint8_t>(0xD) && F<void*>(0)) {
-        samp::Cdecl<void>(0x100C7275, F<void*>(0));   // crt::Free samp.dll
-        F<void*>(0) = nullptr;
+    if (m_bOwnsBuffer && m_pBuffer) {
+        samp::Cdecl<void>(0x100C7275, m_pBuffer);   // crt::Free samp.dll
+        m_pBuffer = nullptr;
     }
     if (flags & 1) samp::Cdecl<void>(0x100C6CC3, this);   // crt::Delete samp.dll
     return this;

@@ -6,39 +6,40 @@
 #include "../../core/Hook.h"
 #include "../../gui/CChat.h"
 #include "../../net/CNetGame.h"
+#include "../../net/Pools.h"
+#include "../GameObjects.h"
 #include <cstring>
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 }
 
-struct CNetGameObjects {
-    void* GetObjectPool() { return F<void*>(F<void*>(this, 0x3DE), 0x14); }   // 0x10002DF0
+struct CNetGameObjects : CNetGame {
+    CObjectPool* GetObjectPool() { return m_pPools->m_pObject; }   // 0x10002DF0
 };
 
 namespace gamehooks {
-// Body of 0x100A4A00: a samp object (vtable 0x866F60, flag 0x80000000) isn't drawn past its own distance (+0x54 > 300)
-// or if flag +0x118B is set; for pool 0x1014FCFC the same, but without checking +0x1199.
-static int __cdecl SkipObjectBody(uint8_t* e) {
-    G<uint8_t*>(0x101514D0) = e;
-    auto isObj = [](uint8_t* p) { return p && F<uint32_t>(p, 0) == 0x866F60 && (F<uint32_t>(p, 0x1C) & 0x80000000); };
-    if (samp::pNetGame() && isObj(G<uint8_t*>(0x101514D0))) {
+// Body of 0x100A4A00: a samp object (vtable 0x866F60, flag 0x80000000) isn't drawn here if its own draw distance is
+// over 300 or it has materials; for pool 0x1014FCFC the same, but without checking m_bTimed.
+static int __cdecl SkipObjectBody(CEntityGta* e) {
+    G<CEntityGta*>(0x101514D0) = e;
+    auto isObj = [](CEntityGta* p) { return p && p->vtable == 0x866F60 && (p->flags & 0x80000000); };
+    if (samp::pNetGame() && isObj(G<CEntityGta*>(0x101514D0))) {
         void* pool = samp::Thiscall<void*>(0x10002DF0, samp::pNetGame());   // CNetGame::GetObjectPool
-        uint8_t* obj = samp::Thiscall<uint8_t*>(0x10012680, pool, G<uint8_t*>(0x101514D0));   // GetObjectFromGtaPtr
-        G<uint8_t*>(0x10151430) = obj;
+        CObject* obj = samp::Thiscall<CObject*>(0x10012680, pool, G<CEntityGta*>(0x101514D0));   // GetObjectFromGtaPtr
+        G<CObject*>(0x10151430) = obj;
         if (obj) {
-            if (F<int>(obj, 0x118B)) return 1;
-            if (F<float>(obj, 0x54) > G<float>(0x100E6170)) return 1;
-            if (F<uint8_t>(obj, 0x1199)) return 1;
+            if (obj->m_bHasMaterials) return 1;
+            if (obj->m_fDrawDistance > G<float>(0x100E6170)) return 1;
+            if (obj->m_bTimed) return 1;
         }
     }
-    if (G<void*>(0x1014FCFC) && isObj(G<uint8_t*>(0x101514D0))) {
-        uint8_t* obj = samp::Thiscall<uint8_t*>(0x10012680, G<void*>(0x1014FCFC), G<uint8_t*>(0x101514D0));
-        G<uint8_t*>(0x10151430) = obj;
+    if (G<void*>(0x1014FCFC) && isObj(G<CEntityGta*>(0x101514D0))) {
+        CObject* obj = samp::Thiscall<CObject*>(0x10012680, G<void*>(0x1014FCFC), G<CEntityGta*>(0x101514D0));
+        G<CObject*>(0x10151430) = obj;
         if (obj) {
-            if (F<int>(obj, 0x118B)) return 1;
-            if (F<float>(obj, 0x54) > G<float>(0x100E6170)) return 1;
+            if (obj->m_bHasMaterials) return 1;
+            if (obj->m_fDrawDistance > G<float>(0x100E6170)) return 1;
         }
     }
     return 0;
@@ -144,34 +145,30 @@ __declspec(naked) void Hook6FF350() {
 }
 // 0x100A4CF0
 int __cdecl Return2() { return 2; }
-// 0x100A4D00: a bullet hit (from, —, to, &entity): data for CPlayerPed::ProcessBulletData (0x10150448):
-// +4 from, +0x10 to, +0x1C point in the entity's coordinates, +0x28 entity.
-void __stdcall BulletHitHook(const float* from, uint32_t, const float* to, uint8_t** hit) {
-    std::memset(&G<uint8_t>(0x10150448), 0, 0xB * 4);
-    G<float>(0x1015044C) = from[0];
-    G<float>(0x10150450) = from[1];
-    G<float>(0x10150454) = from[2];
-    G<float>(0x10150458) = to[0];
-    G<float>(0x1015045C) = to[1];
-    G<float>(0x10150460) = to[2];
-    if (hit && (G<uint8_t*>(0x101514FC) = *hit) && F<void*>(*hit, 0x14)) {
-        uint8_t* e = G<uint8_t*>(0x101514FC);
+// 0x100A4D00: a bullet hit (from, —, to, &entity): data for CPlayerPed::ProcessBulletData (0x10150448).
+void __stdcall BulletHitHook(const VECTOR* from, uint32_t, const VECTOR* to, CEntityGta** hit) {
+    BULLET_HIT_INFO& info = G<BULLET_HIT_INFO>(0x10150448);
+    std::memset(&info, 0, sizeof(info));
+    info.vecOrigin = *from;
+    info.vecHitPos = *to;
+    if (hit && (G<CEntityGta*>(0x101514FC) = *hit) && (*hit)->matrix) {
+        CEntityGta* e = G<CEntityGta*>(0x101514FC);
         if (!G<int>(0x10118970)) {
             std::memset(&G<uint8_t>(0x101506E0), 0, 0x40);
             std::memset(&G<uint8_t>(0x10150918), 0, 0x40);
-            samp::Cdecl<void>(0x100B5080, &G<uint8_t>(0x10150918), F<void*>(e, 0x14));                  // game::Unk_100B5080
+            samp::Cdecl<void>(0x100B5080, &G<uint8_t>(0x10150918), e->matrix);                  // game::Unk_100B5080
             samp::Cdecl<void>(0x100B4EB0, &G<uint8_t>(0x101506E0), &G<uint8_t>(0x10150918));           // game::InvertMatrix
-            samp::Cdecl<void>(0x100B4480, &G<uint8_t>(0x10150464), &G<uint8_t>(0x101506E0), to);       // game::ProjectPoint
-            e = G<uint8_t*>(0x101514FC);
+            samp::Cdecl<void>(0x100B4480, &info.vecOffsets, &G<uint8_t>(0x101506E0), to);       // game::ProjectPoint
+            e = G<CEntityGta*>(0x101514FC);
         } else {
-            uint8_t* m = F<uint8_t*>(e, 0x14);
-            G<float>(0x10150464) = to[0] - F<float>(m, 0x30);
-            G<float>(0x10150468) = to[1] - F<float>(m, 0x34);
-            G<float>(0x1015046C) = to[2] - F<float>(m, 0x38);
+            const VECTOR& pos = e->matrix->pos;
+            info.vecOffsets.X = to->X - pos.X;
+            info.vecOffsets.Y = to->Y - pos.Y;
+            info.vecOffsets.Z = to->Z - pos.Z;
         }
-        G<uint8_t*>(0x10150470) = e;
+        info.pHitEntity = e;
     }
-    samp::pGame()->FindPlayerPed()->ProcessBulletData(&G<uint8_t>(0x10150448));
+    samp::pGame()->FindPlayerPed()->ProcessBulletData(&info);
 }
 static void __cdecl Call60DC50Body(uint32_t ecx) {
     G<uint32_t>(0x10151510) = ecx;

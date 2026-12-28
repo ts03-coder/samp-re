@@ -7,17 +7,12 @@
 
 namespace {
 using game::orig::ScriptCommand;
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline uint8_t*& Ped(CPlayerPed* p) { return F<uint8_t*>(p, 0x2A4); }
-inline uint8_t PlayerNum(CPlayerPed* p) { return F<uint8_t>(p, 0x2B0); }
-inline uint32_t& PedFlags(uint8_t* gta) { return F<uint32_t>(gta, 0x46C); }
-inline uint8_t* Intelligence(uint8_t* gta) { return F<uint8_t*>(gta, 0x47C); }
 inline double D(float f) { return static_cast<double>(f); }
-inline void* GetPedFromRef(int h)  { return samp::Stdcall<void*>(0x100B32E0, h); }
+inline CPedGta* GetPedFromRef(int h)  { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
 inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline void* GetObjectFromRef(int h) { return samp::Stdcall<void*>(0x100B33A0, h); }
-inline uint8_t* FindPlayerPedGta() { return samp::Cdecl<uint8_t*>(0x100B33D0); }
+inline CPedGta* FindPlayerPedGta() { return samp::Cdecl<CPedGta*>(0x100B33D0); }
 inline int GetModelAnimGroup(int model) { return samp::Cdecl<int>(0x100B3870, model); }
 inline int GetTaskType(void* task) { return samp::Cdecl<int>(0x100B3810, task); }
 inline void* GetSubTask(void* task) { return samp::Cdecl<void*>(0x100B37C0, task); }
@@ -31,15 +26,15 @@ inline const char* Str(uintptr_t a) { return reinterpret_cast<const char*>(samp:
 
 // 0x100ACBB0: removes the parachute object (0x0682 + 0x09A2) once the parachute is no longer in hand.
 void CPlayerPed::Unk_100ACBB0() {
-    if (!IsPedRefValid(this) || !Unk_1009ECC0() || !F<int>(this, 0x2B9) || GetCurrentWeapon() == 46) return;
-    ScriptCommand(kDetachObject, F<int>(this, 0x2B9), 0.0, 0.0, 0.0, 0);
-    ScriptCommand(0x100ECFF8, F<int>(this, 0x2B9));
-    F<int>(this, 0x2B9) = 0;
+    if (!IsPedRefValid(this) || !Unk_1009ECC0() || !m_nParachuteObject || GetCurrentWeapon() == 46) return;
+    ScriptCommand(kDetachObject, m_nParachuteObject, 0.0, 0.0, 0.0, 0);
+    ScriptCommand(0x100ECFF8, m_nParachuteObject);
+    m_nParachuteObject = 0;
 }
 
 // 0x100ACC40: parachute object (model 3131) on the back, opening animation.
 int CPlayerPed::CreateParachuteObject() {
-    int& obj = F<int>(this, 0x2B9);
+    int& obj = m_nParachuteObject;
     if (obj) return 1;
     MATRIX4X4 m;
     GetMatrix(&m);
@@ -59,7 +54,7 @@ int CPlayerPed::CreateParachuteObject() {
 
 // 0x100ACD90: matches the parachute object's animations to the ped's.
 void CPlayerPed::ProcessParachuteAnim(const char* anim) {
-    if (!Ped(this) || !IsPedRefValid(this)) return;
+    if (!m_pPed || !IsPedRefValid(this)) return;
     int weapon;
     ScriptCommand(0x100ECE04, GtaHandle(), &weapon);
     if (static_cast<uint8_t>(weapon) != 46) return;
@@ -68,10 +63,10 @@ void CPlayerPed::ProcessParachuteAnim(const char* anim) {
         MATRIX4X4 m;
         GetMatrix(&m);
         if (!FindPlayerPedGta()) return;
-        const float* p = F<float*>(FindPlayerPedGta(), 0x14) + 12;
-        double x = (D(m.pos.X) - p[0]) * 0.1f + p[0];
-        double y = (D(m.pos.Y) - p[1]) * 0.1f + p[1];
-        double z = (D(m.pos.Z) - p[2]) * 0.1f + p[2];
+        const VECTOR& p = FindPlayerPedGta()->matrix->pos;
+        double x = (D(m.pos.X) - p.X) * 0.1f + p.X;
+        double y = (D(m.pos.Y) - p.Y) * 0.1f + p.Y;
+        double z = (D(m.pos.Z) - p.Z) * 0.1f + p.Z;
         ScriptCommand(0x100ECE68, x, y, z, 1039);   // 0x018C opening sound
         return;
     }
@@ -81,71 +76,71 @@ void CPlayerPed::ProcessParachuteAnim(const char* anim) {
     };
     for (const auto& a : kAnims) {
         if (std::strcmp(anim, a.ped)) continue;
-        if (CreateParachuteObject()) ScriptCommand(kPlayObjectAnim, F<int>(this, 0x2B9), a.obj, kParachuteLib, 1.0, a.loop, 1);
+        if (CreateParachuteObject()) ScriptCommand(kPlayObjectAnim, m_nParachuteObject, a.obj, kParachuteLib, 1.0, a.loop, 1);
         return;
     }
 }
 
 // 0x100ACFD0
 int CPlayerPed::Unk_100ACFD0() {
-    uint8_t* g = Ped(this);
-    return g && (PedFlags(g) & 3) ? 1 : 0;
+    CPedGta* g = m_pPed;
+    return g && (g->pedFlags & 3) ? 1 : 0;
 }
 
 // 0x100ACFF0: forgets the last damage.
 void CPlayerPed::Unk_100ACFF0() {
-    uint8_t* g = Ped(this);
+    CPedGta* g = m_pPed;
     if (!g) return;
-    F<void*>(g, 0x764) = nullptr;
-    F<int>(Ped(this), 0x760) = 0xFF;
+    g->lastDamageEntity = nullptr;
+    m_pPed->lastDamageWeapon = 0xFF;
 }
 
 // 0x100AD020: loads the weapon model (CPed, by CWeaponInfo::m_nModelId).
 void CPlayerPed::Unk_100AD020(int weapon) {
-    uint8_t* g = Ped(this);
+    CPedGta* g = m_pPed;
     if (!g) return;
-    uint8_t* info = reinterpret_cast<uint8_t*>(samp::pGame()->Unk_100A0CB0(weapon, 1));
-    samp::Thiscall<void>(0x5E3990, g, F<int>(info, 0xC));
+    CWeaponInfoGta* info = samp::pGame()->Unk_100A0CB0(weapon, 1);
+    samp::Thiscall<void>(0x5E3990, g, info->modelId);
 }
 
-// 0x100AD060: aim height (CPlayerData +0x54).
+// 0x100AD060: aim height.
 float CPlayerPed::GetAimZ() {
-    uint8_t* g = Ped(this);
+    CPedGta* g = m_pPed;
     if (!g) return 0.0f;
-    return F<float>(F<uint8_t*>(g, 0x480), 0x54);
+    return g->playerData->lookPitch;
 }
 
 // 0x100AD0A0: only finite values within −100..100.
 void CPlayerPed::SetAimZ(float z) {
     if (std::isnan(D(z)) || z > 100.0f || z < -100.0f) return;
-    if (uint8_t* g = Ped(this)) F<float>(F<uint8_t*>(g, 0x480), 0x54) = z;
+    if (CPedGta* g = m_pPed) g->playerData->lookPitch = z;
 }
 
 // 0x100AD110 / 0x100AD120
-int CPlayerPed::Unk_100AD110() { return F<int>(Ped(this), 0x584); }
-int CPlayerPed::Unk_100AD120() { return F<int>(Ped(this), 0x568); }
+int CPlayerPed::Unk_100AD110() { return m_pPed->unk584; }
+int CPlayerPed::Unk_100AD120() { return m_pPed->unk568; }
 
 // 0x100AD130 / 0x100AD150
 int CPlayerPed::Unk_100AD130() {
-    uint8_t* g = Ped(this);
-    return g ? GetModelAnimGroup(F<uint16_t>(g, 0x22)) : -1;
+    CPedGta* g = m_pPed;
+    return g ? GetModelAnimGroup(g->modelIndex) : -1;
 }
 int CPlayerPed::Unk_100AD150() {
-    uint8_t* g = Ped(this);
-    return g ? samp::Cdecl<int>(0x100B38F0, static_cast<int>(F<uint16_t>(g, 0x22))) : -1;
+    CPedGta* g = m_pPed;
+    return g ? samp::Cdecl<int>(0x100B38F0, static_cast<int>(g->modelIndex)) : -1;
 }
 
 // 0x100AD170
 int CPlayerPed::Unk_100AD170() {
-    if (!Ped(this) || !Unk_1009ECC0()) return 0;
-    return F<void*>(Intelligence(Ped(this)), 0x10) ? 1 : 0;
+    if (!m_pPed || !Unk_1009ECC0()) return 0;
+    return m_pPed->intelligence->tasks[TASK_PRIMARY] ? 1 : 0;
 }
 
 // 0x100AD1B0: the active task tree contains task 0x191.
 int CPlayerPed::Unk_100AD1B0() {
-    uint8_t* g = Ped(this);
-    if (!g || *reinterpret_cast<uintptr_t*>(g) == 0x863C40 || !F<void*>(g, 0x18)) return 0;
-    void* task = F<void*>(Intelligence(g), 0x10);
+    CPedGta* g = m_pPed;
+    if (!g || g->vtable == kPlaceableVtable || !g->rwObject) return 0;
+    void* task = g->intelligence->tasks[TASK_PRIMARY];
     if (!task) return 0;
     if (GetTaskType(task) == 0x191) return 1;
     for (void* sub = GetSubTask(task); sub; sub = GetSubTask(sub))
@@ -156,30 +151,30 @@ int CPlayerPed::Unk_100AD1B0() {
 // 0x100AD240: dance 0..3 (animations come from tables 0x10116DC0/0x10116E00, 16 bytes per entry).
 void CPlayerPed::StartDancing(int style) {
     if (style < 0 || style > 3) return;
-    F<int>(this, 0x2D2) = 1;
-    F<int>(this, 0x2D6) = style;
-    if (PlayerNum(this)) return;
+    m_bDancing = 1;
+    m_nDanceStyle = style;
+    if (m_bytePlayerNumber) return;
     ApplyAnimation(Str(0x10116E00 + style * 16), Str(0x10116DC0 + style * 16), 16.0f, 1, 0, 0, 0, -1);
 }
 
 // 0x100AD290
 void CPlayerPed::StopDancing() {
-    F<int>(this, 0x2D2) = 0;
+    m_bDancing = 0;
     MATRIX4X4 m;
     GetMatrix(&m);
     Teleport(m.pos.X, m.pos.Y, m.pos.Z);
 }
 
 // 0x100AD2D0
-int CPlayerPed::IsDancing() { return F<int>(this, 0x2D2) != 0; }
+int CPlayerPed::IsDancing() { return m_bDancing != 0; }
 
 // 0x100AD2E0: dance move animation (female skins have their own), "" when not dancing.
 const char* CPlayerPed::GetDanceMoveAnim(int move) {
-    if (!F<int>(this, 0x2D2)) return Str(0x100E59C9);
-    int style = F<int>(this, 0x2D6);
+    if (!m_bDancing) return Str(0x100E59C9);
+    int style = m_nDanceStyle;
     if (style >= 0 && style <= 2) {
-        uint8_t* g = Ped(this);
-        if ((g && GetModelAnimGroup(F<uint16_t>(g, 0x22)) == 5) || Unk_100AD130() == 22) return Str(0x10116E40 + move * 16);
+        CPedGta* g = m_pPed;
+        if ((g && GetModelAnimGroup(g->modelIndex) == 5) || Unk_100AD130() == 22) return Str(0x10116E40 + move * 16);
         return Str(0x10116F40 + move * 16);
     }
     if (style == 3) return Str(0x10117040 + move * 16);
@@ -188,7 +183,7 @@ const char* CPlayerPed::GetDanceMoveAnim(int move) {
 
 // 0x100AD370: removes the bottle/cigarette (0x070A) and clears the animation.
 void CPlayerPed::Unk_100AD370() {
-    int& obj = F<int>(this, 0x2C5);
+    int& obj = m_nStuffObject;
     if (obj) {
         ScriptCommand(0x100ED0E8, GtaHandle(), obj, 0.0, 0.0, 0.0, 6, 16, "NULL", "NULL", 0);
         obj = 0;
@@ -196,25 +191,25 @@ void CPlayerPed::Unk_100AD370() {
     MATRIX4X4 m;
     GetMatrix(&m);
     Teleport(m.pos.X, m.pos.Y, m.pos.Z);
-    F<int>(this, 0x2C1) = 0;
+    m_nStuffType = 0;
 }
 
 // 0x100AD400
-int CPlayerPed::GetStuffType() { return F<int>(this, 0x2C1); }
+int CPlayerPed::GetStuffType() { return m_nStuffType; }
 
 // 0x100AD410: takes a sip/puff on the fire button; drinks raise the drunk level (up to 50000).
 int CPlayerPed::Unk_100AD410() {
-    if (!F<int>(this, 0x2C1) || !Ped(this) || !Unk_1009ECC0()) return 0;
-    uint8_t* pad = PlayerNum(this) ? samp::Cdecl<uint8_t*>(0x100A6C90, static_cast<int>(PlayerNum(this)))
-                                   : reinterpret_cast<uint8_t*>(game::orig::GetPadState());
+    if (!m_nStuffType || !m_pPed || !Unk_1009ECC0()) return 0;
+    CPadGta* pad = m_bytePlayerNumber ? samp::Cdecl<CPadGta*>(0x100A6C90, static_cast<int>(m_bytePlayerNumber))
+                                   : game::orig::GetPadState();
     SetArmedWeapon(0, 0);
-    if (PlayerNum(this) || Unk_100AD170() || !F<uint16_t>(pad, 0x22)) return 0;
-    int type = F<int>(this, 0x2C1);
+    if (m_bytePlayerNumber || Unk_100AD170() || !pad->now.circle) return 0;
+    int type = m_nStuffType;
     if (type == 1 || type == 2 || type == 3) {
         bool female = Unk_100AD130() == 5 || Unk_100AD130() == 22;
         ApplyAnimation(female ? "dnk_stndF_loop" : "dnk_stndM_loop", "BAR", 4.0f, 0, 0, 0, 0, -1);
-        if (F<int>(this, 0x2C1) != 3) {
-            int& drunk = F<int>(this, 0x2C9);
+        if (m_nStuffType != 3) {
+            int& drunk = m_nDrunkLevel;
             drunk += 1250;
             if (drunk > 50000) drunk = 50000;
         }
@@ -229,16 +224,16 @@ int CPlayerPed::Unk_100AD410() {
 
 // 0x100AD560: drunkenness: blur (0x052C) and swaying steering when driving; the level drops by 1 per frame.
 void CPlayerPed::Unk_100AD560() {
-    int& drunk = F<int>(this, 0x2C9);
+    int& drunk = m_nDrunkLevel;
     if (drunk > 2000) {
-        if (PlayerNum(this)) return;
+        if (m_bytePlayerNumber) return;
         int blur = static_cast<int>(static_cast<double>(drunk) * 0.02f);
         if (blur > 250) blur = 250;
         else if (blur < 5) blur = 0;
         ScriptCommand(0x100ED0D4, 0, blur);
-        uint8_t* g = Ped(this);
-        if (drunk > 2000 && g && (PedFlags(g) & 0x100) && !IsAPassenger()) {
-            uint8_t* veh = F<uint8_t*>(g, 0x58C);
+        CPedGta* g = m_pPed;
+        if (drunk > 2000 && g && (g->pedFlags & 0x100) && !IsAPassenger()) {
+            CVehicleGta* veh = g->vehicle;
             uint32_t& last = G<uint32_t>(0x1026B15C);
             if (veh && (!last || GetTickCount() - last > 200)) {
                 float steer = 0.0f;
@@ -247,80 +242,80 @@ void CPlayerPed::Unk_100AD560() {
                     if (r > 30) steer = drunk < 5000 ? 0.012f : 0.015f;
                     else steer = drunk < 5000 ? -0.012f : -0.015f;
                 }
-                if (game::orig::FloatDifference(F<float>(veh, 0x44), 0.0f) > 0.05f ||
-                    game::orig::FloatDifference(F<float>(veh, 0x48), 0.0f) > 0.05f)
-                    F<float>(veh, 0x58) = static_cast<float>(D(steer) + F<float>(veh, 0x58));
+                if (game::orig::FloatDifference(veh->moveSpeed.X, 0.0f) > 0.05f ||
+                    game::orig::FloatDifference(veh->moveSpeed.Y, 0.0f) > 0.05f)
+                    veh->turnSpeed.Z = static_cast<float>(D(steer) + veh->turnSpeed.Z);
                 last = GetTickCount();
             }
         }
         --drunk;
         return;
     }
-    if (PlayerNum(this)) return;
+    if (m_bytePlayerNumber) return;
     if (drunk > 0) --drunk;
     ScriptCommand(0x100ED0D4, 0, 0);
 }
 
 // 0x100AD710 / 0x100AD720
-int CPlayerPed::GetDrunkLevel() { return F<int>(this, 0x2C9); }
-void CPlayerPed::Unk_100AD720(int v) { F<int>(this, 0x2C9) = v; }
+int CPlayerPed::GetDrunkLevel() { return m_nDrunkLevel; }
+void CPlayerPed::Unk_100AD720(int v) { m_nDrunkLevel = v; }
 
 // 0x100AD730
 void CPlayerPed::Unk_100AD730(int, int, int) {}
 
 // 0x100AD740: CTaskComplexFollow… from GTA's task pool (0xC15448).
 void CPlayerPed::TaskFollow(const char* task, int a, int time, int b, VECTOR* pos, int c, float radius, int d, int e, int f) {
-    uint8_t* g = Ped(this);
+    CPedGta* g = m_pPed;
     if (!g) return;
     samp::Thiscall<void>(0x618970, reinterpret_cast<void*>(0xC15448), task, g, a, time, b, pos, c, radius, d, e, f);
 }
 
-// 0x100AD790: deletes the task in slot +0x2C.
+// 0x100AD790: deletes the IK task.
 void CPlayerPed::Unk_100AD790() {
-    uint8_t* g = Ped(this);
+    CPedGta* g = m_pPed;
     if (!g) return;
-    void* task = F<void*>(Intelligence(g), 0x2C);
+    void* task = g->intelligence->tasks[TASK_SECONDARY_IK];
     G<void*>(0x1026B158) = task;
     if (!task) return;
     samp::Thiscall<void>(0x639330, G<void*>(0x1026B158), 1);
-    F<void*>(Intelligence(Ped(this)), 0x2C) = nullptr;
+    m_pPed->intelligence->tasks[TASK_SECONDARY_IK] = nullptr;
 }
 
 // 0x100AD7E0: phone (0x0729).
 void CPlayerPed::Unk_100AD7E0(int v) {
-    if (!Ped(this)) return;
-    F<int>(this, 0x48) = v;
+    if (!m_pPed) return;
+    m_bUsingCellphone = v;
     ScriptCommand(0x100ED048, GtaHandle(), v);
 }
 
 // 0x100AD810
-int CPlayerPed::IsUsingCellphone() { return F<int>(this, 0x48); }
+int CPlayerPed::IsUsingCellphone() { return m_bUsingCellphone; }
 
 // 0x100AD820
 int CPlayerPed::Unk_100AD820() {
-    uint8_t* g = Ped(this);
-    return g ? F<uint8_t>(g, 0x72D) : 0;
+    CPedGta* g = m_pPed;
+    return g ? g->fightingStyle : 0;
 }
 
 // 0x100AD840: fighting style (0x07FE, moves 6).
 void CPlayerPed::SetFightingStyle(uint8_t style) {
-    if (Ped(this)) ScriptCommand(0x100ED070, GtaHandle(), static_cast<int>(style), 6);
+    if (m_pPed) ScriptCommand(0x100ED070, GtaHandle(), static_cast<int>(style), 6);
 }
 
 // 0x100AD870: animation and particle effect (0x066A).
 void CPlayerPed::StartPissing() {
-    if (!Ped(this) || !IsPedRefValid(this) || F<int>(this, 0x2F2)) return;
-    if (!PlayerNum(this)) ApplyAnimation("PISS_LOOP", "PAULNMAC", 4.0f, 1, 0, 0, 0, -1);
-    int& fx = F<int>(this, 0x2BD);
+    if (!m_pPed || !IsPedRefValid(this) || m_bPissing) return;
+    if (!m_bytePlayerNumber) ApplyAnimation("PISS_LOOP", "PAULNMAC", 4.0f, 1, 0, 0, 0, -1);
+    int& fx = m_nPissParticle;
     ScriptCommand(0x100ED0AC, "PETROLCAN", GtaHandle(), 0.0, 0.58, -0.08, 0.0, 0.01, 0.0, 1, &fx);
     ScriptCommand(0x100ED0C0, fx);
-    F<int>(this, 0x2F2) = 1;
+    m_bPissing = 1;
 }
 
 // 0x100AD950
 void CPlayerPed::StopPissing() {
-    if (!Ped(this) || !IsPedRefValid(this) || !F<int>(this, 0x2F2)) return;
-    int& fx = F<int>(this, 0x2BD);
+    if (!m_pPed || !IsPedRefValid(this) || !m_bPissing) return;
+    int& fx = m_nPissParticle;
     if (fx) {
         ScriptCommand(0x100ED098, fx);
         fx = 0;
@@ -328,11 +323,11 @@ void CPlayerPed::StopPissing() {
     MATRIX4X4 m;
     GetMatrix(&m);
     Teleport(m.pos.X, m.pos.Y, m.pos.Z);
-    F<int>(this, 0x2F2) = 0;
+    m_bPissing = 0;
 }
 
 // 0x100AD9D0
-int CPlayerPed::IsPissing() { return F<int>(this, 0x2F2); }
+int CPlayerPed::IsPissing() { return m_bPissing; }
 
 void InjectPlayerPedActionsHooks() {
     RH_METHOD("CPlayerPed::Unk_100ACBB0",          0x100ACBB0, &CPlayerPed::Unk_100ACBB0);

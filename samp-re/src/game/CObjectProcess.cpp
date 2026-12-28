@@ -11,18 +11,14 @@
 
 namespace {
 using game::orig::ScriptCommand;
-constexpr uintptr_t kPlaceableVtbl = 0x863C40;
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline uint8_t* Gta(CObject* o) { return F<uint8_t*>(o, 0x40); }
-inline bool Valid(const uint8_t* g) { return g && *reinterpret_cast<const uintptr_t*>(g) != kPlaceableVtbl; }
 inline double D(float f) { return static_cast<double>(f); }
 
-inline void* GetObjectFromHandle(int h)     { return samp::Stdcall<void*>(0x100B33A0, h); }
+inline CPhysicalGta* GetObjectFromHandle(int h) { return samp::Stdcall<CPhysicalGta*>(0x100B33A0, h); }
 inline uint16_t GetModelRefCount(int model) { return samp::Stdcall<uint16_t>(0x100B3E70, model); }
 inline uint8_t GetModelFlags(int model)     { return samp::Stdcall<uint8_t>(0x100B5C10, model); }
-inline void  TextureDestroy(void* t)        { samp::Cdecl<void>(0x100B30D0, t); }
-inline void  ClumpForAllAtomics(void* clump, uintptr_t cb, void* data) { samp::Cdecl<void>(0x100B0C30, clump, samp::VA(cb), data); }
+inline void  TextureDestroy(RwTexture* t)    { samp::Cdecl<void>(0x100B30D0, t); }
+inline void  FrameForAllObjects(RwFrame* frame, uintptr_t cb, void* data) { samp::Cdecl<void>(0x100B0C30, frame, samp::VA(cb), data); }
 inline int   IsSphereVisible(VECTOR* c, float r) { return samp::Stdcall<int>(0x100B39B0, c, r); }
 inline void  RwRenderStateSet(int state, int value) { samp::Cdecl<void>(0x100C46A0, state, value); }
 inline void  Unk_100C45B0(int v)            { samp::Cdecl<void>(0x100C45B0, v); }
@@ -30,39 +26,30 @@ inline void  RenderRwObject(void* rw)       { samp::Stdcall<void>(0x100B5AA0, rw
 inline float NormalizeAngle(float a)        { return samp::Cdecl<float>(0x100B4050, a); }
 
 constexpr int kMaxMaterials = 16;
-inline void*& MatTexture(CObject* o, int i)     { return F<void*>(o, 0x217 + i * 4); }
-inline uint32_t& MatColor(CObject* o, int i)    { return F<uint32_t>(o, 0x257 + i * 4); }
-inline int& MatType(CObject* o, int i)          { return F<int>(o, 0x2DB + i * 4); }
-inline int& MatTextReady(CObject* o, int i)     { return F<int>(o, 0x31B + i * 4); }
-inline char*& MatText(CObject* o, int i)        { return F<char*>(o, 0x10CB + i * 4); }
-inline void*& MatD3DTexture(CObject* o, int i)  { return F<void*>(o, 0x110B + i * 4); }
-inline void*& MatTextTexture(CObject* o, int i) { return F<void*>(o, 0x114B + i * 4); }
-inline QUATERNION& Quat(CObject* o, size_t off) { return F<QUATERNION>(o, off); }
 }
 
 // 0x100A8BA0: deletes the GTA object (0x0108), releases the model and materials.
 void CObject::Destruct() {
-    F<uintptr_t>(this, 0) = samp::VA(0x100ECD1C);
-    uint8_t* g = static_cast<uint8_t*>(GetObjectFromHandle(GtaHandle()));
-    F<uint8_t*>(this, 0x40) = g;
-    if (Valid(g) && !G<int>(0x1026E878)) {
+    m_vtable = samp::VA(0x100ECD1C);
+    m_pGtaEntity = GetObjectFromHandle(GtaHandle());
+    if (IsGtaEntityValid() && !G<int>(0x1026E878)) {
         if (GetRwObject()) CreateRwObject();   // 0x1009F4A0: vtable+0x20 GTA (DeleteRwObject)
         ScriptCommand(0x100ECCFC, GtaHandle());   // 0x0108 destroy_object
-        int model = F<int>(this, 0x4E);
-        if (model < 0 || !GetModelRefCount(model)) samp::pGame()->ReleaseModel(F<int>(this, 0x4E), false);
-        if (F<int>(this, 0x118B)) {
+        int model = m_nModel;
+        if (model < 0 || !GetModelRefCount(model)) samp::pGame()->ReleaseModel(m_nModel, false);
+        if (m_bHasMaterials) {
             Unk_100A8640();
             for (int i = 0; i < kMaxMaterials; ++i) {
-                void* t = MatTexture(this, i);
-                if (t && t != G<void*>(0x101A2350)) {
+                RwTexture* t = m_pTexture[i];
+                if (t && t != G<RwTexture*>(0x101A2350)) {
                     TextureDestroy(t);
-                    void* d3d = MatD3DTexture(this, i);
-                    MatTexture(this, i) = nullptr;
-                    if (d3d) MatD3DTexture(this, i) = nullptr;
+                    void* d3d = m_pD3DTexture[i];
+                    m_pTexture[i] = nullptr;
+                    if (d3d) m_pD3DTexture[i] = nullptr;
                 }
-                if (MatText(this, i)) {
-                    samp::crt::Free(MatText(this, i));
-                    MatText(this, i) = nullptr;
+                if (m_szText[i]) {
+                    samp::crt::Free(m_szText[i]);
+                    m_szText[i] = nullptr;
                 }
             }
             if (G<CObject*>(0x101A234C) == this) {
@@ -71,7 +58,7 @@ void CObject::Destruct() {
             }
         }
     }
-    F<uintptr_t>(this, 0) = samp::VA(0x100EC28C);   // vtable of the base CEntity
+    m_vtable = samp::VA(0x100EC28C);   // vtable of the base CEntity
 }
 
 // 0x100A9870 — vtable[0]
@@ -83,27 +70,27 @@ CObject* CObject::ScalarDelete(uint8_t flags) {
 
 namespace {
 // 0x100A7FB0: RpClumpForAllAtomics callback: applies the material textures and colors.
-uint8_t* __cdecl ApplyAtomicMaterials(uint8_t* atomic, CObject* o) {
-    if (atomic[0] != 1) return atomic;
-    uint8_t* geom = F<uint8_t*>(atomic, 0x18);
+RpAtomic* __cdecl ApplyAtomicMaterials(RpAtomic* atomic, CObject* o) {
+    if (atomic->type != 1) return atomic;
+    RpGeometry* geom = atomic->geometry;
     if (!geom || !o) return atomic;
-    int n = F<int>(geom, 0x24);
+    int n = geom->materialCount;
     if (n > kMaxMaterials) n = kMaxMaterials;
     for (int i = 0; i < n; ++i) {
-        uint32_t* mat = F<uint32_t**>(F<uint8_t*>(atomic, 0x18), 0x20)[i];
+        RpMaterial* mat = atomic->geometry->materials[i];
         if (!mat) continue;
-        if (void* t = MatTexture(o, i)) {
-            mat[0] = reinterpret_cast<uint32_t>(t);
-            F<int>(o, 0x1CB) = 1;
+        if (RwTexture* t = o->m_pTexture[i]) {
+            mat->texture = t;
+            o->m_bTexturesReplaced = 1;
         }
-        if (MatColor(o, i)) {
-            F<uint32_t>(F<uint8_t*>(atomic, 0x18), 8) |= 0x40;          // rpGEOMETRYMODULATEMATERIALCOLOR
-            F<uint32_t>(F<uint8_t*>(atomic, 0x18), 8) &= ~8u;
-            reinterpret_cast<float*>(mat)[3] = 1.0f;   // ambient
-            reinterpret_cast<float*>(mat)[4] = 0.0f;   // specular
-            reinterpret_cast<float*>(mat)[5] = 1.0f;   // diffuse
-            mat[1] = MatColor(o, i);
-            F<int>(o, 0x1CF) = 1;
+        if (o->m_color[i]) {
+            atomic->geometry->flags |= 0x40;          // rpGEOMETRYMODULATEMATERIALCOLOR
+            atomic->geometry->flags &= ~8u;
+            mat->ambient = 1.0f;
+            mat->specular = 0.0f;
+            mat->diffuse = 1.0f;
+            mat->color = o->m_color[i];
+            o->m_bColorsReplaced = 1;
         }
     }
     return atomic;
@@ -123,48 +110,48 @@ bool CObject::GetMaterialSize(int size, int* w, int* h) {
 // 0x100A8CD0: within range, creates the RW object (loading the model first); out of range, deletes it after 1000 frames.
 void CObject::UpdateStreaming() {
     bool hidden = false;
-    F<uint8_t>(this, 0x49) = 0;
-    if (F<uint8_t>(this, 0x1199) && !IsInTimeWindow()) hidden = true;
+    m_bVisible = 0;
+    if (m_bTimed && !IsInTimeWindow()) hidden = true;
     double dist = GetDistanceFromLocalPlayerPed();
-    F<float>(this, 0x68) = static_cast<float>(dist);
-    if (!(dist > F<float>(this, 0x54)) && !hidden) {
+    m_fDistanceToPlayer = static_cast<float>(dist);
+    if (!(dist > m_fDrawDistance) && !hidden) {
         if (!GetRwObject()) {
-            int model = F<int>(this, 0x4E);
+            int model = m_nModel;
             if (!samp::pGame()->IsModelLoaded(model)) {
-                samp::pGame()->RequestModel(F<int>(this, 0x4E), 2);
+                samp::pGame()->RequestModel(m_nModel, 2);
                 return;
             }
-            SetModelIndex(F<int>(this, 0x4E));
+            SetModelIndex(m_nModel);
         }
         if (GetRwObject()) {
-            F<uint8_t>(this, 0x49) = 1;
-            F<int>(this, 0x4A) = 0;
+            m_bVisible = 1;
+            m_nFramesOutOfRange = 0;
             Unk_100A8710();
         }
         return;
     }
     if (!GetRwObject()) return;
-    if (++F<int>(this, 0x4A) != 1000) return;
+    if (++m_nFramesOutOfRange != 1000) return;
     CreateRwObject();   // 0x1009F4A0: deletes the GTA RW object
-    F<int>(this, 0x4A) = 0;
-    int model = F<int>(this, 0x4E);
-    if (model > 0 && !GetModelRefCount(model)) samp::pGame()->ReleaseModel(F<int>(this, 0x4E), false);
+    m_nFramesOutOfRange = 0;
+    int model = m_nModel;
+    if (model > 0 && !GetModelRefCount(model)) samp::pGame()->ReleaseModel(m_nModel, false);
 }
 
-// 0x100A8DC0: streaming, attaching to a vehicle/object, moving to the target (+0x10B) at speed +0x1B0
-// and turning with a quaternion slerp (+0x167 -> +0x187).
+// 0x100A8DC0: streaming, attaching to a vehicle/object, moving to the target at m_fMoveSpeed
+// and turning with a quaternion slerp (m_startQuat -> m_targetQuat).
 void CObject::Process(float dt) {
-    if (!F<int>(this, 0x118B) && !(F<float>(this, 0x54) > 300.0f) && !F<uint8_t>(this, 0x1199)) {
+    if (!m_bHasMaterials && !(m_fDrawDistance > 300.0f) && !m_bTimed) {
         if (!GetRwObject() && samp::pGame()->FindPlayerPed()->Unk_100AB5E0()) {
             double dist = GetDistanceFromLocalPlayerPed();
-            if (D(F<float>(this, 0x54)) - 30.0f > dist && !samp::pGame()->IsModelLoaded(F<int>(this, 0x4E)))
-                samp::pGame()->RequestModel(F<int>(this, 0x4E), 2);
+            if (D(m_fDrawDistance) - 30.0f > dist && !samp::pGame()->IsModelLoaded(m_nModel))
+                samp::pGame()->RequestModel(m_nModel, 2);
         }
     } else {
         UpdateStreaming();
     }
 
-    uint16_t vehId = F<uint16_t>(this, 0xBE);
+    uint16_t vehId = m_attachedVehicle;
     if (vehId != 0xFFFF) {
         CNetGame* ng = samp::pNetGame();
         if (!ng || !ng->m_pPools->m_pVehicle || vehId >= MAX_VEHICLES) return;
@@ -174,32 +161,32 @@ void CObject::Process(float dt) {
         if (v->Unk_1009ECC0()) AttachToVehicle(v);
         return;
     }
-    uint16_t objId = F<uint16_t>(this, 0xC0);
+    uint16_t objId = m_attachedObject;
     if (objId != 0xFFFF) {
         CNetGame* ng = samp::pNetGame();
         if (!ng || !ng->m_pPools->m_pObject) return;
         if (CObject* o = ng->m_pPools->m_pObject->GetAt(objId)) AttachToObject(o);
         return;
     }
-    if (!(F<uint8_t>(this, 0x1AF) & 1)) return;
+    if (!(m_byteMoving & 1)) return;
 
     VECTOR v{0, 0, 0};
     MATRIX4X4 m;
     GetMatrix(&m);
-    float step = static_cast<float>(D(dt) * F<float>(this, 0x1B0));
+    float step = static_cast<float>(D(dt) * m_fMoveSpeed);
     float remaining = static_cast<float>(GetDistanceToTarget(&m));
     uint32_t now = raknet::orig::GetTime();
-    int elapsed = static_cast<int>(now - F<uint32_t>(this, 0x15F));
-    F<uint32_t>(this, 0x163) = now;
+    int elapsed = static_cast<int>(now - m_dwMoveStart);
+    m_dwMoveTime = now;
     VECTOR start = m.pos;
-    float t = static_cast<float>(static_cast<double>(elapsed) * 0.001f * F<float>(this, 0x1B0));
-    float traveled = static_cast<float>(D(F<float>(this, 0x15B)) - remaining);
-    const VECTOR& target = F<VECTOR>(this, 0x10B);
+    float t = static_cast<float>(static_cast<double>(elapsed) * 0.001f * m_fMoveSpeed);
+    float traveled = static_cast<float>(D(m_fMoveDistance) - remaining);
+    const VECTOR& target = m_targetMatrix.pos;
     if (!(step < remaining)) {   // reached the target
         SetMoveSpeedVector(v);
         SetTurnSpeedVector(v);
         m.pos = target;
-        if (F<uint8_t>(this, 0x1B5)) game::orig::QuaternionToMatrix2(&Quat(this, 0x167), &m);
+        if (m_bRotating) game::orig::QuaternionToMatrix2(&m_targetQuat, &m);
         Unk_1009F5F0(m);
         StopMoving();
         return;
@@ -212,7 +199,7 @@ void CObject::Process(float dt) {
     m.pos.X = static_cast<float>(dx + m.pos.X);
     m.pos.Y = static_cast<float>(D(v.Y) + m.pos.Y);
     m.pos.Z = static_cast<float>(D(v.Z) + m.pos.Z);
-    double ratio = D(remaining) / F<float>(this, 0x15B);
+    double ratio = D(remaining) / m_fMoveDistance;
     float progress = static_cast<float>(1.0f - ratio);
     float ratioF = static_cast<float>(ratio);
     double inv = 1.0f / D(dt);
@@ -237,19 +224,19 @@ void CObject::Process(float dt) {
     SetMoveSpeedVector(v);
     ApplyMoveSpeed();
     MATRIX4X4 m2;
-    if (F<uint8_t>(this, 0x1B5)) {
+    if (m_bRotating) {
         float ex, ey, ez;
         GetEulerRotation(&ex, &ey, &ez);
-        float goal = static_cast<float>(D(F<float>(this, 0x19F)) - D(ratioF) * F<float>(this, 0x1AB));
+        float goal = static_cast<float>(D(m_targetAngles.Z) - D(ratioF) * m_anglesLeft.Z);
         float vz = static_cast<float>(D(AngleDifference(ez, goal)) * 0.01f);
         VECTOR turn{0, 0, vz};
         if (vz > 0.001f) turn.Z = 0.001f;
         else if (vz < -0.001f) turn.Z = -0.001f;
         SetTurnSpeedVector(turn);
         GetMatrix(&m2);
-        game::orig::Slerp(&Quat(this, 0x177), &Quat(this, 0x187), &Quat(this, 0x167), progress);
-        game::orig::NormalizeQuaternion(&Quat(this, 0x177));
-        game::orig::QuaternionToMatrix2(&Quat(this, 0x177), &m2);
+        game::orig::Slerp(&m_currentQuat, &m_startQuat, &m_targetQuat, progress);
+        game::orig::NormalizeQuaternion(&m_currentQuat);
+        game::orig::QuaternionToMatrix2(&m_currentQuat, &m2);
     } else {
         GetMatrix(&m2);
     }
@@ -260,38 +247,38 @@ void CObject::Process(float dt) {
 void CObject::MoveTo(float x, float y, float z, float speed, float rx, float ry, float rz) {
     MATRIX4X4 m;
     GetMatrix(&m);
-    if (F<uint8_t>(this, 0x1AF) & 1) {   // cut the current movement short at its end point
+    if (m_byteMoving & 1) {   // cut the current movement short at its end point
         StopMoving();
-        m.pos = F<VECTOR>(this, 0x10B);
-        if (F<uint8_t>(this, 0x1B5)) game::orig::QuaternionToMatrix2(&Quat(this, 0x167), &m);
+        m.pos = m_targetMatrix.pos;
+        if (m_bRotating) game::orig::QuaternionToMatrix2(&m_targetQuat, &m);
         Unk_1009F5F0(m);
     }
-    F<uint32_t>(this, 0x15F) = raknet::orig::GetTime();
-    F<VECTOR>(this, 0x10B) = {x, y, z};
-    F<float>(this, 0x1B0) = speed;
-    F<uint8_t>(this, 0x1AF) |= 1;
+    m_dwMoveStart = raknet::orig::GetTime();
+    m_targetMatrix.pos = {x, y, z};
+    m_fMoveSpeed = speed;
+    m_byteMoving |= 1;
     if (rx > -999.0f && ry > -999.0f && rz > -999.0f) {
-        F<uint8_t>(this, 0x1B5) = 1;
+        m_bRotating = 1;
         float ex, ey, ez;
         GetEulerRotation(&ex, &ey, &ez);
-        F<float>(this, 0x197) = NormalizeAngle(ry);   // same order as in the original: ry, rx, rz
-        F<float>(this, 0x19B) = NormalizeAngle(rx);
-        F<float>(this, 0x19F) = NormalizeAngle(rz);
-        F<float>(this, 0x1A3) = AngleDifference(ex, F<float>(this, 0x197));
-        F<float>(this, 0x1A7) = AngleDifference(ey, F<float>(this, 0x19B));
-        F<float>(this, 0x1AB) = AngleDifference(ez, F<float>(this, 0x19F));
+        m_targetAngles.X = NormalizeAngle(ry);   // same order as in the original: ry, rx, rz
+        m_targetAngles.Y = NormalizeAngle(rx);
+        m_targetAngles.Z = NormalizeAngle(rz);
+        m_anglesLeft.X = AngleDifference(ex, m_targetAngles.X);
+        m_anglesLeft.Y = AngleDifference(ey, m_targetAngles.Y);
+        m_anglesLeft.Z = AngleDifference(ez, m_targetAngles.Z);
         SetRotationMatrix(rx, ry, rz);
         MATRIX4X4 cur;
         GetMatrix(&cur);
-        game::orig::MatrixToQuaternion2(&cur, &Quat(this, 0x187));
-        game::orig::MatrixToQuaternion2(reinterpret_cast<MATRIX4X4*>(reinterpret_cast<uint8_t*>(this) + 0xDB), &Quat(this, 0x167));
-        game::orig::NormalizeQuaternion(&Quat(this, 0x187));
-        game::orig::NormalizeQuaternion(&Quat(this, 0x167));
+        game::orig::MatrixToQuaternion2(&cur, &m_startQuat);
+        game::orig::MatrixToQuaternion2(&m_targetMatrix, &m_targetQuat);
+        game::orig::NormalizeQuaternion(&m_startQuat);
+        game::orig::NormalizeQuaternion(&m_targetQuat);
     } else {
-        F<uint8_t>(this, 0x1B5) = 0;
+        m_bRotating = 0;
     }
-    const VECTOR& t = F<VECTOR>(this, 0x10B);
-    F<float>(this, 0x15B) = static_cast<float>(GetDistanceFromPoint(t.X, t.Y, t.Z));
+    const VECTOR& t = m_targetMatrix.pos;
+    m_fMoveDistance = static_cast<float>(GetDistanceFromPoint(t.X, t.Y, t.Z));
     if (CNetGame* ng = samp::pNetGame())
         if (CPlayerPool* pp = ng->m_pPools->m_pPlayer) pp->m_pLocalPlayer->ProcessSurfing();
     ClearPhysicalFlag8();
@@ -299,55 +286,55 @@ void CObject::MoveTo(float x, float y, float z, float speed, float rx, float ry,
 
 // 0x100A95A0
 void CObject::PreRender() {
-    if (F<int>(this, 0x118B) && F<int>(this, 0x118F)) {
+    if (m_bHasMaterials && m_bRenderedOnce) {
         ProcessMaterials();
-        if (F<uint8_t>(this, 0x1193)) Unk_100A87B0();
+        if (m_byteUnk1193) Unk_100A87B0();
     }
-    F<int>(this, 0x118F) = 1;
+    m_bRenderedOnce = 1;
 }
 
 // 0x100A95E0: puts the original materials back after drawing.
 void CObject::PostRender() {
-    if (!F<int>(this, 0x118B)) return;
-    if (F<uint8_t>(this, 0x1193)) Unk_100A87F0();
+    if (!m_bHasMaterials) return;
+    if (m_byteUnk1193) Unk_100A87F0();
     G<int>(0x101A2348) = 0;
     G<CObject*>(0x101A234C) = nullptr;
-    if (!F<int>(this, 0x1CB) && !F<int>(this, 0x1CF)) return;
-    uint8_t* rw = static_cast<uint8_t*>(GetRwObject());
-    if (!rw || F<uint8_t*>(this, 0x1D3) != rw) return;
-    if (void* clump = F<void*>(rw, 4)) ClumpForAllAtomics(clump, 0x100A82C0, this);
+    if (!m_bTexturesReplaced && !m_bColorsReplaced) return;
+    RwObject* rw = static_cast<RwObject*>(GetRwObject());
+    if (!rw || m_pMaterialsOwner != rw) return;
+    if (RwFrame* frame = rw->frame) FrameForAllObjects(frame, 0x100A82C0, this);
 }
 
 // 0x100A9650: draws the material text into textures (CMaterialTextGenerator 0x1026E8EC).
 void CObject::Unk_100A9650() {
     for (int i = 0; i < kMaxMaterials; ++i) {
-        if (!MatTexture(this, i) || MatType(this, i) != 2 || MatTextReady(this, i)) continue;
-        uint8_t* e = reinterpret_cast<uint8_t*>(this) + i * 0xD7;
+        if (!m_pTexture[i] || m_nMaterialType[i] != 2 || m_bTextReady[i]) continue;
+        const ObjectMaterialText& e = m_materialText[i];
         int w, h;
-        if (!GetMaterialSize(e[0x3E5], &w, &h)) continue;
-        MatTextTexture(this, i) = samp::Thiscall<void*>(0x100701C0, G<void*>(0x1026E8EC), MatText(this, i),
-                                                         reinterpret_cast<char*>(e + 0x3E6), static_cast<int>(e[0x427]), w, h,
-                                                         F<uint32_t>(e, 0x429), F<uint32_t>(e, 0x42D),
-                                                         static_cast<int>(e[0x428]), static_cast<int>(e[0x431]));
-        MatTextReady(this, i) = 1;
+        if (!GetMaterialSize(e.size, &w, &h)) continue;
+        m_pTextTexture[i] = samp::Thiscall<void*>(0x100701C0, G<void*>(0x1026E8EC), m_szText[i],
+                                                         e.font, static_cast<int>(e.fontSize), w, h,
+                                                         e.fontColor, e.backColor,
+                                                         static_cast<int>(e.bold), static_cast<int>(e.align));
+        m_bTextReady[i] = 1;
     }
 }
 
 // 0x100A9700: sphere culling, render states, materials, drawing (past 600 m, objects with materials are drawn without them).
 void CObject::Render() {
-    if (!Valid(Gta(this)) || !GetRwObject()) return;
+    if (!IsGtaEntityValid() || !GetRwObject()) return;
     UpdateBoundCenter();
-    VECTOR* center = &F<VECTOR>(this, 0x5C);
-    if (!(samp::pGame()->m_pCamera->GetDistanceToLocalPed(center) < F<float>(this, 0x58)) &&
-        !IsSphereVisible(center, F<float>(this, 0x58)))
+    VECTOR* center = &m_center;
+    if (!(samp::pGame()->m_pCamera->GetDistanceToLocalPed(center) < m_fRadius) &&
+        !IsSphereVisible(center, m_fRadius))
         return;
-    if (F<uint8_t>(this, 0x6C))
-        RwRenderStateSet(0x1E, !G<int>(0xB72914) && !(GetModelFlags(F<int>(this, 0x4E)) & 8) ? 100 : 0);
-    RwRenderStateSet(0x14, GetModelFlags(F<int>(this, 0x4E)) & 0x40 ? 2 : 1);
-    if (F<int>(this, 0x118B) && F<int>(this, 0x118F)) ProcessMaterials();
+    if (m_bTransparent)
+        RwRenderStateSet(0x1E, !G<int>(0xB72914) && !(GetModelFlags(m_nModel) & 8) ? 100 : 0);
+    RwRenderStateSet(0x14, GetModelFlags(m_nModel) & 0x40 ? 2 : 1);
+    if (m_bHasMaterials && m_bRenderedOnce) ProcessMaterials();
     Unk_100C45B0(1);
-    bool distant = !(F<float>(this, 0x68) < 600.0f);
-    if (F<int>(this, 0x118B) && F<int>(this, 0x1CF)) {
+    bool distant = !(m_fDistanceToPlayer < 600.0f);
+    if (m_bHasMaterials && m_bColorsReplaced) {
         if (distant) {
             RenderRwObject(GetRwObject());
         } else {
@@ -360,9 +347,9 @@ void CObject::Render() {
     } else {
         DeleteRwObject();
     }
-    if (F<int>(this, 0x118B) && F<int>(this, 0x118F)) PostRender();
+    if (m_bHasMaterials && m_bRenderedOnce) PostRender();
     G<uint8_t>(0x101A2360) = 0;
-    F<int>(this, 0x118F) = 1;
+    m_bRenderedOnce = 1;
 }
 
 void InjectObjectProcessHooks() {

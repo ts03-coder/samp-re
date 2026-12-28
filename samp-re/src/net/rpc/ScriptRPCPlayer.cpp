@@ -9,11 +9,9 @@ using namespace rpc;
 namespace {
 CLocalPlayer* LocalPlayer() { return Pools()->m_pPlayer->m_pLocalPlayer; }
 CPlayerPed*   LocalPed()    { return LocalPlayer()->m_pPed; }
-// An object from the object pool: id <= 1000, m_bNotEmpty (+4) and the pointer (+0xFA4).
-void* ObjectAt(void* objPool, uint16_t id) {
-    auto* p = reinterpret_cast<uint8_t*>(objPool);
-    if (id >= 0x3E9 || !reinterpret_cast<int*>(p + 4)[id]) return nullptr;
-    return reinterpret_cast<void**>(p + 0xFA4)[id];
+CObject* ObjectAt(CObjectPool* pool, uint16_t id) {
+    if (id > MAX_OBJECTS || !pool->m_bNotEmpty[id]) return nullptr;   // 1000 passes the check, same as in the original
+    return pool->m_pObject[id];
 }
 inline constexpr uintptr_t kCmd_CreateExplosion = 0x100E620C; // SCRIPT_COMMAND "H\tfffii"
 } // namespace
@@ -34,7 +32,7 @@ void __cdecl SetPlayerName(RPCParameters* p) {
     bs.ReadBits(&success, 8);
     name[len] = '\0';
     if (success == 1 && pid < 0x3ED && pool->m_pObject[pid])
-        reinterpret_cast<msvc71::string*>(reinterpret_cast<uint8_t*>(pool->m_pObject[pid]) + 8)->assign(name, std::strlen(name));
+        pool->m_pObject[pid]->m_szNick.assign(name, std::strlen(name));
     if (pool->m_localPlayerId == pid)
         pool->m_localPlayerName.assign(name, std::strlen(name));
 }
@@ -206,7 +204,7 @@ void __cdecl SetObjectPos(RPCParameters* p) {
     bs.ReadBits(&y, 32);
     bs.ReadBits(&z, 32);
     bs.ReadBits(&rot, 32);
-    if (void* obj = ObjectAt(Pools()->m_pObject, id))
+    if (CObject* obj = ObjectAt(Pools()->m_pObject, id))
         samp::Thiscall<void>(0x1009E930, obj, x, y, z);     // CEntity::Teleport
 }
 void __cdecl SetObjectRot(RPCParameters* p) {
@@ -217,18 +215,18 @@ void __cdecl SetObjectRot(RPCParameters* p) {
     bs.ReadBits(&rot.X, 32);
     bs.ReadBits(&rot.Y, 32);
     bs.ReadBits(&rot.Z, 32);
-    void* pool = Pools()->m_pObject;
+    CObjectPool* pool = Pools()->m_pObject;
     if (pool) {
-        if (void* obj = ObjectAt(pool, id)) samp::Thiscall<void>(0x100A7810, obj, &rot);   // CObject::SetRotation
+        if (CObject* obj = ObjectAt(pool, id)) samp::Thiscall<void>(0x100A7810, obj, &rot);   // CObject::SetRotation
     }
 }
 void __cdecl DestroyObject(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint32_t id = 0;
     bs.ReadBits(&id, 16);
-    void* pool = Pools()->m_pObject;
+    CObjectPool* pool = Pools()->m_pObject;
     CLocalPlayer* lp = Pools()->m_pPlayer->m_pLocalPlayer;
-    if (void* obj = ObjectAt(pool, static_cast<uint16_t>(id))) {
+    if (CObject* obj = ObjectAt(pool, static_cast<uint16_t>(id))) {
         if (lp && lp->m_nUnk2DA == static_cast<int>(reinterpret_cast<uintptr_t>(obj))) {
             lp->m_nUnk2DA = 0;
             lp->m_nSurfingMode = 0;
@@ -245,8 +243,8 @@ void __cdecl Unk48(RPCParameters* p) {
     CDownloader* dl = samp::pDownloader();
     if (dl && dl->m_nUnk217 != v) {
         dl->m_nUnk217 = v;
-        reinterpret_cast<uint8_t*>(dl)[0x221] = 0;
-        reinterpret_cast<uint8_t*>(dl)[0x220] = 0;
+        dl->m_bFinished = 0;
+        dl->m_byteUnk220 = 0;
     }
 }
 
@@ -359,9 +357,9 @@ void __cdecl SetPlayerTeam(RPCParameters* p) {
     bs.ReadBits(&pid, 16);
     bs.ReadBits(&team, 8);
     if (pid == pool->m_localPlayerId) {
-        pool->m_pLocalPlayer->m_byteUnk10C = team;
+        pool->m_pLocalPlayer->m_byteTeam = team;
     } else if (pid < 0x3ED && pool->m_pObject[pid] && pool->m_pObject[pid]->m_pPlayer) {
-        pool->m_pObject[pid]->m_pPlayer->m_nUnk109 = team;
+        pool->m_pObject[pid]->m_pPlayer->m_byteTeam = team;
     }
 }
 
@@ -436,7 +434,7 @@ void __cdecl InitMenu(RPCParameters* p) {
     bs.ReadBits(&interaction.bMenu, 32);
     for (int i = 0; i < 12; ++i) bs.ReadBits(&interaction.bRow[i], 32);
 
-    if (menuId < 0x81 && reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(menus) + 0x200)[menuId])
+    if (menuId < 0x81 && menus->m_bNotEmpty[menuId])
         samp::Thiscall<void>(0x10007C00, menus, static_cast<uint32_t>(menuId));         // CMenuPool::Delete
     void* menu = samp::Thiscall<void*>(0x10007B30, menus, static_cast<uint32_t>(menuId), text, x, y,
                                        static_cast<uint32_t>(static_cast<uint8_t>(twoColumns + 1)), col1Width, col2Width, &interaction);
@@ -493,8 +491,8 @@ void __cdecl ShowPlayerNameTagForPlayer(RPCParameters* p) {
     CPlayerPool* pool = Pools()->m_pPlayer;
     if (pid < MAX_PLAYERS && pool->m_bNotEmpty[pid]) {
         CPlayerInfo* info = pool->m_pObject[pid];
-        auto* rp = reinterpret_cast<uint8_t*>(info ? info->m_pPlayer : nullptr);   // no check, same as in the original
-        *reinterpret_cast<uint32_t*>(rp + 0x10) = show != 0;
+        CRemotePlayer* rp = info ? info->m_pPlayer : nullptr;   // no check, same as in the original
+        rp->m_nUnk10 = show != 0;
     }
 }
 
@@ -503,10 +501,10 @@ void __cdecl AttachCameraToObject(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    void* objPool = Pools()->m_pObject;
-    if (id < 0x3E9 && reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(objPool) + 4)[id]) {
+    CObjectPool* objPool = Pools()->m_pObject;
+    if (id <= MAX_OBJECTS && objPool->m_bNotEmpty[id]) {
         LocalPlayer()->m_bSpectateProcessed = 1;
-        void* obj = ObjectAt(Pools()->m_pObject, id);
+        CObject* obj = ObjectAt(Pools()->m_pObject, id);
         samp::Thiscall<void>(0x1009CF50, samp::pGame()->m_pCamera, obj);      // CCamera::AttachToEntity
     }
 }
@@ -540,7 +538,7 @@ void __cdecl SelectTextDraw(RPCParameters* p) {
     bs.ReadBit(&enable);
     bs.ReadBits(&hoverColor, 32);
     if (int* b = ObjectSelection(); b && *b) samp::Thiscall<void>(0x1006D410, b, 0);
-    if (uint8_t* a = ObjEditA(); a && *reinterpret_cast<int*>(a + 0x80)) samp::Thiscall<void>(0x100724D0, a, 0);
+    if (CObjectEdit* a = ObjEditA(); a && a->m_bEnabled) samp::Thiscall<void>(0x100724D0, a, 0);
     if (!enable) {
         if (int* sel = TextDrawSelection()) samp::Thiscall<void>(0x10070E30, sel);
     } else if (int* sel = TextDrawSelection()) {

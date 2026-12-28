@@ -8,6 +8,7 @@
 #include "../net/CLocalPlayer.h"
 #include "../net/Pools.h"
 #include "../raknet/RakClient.h"
+#include "../raknet/RakNetStatistics.h"
 #include "../game/CGame.h"
 #include <cstdio>
 #include <cstring>
@@ -33,7 +34,7 @@ inline uint32_t RwObjectCount(CGame* g)       { return samp::Thiscall<uint32_t>(
 inline uint32_t StreamingMemUsed(CGame* g)    { return samp::Thiscall<uint32_t>(0x100A0EA0, g); }   // *0x8E4CB4
 inline uint32_t StreamingMemTotal(CGame* g)   { return samp::Thiscall<uint32_t>(0x100A0EB0, g); }   // *0x8A5A80
 inline uint32_t FreeIdeSlots()                { return samp::Cdecl<uint32_t>(0x100B3570); }
-inline void StatisticsToString(void* stats, char* out, int verbosity) { samp::Cdecl<void>(0x10035ED0, stats, out, verbosity); }
+inline void FormatStatistics(raknet::RakNetStatisticsStruct* stats, char* out, int verbosity) { samp::Cdecl<void>(0x10035ED0, stats, out, verbosity); }
 inline int GetProcessMemoryInfoThunk(HANDLE p, void* pmc, uint32_t cb) { return samp::Stdcall<int>(0x100C6A98, p, pmc, cb); }
 
 #pragma pack(push, 1)
@@ -44,7 +45,6 @@ struct ProcessMemoryCounters {   // PROCESS_MEMORY_COUNTERS
 #pragma pack(pop)
 static_assert(sizeof(ProcessMemoryCounters) == 0x28);
 
-inline uint64_t U64(const void* stats, size_t off) { return *reinterpret_cast<const uint64_t*>(static_cast<const uint8_t*>(stats) + off); }
 }
 
 // 0x100605C0
@@ -62,14 +62,13 @@ CNetStats* CNetStats::Construct(void* device) {
 void CNetStats::Draw() {
     CNetGame* ng = samp::pNetGame();
     if (!ng || !ng->m_pRakClient || !ng->m_pRakClient->IsConnected()) return;
-    void* stats = ng->m_pRakClient->GetStatistics();
+    auto* stats = reinterpret_cast<raknet::RakNetStatisticsStruct*>(ng->m_pRakClient->GetStatistics());
     if (GetTickCount() - m_lastUpdate > 1000) {
         m_lastUpdate = GetTickCount();
-        // RakNetStatistics: +0xB8 totalBitsSent, +0xD8 bitsReceived (uint64)
-        m_recvRate = static_cast<uint32_t>(U64(stats, 0xD8) >> 3) - m_lastBytesRecv;
-        m_lastBytesRecv = static_cast<uint32_t>(U64(stats, 0xD8) >> 3);
-        m_sendRate = static_cast<uint32_t>(U64(stats, 0xB8) >> 3) - m_lastBytesSent;
-        m_lastBytesSent = static_cast<uint32_t>(U64(stats, 0xB8) >> 3);
+        m_recvRate = static_cast<uint32_t>(stats->bitsReceived >> 3) - m_lastBytesRecv;
+        m_lastBytesRecv = static_cast<uint32_t>(stats->bitsReceived >> 3);
+        m_sendRate = static_cast<uint32_t>(stats->totalBitsSent >> 3) - m_lastBytesSent;
+        m_lastBytesSent = static_cast<uint32_t>(stats->totalBitsSent >> 3);
     }
     double down = m_recvRate ? static_cast<double>(m_recvRate) * 0.0009765625f : 0.0f;
     double up = m_sendRate ? static_cast<double>(m_sendRate) * 0.0009765625f : 0.0f;
@@ -90,7 +89,7 @@ void CNetStats::Draw() {
             ++vehicles;
             CVehicle* v = vp->m_bNotEmpty[id] ? vp->m_pObject[id] : nullptr;
             if (v->m_pVehicle) {
-                uint16_t model = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(v->m_pVehicle) + 0x22);   // CEntity::m_nModelIndex
+                uint16_t model = v->m_pVehicle->modelIndex;
                 ++modelUse[model - 400];
             }
         }
@@ -122,7 +121,7 @@ void CNetStats::Draw() {
         std::sprintf(StatsPart(), "Process Mem: %uKB Working Set: %uKB\n", pmc.pagefileUsage >> 10, pmc.workingSetSize >> 10);
         std::strcat(StatsText(), StatsPart());
     }
-    StatisticsToString(stats, StatsPart(), 4);
+    FormatStatistics(stats, StatsPart(), 4);   // RakNet StatisticsToString
     std::strcat(StatsText(), StatsPart());
 
     SIZE whole, line;

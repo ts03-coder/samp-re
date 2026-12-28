@@ -12,13 +12,19 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename R = long, typename... A> inline R VThis(void* obj, size_t off, A... a) {
     return (*reinterpret_cast<R(__thiscall***)(void*, A...)>(obj))[off / 4](obj, a...);
 }
-// Virtual file slot: +0 handle, +4 position, +8 size, +0xC data, +0x10 current pointer.
+struct VirtualFile {
+    uint32_t handle;     // +0x00
+    uint32_t position;   // +0x04
+    uint32_t size;       // +0x08
+    uint8_t* data;       // +0x0C
+    uint8_t* cursor;     // +0x10 data + position
+};
+VALIDATE_SIZE(VirtualFile, 0x14);
 inline int& SlotUsed(int i) { return G<int>(0x1012DD58 + i * 4); }
-inline uint8_t* Slot(int i) { return &G<uint8_t>(0x1012DE20 + i * 0x14); }
+inline VirtualFile* Slot(int i) { return &G<VirtualFile>(0x1012DE20 + i * sizeof(VirtualFile)); }
 // Detours 1.5 (stdcall).
 inline void* DetourFindFunction(const char* mod, const char* fn) { return samp::Stdcall<void*>(0x100DF2F0, mod, fn); }
 inline void* DetourFunction(void* target, void* detour) { return samp::Stdcall<void*>(0x100DEA70, target, detour); }
@@ -46,7 +52,7 @@ int __cdecl FindFreeSlot() {
 // 0x10061E50
 int __cdecl FindSlot(uint32_t h) {
     for (int i = 0; i < 50; ++i)
-        if (SlotUsed(i) == 1 && F<uint32_t>(Slot(i), 0) == h) return i;
+        if (SlotUsed(i) == 1 && Slot(i)->handle == h) return i;
     return -1;
 }
 // 0x10061E80: take a slot for an archive file (index is the entry's node). Handles go up in steps of 2.
@@ -55,27 +61,27 @@ uint32_t __cdecl OpenVirtual(intptr_t index) {
     if (i == -1) return 0;
     void* arc = G<void*>(0x1026E88C);
     SlotUsed(i) = 1;
-    uint8_t* s = Slot(i);
-    F<uint32_t>(s, 0) = G<uint32_t>(0x10102338);
+    VirtualFile* s = Slot(i);
+    s->handle = G<uint32_t>(0x10102338);
     G<uint32_t>(0x10102338) += 2;
-    F<uint32_t>(s, 4) = 0;
-    F<uint32_t>(s, 8) = VThis<uint32_t>(arc, 0x10, index);                        // GetFileSize
-    F<void*>(s, 0x10) = F<void*>(s, 0xC) = VThis<void*>(G<void*>(0x1026E88C), 0x14, index);   // GetFileData
-    return F<uint32_t>(s, 0);
+    s->position = 0;
+    s->size = VThis<uint32_t>(arc, 0x10, index);                        // GetFileSize
+    s->cursor = s->data = VThis<uint8_t*>(G<void*>(0x1026E88C), 0x14, index);   // GetFileData
+    return s->handle;
 }
 // 0x10061F00: ReadFile. At the end of the file sets ERROR_HANDLE_EOF; signals the OVERLAPPED event.
 BOOL __stdcall ReadFileHook(HANDLE h, void* buf, DWORD n, DWORD* read, OVERLAPPED* ov) {
     HANDLE ev = nullptr;
     int i;
     if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
-        uint8_t* s = Slot(i);
-        uint32_t size = F<uint32_t>(s, 8);
+        VirtualFile* s = Slot(i);
+        uint32_t size = s->size;
         if (ov) {
-            F<uint32_t>(s, 4) = ov->Offset;
-            F<uint8_t*>(s, 0x10) = F<uint8_t*>(s, 0xC) + ov->Offset;
+            s->position = ov->Offset;
+            s->cursor = s->data + ov->Offset;
             ev = ov->hEvent;
         }
-        uint32_t pos = F<uint32_t>(s, 4);
+        uint32_t pos = s->position;
         if (pos >= size) {
             if (read) *read = 0;
             if (ev) SetEvent(ev);
@@ -84,17 +90,17 @@ BOOL __stdcall ReadFileHook(HANDLE h, void* buf, DWORD n, DWORD* read, OVERLAPPE
         }
         if (pos + n >= size) {
             uint32_t cnt = size - (pos + n) + n;
-            std::memcpy(buf, F<uint8_t*>(s, 0x10), cnt);
-            F<uint8_t*>(s, 0x10) += cnt;
-            F<uint32_t>(s, 4) += cnt;
+            std::memcpy(buf, s->cursor, cnt);
+            s->cursor += cnt;
+            s->position += cnt;
             if (read) *read = cnt;
             if (ev) SetEvent(ev);
             SetLastError(ERROR_HANDLE_EOF);
             return TRUE;
         }
-        std::memcpy(buf, F<uint8_t*>(s, 0x10), n);
-        F<uint8_t*>(s, 0x10) += n;
-        F<uint32_t>(s, 4) += n;
+        std::memcpy(buf, s->cursor, n);
+        s->cursor += n;
+        s->position += n;
         if (read) *read = n;
         if (ev) SetEvent(ev);
         return TRUE;
@@ -106,7 +112,7 @@ DWORD __stdcall GetFileSizeHook(HANDLE h, DWORD* high) {
     int i;
     if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
         if (high) *high = 0;
-        return F<uint32_t>(Slot(i), 8);
+        return Slot(i)->size;
     }
     return G<GetFileSizeFn>(0x1012E20C)(h, high);
 }
@@ -114,18 +120,18 @@ DWORD __stdcall GetFileSizeHook(HANDLE h, DWORD* high) {
 DWORD __stdcall SetFilePointerHook(HANDLE h, LONG dist, LONG* high, DWORD method) {
     int i;
     if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
-        uint8_t* s = Slot(i);
+        VirtualFile* s = Slot(i);
         if (method == FILE_BEGIN) {
-            F<uint32_t>(s, 4) = dist;
-            F<uint8_t*>(s, 0x10) = F<uint8_t*>(s, 0xC) + dist;
+            s->position = dist;
+            s->cursor = s->data + dist;
         } else if (method == FILE_CURRENT) {
-            F<uint32_t>(s, 4) += dist;
-            F<uint8_t*>(s, 0x10) = F<uint8_t*>(s, 0x10) + dist;
+            s->position += dist;
+            s->cursor = s->cursor + dist;
         } else if (method == FILE_END) {
-            F<uint32_t>(s, 4) = F<uint32_t>(s, 8);
-            F<uint8_t*>(s, 0x10) = F<uint8_t*>(s, 0xC) + F<uint32_t>(s, 8);
+            s->position = s->size;
+            s->cursor = s->data + s->size;
         }
-        return F<uint32_t>(Slot(i), 4);
+        return Slot(i)->position;
     }
     return G<SetFilePointerFn>(0x1012E210)(h, dist, high, method);
 }
@@ -165,12 +171,12 @@ char* __cdecl StrLower(char* s) {
     for (char* p = s; *p; ++p) *p = static_cast<char>(samp::Cdecl<int>(0x100C9A66, static_cast<int>(*p)));
     return s;
 }
-// 0x10062310: if the SHA1 of the name matches one of three known ones, bumps CGame's counter of suspicious files (+0x55).
+// 0x10062310: if the SHA1 of the name matches one of three known ones, bumps CGame's counter of suspicious files.
 void __cdecl CheckNameHash(const uint32_t* d) {
     const uint32_t* tables[3] = {&G<uint32_t>(0x1010233C), &G<uint32_t>(0x10102350), &G<uint32_t>(0x10102364)};
     for (const uint32_t* k : tables) {
         if (d[0] == k[0] && d[1] == k[1] && d[2] == k[2] && d[3] == k[3] && d[4] == k[4])
-            if (CGame* g = samp::pGame()) ++F<int>(g, 0x55);
+            if (CGame* g = samp::pGame()) ++g->m_nUnk55;
     }
 }
 // 0x10062870: SHA1 of a buffer (Paul E. Jones' class); all zeros if the memory can't be read.

@@ -13,25 +13,24 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 // GTA variables whose addresses samp keeps.
 inline uint8_t& CurPlayerNum() { return *G<uint8_t*>(0x10113960); }
 inline uint8_t& CamModeByte() { return *G<uint8_t*>(0x1011395C); }
 inline uint16_t& CamModeWord() { return *G<uint16_t*>(0x10113964); }
 // State saved for the duration of the swap (samp's variables).
-inline uint8_t* CtxPed() { return G<uint8_t*>(0x10150418); }
+inline CPedGta* CtxPed() { return G<CPedGta*>(0x10150418); }
 inline uint8_t& CtxSlot() { return G<uint8_t>(0x1015136C); }
 inline uint8_t& CtxSavedNum() { return G<uint8_t>(0x10151364); }
 inline uint8_t& SavedCamByte() { return G<uint8_t>(0x10150910); }
 inline uint16_t& SavedCamWord() { return G<uint16_t>(0x10150480); }
-// Saves the matrix and speed (+0x44..+0x4C) of a vehicle/ped to 0x10150798 / 0x1015096C.
-inline void SaveMatrixAndSpeed(uint8_t* e) {
-    if (uint32_t* m = F<uint32_t*>(e, 0x14)) {
-        std::memcpy(&G<uint32_t>(0x10150798), m, 0x40);
-        G<uint32_t>(0x1015096C) = F<uint32_t>(e, 0x44);
-        G<uint32_t>(0x10150970) = F<uint32_t>(e, 0x48);
-        G<uint32_t>(0x10150974) = F<uint32_t>(e, 0x4C);
+inline MATRIX4X4& SavedMatrix() { return G<MATRIX4X4>(0x10150798); }
+inline VECTOR& SavedSpeed() { return G<VECTOR>(0x1015096C); }
+// Saves the matrix and speed of a vehicle/ped.
+inline void SaveMatrixAndSpeed(CPhysicalGta* e) {
+    if (MATRIX4X4* m = e->matrix) {
+        std::memcpy(&SavedMatrix(), m, sizeof(MATRIX4X4));
+        SavedSpeed() = e->moveSpeed;
     }
 }
 inline void WriteNops(uintptr_t addr, size_t n) {
@@ -53,12 +52,12 @@ void __cdecl RestoreLocalPad() {
     *G<uint8_t*>(0x10114AD4) = G<uint8_t>(0x101622F8);
     *G<uint8_t*>(0x10114AD8) = G<uint8_t>(0x101622F9);
 }
-// 0x100A6C20: copies a player's pad over the local one; the flags come from its +0xA / +0xE.
+// 0x100A6C20: copies a player's pad over the local one; the flags come from its shoulder buttons.
 void __cdecl ApplyPlayerPad(int slot) {
-    uint8_t* p = &G<uint8_t>(0x10152650 + slot * 0x134);
+    CPadGta* p = &G<CPadGta>(0x10152650 + slot * 0x134);
     std::memcpy(G<void*>(0x10114AD0), p, 0x4D * 4);
-    *G<uint8_t*>(0x10114AD4) = F<uint16_t>(p, 0xA) != 0;
-    *G<uint8_t*>(0x10114AD8) = F<uint16_t>(p, 0xE) != 0;
+    *G<uint8_t*>(0x10114AD4) = p->now.leftShoulder2 != 0;
+    *G<uint8_t*>(0x10114AD8) = p->now.rightShoulder2 != 0;
 }
 
 // Switches the camera and pad to player slot (shared by the ped hooks).
@@ -81,13 +80,13 @@ void __cdecl RestoreCode5E92F4() {
 // 0x100A2230: CPlayerPed::ProcessControl (0x60EA90). A remote ped runs in its own context, with the code at 0x5E92F4
 // disabled and under SEH (0x100A2090). The local one runs with pad restrictions (zone, freeze, samp's ped flags)
 // and with the code at 0x6884C4/0x688200 disabled after the call.
-static void __cdecl ProcessPedBody(uint8_t* ecx) {
-    G<uint8_t*>(0x10151368) = ecx;
-    uint8_t* ped = G<uint8_t*>(0x10151368);
-    G<uint8_t*>(0x10150418) = ped;
+static void __cdecl ProcessPedBody(CPedGta* ecx) {
+    G<CPedGta*>(0x10151368) = ecx;
+    CPedGta* ped = G<CPedGta*>(0x10151368);
+    G<CPedGta*>(0x10150418) = ped;
     CtxSavedNum() = CurPlayerNum();
     CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, ped);   // FindPedSlot
-    if (G<uint8_t*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
+    if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
         EnterPadCam(CtxSlot());
         samp::Cdecl<void>(0x1009C0B0);                        // SaveCameraZoomAspect
         samp::Cdecl<void>(0x1009C140, CtxSlot());             // ApplyPlayerZoomAspect
@@ -96,7 +95,7 @@ static void __cdecl ProcessPedBody(uint8_t* ecx) {
         samp::Cdecl<void>(0x1009C420);                        // SaveLocalWeaponSkills
         samp::Cdecl<void>(0x1009C610, CtxSlot());             // ApplyPlayerWeaponSkills
         CurPlayerNum() = CtxSlot();
-        G<uint32_t>(0x10150778) = F<uint32_t>(CtxPed(), 0x540);
+        G<float>(0x10150778) = CtxPed()->health;
         samp::Cdecl<void>(0x100A9C30, 0x5E92F4u, 5u);         // UnprotectMemory
         WriteNops(0x5E92F4, 5);
         samp::Cdecl<void>(0x100A2090);                        // ProcessPedGuarded
@@ -112,36 +111,39 @@ static void __cdecl ProcessPedBody(uint8_t* ecx) {
         return;
     }
     if (CNetGame* ng = samp::pNetGame()) {
-        if (F<int>(ng->m_pPools->m_pPlayer->m_pLocalPlayer, 0xF4)) {
-            uint8_t* s = reinterpret_cast<uint8_t*>(ng->m_pSettings);
+        if (ng->m_pPools->m_pPlayer->m_pLocalPlayer->m_bIsActive) {
+            const float* bounds = ng->m_pSettings->m_fWorldBounds;
             CPlayerPed* lp = samp::pGame()->FindPlayerPed();
-            if (lp->IsOutsideBounds(F<float>(s, 5), F<float>(s, 9), F<float>(s, 0xD), F<float>(s, 0x11)) &&
+            if (lp->IsOutsideBounds(bounds[0], bounds[1], bounds[2], bounds[3]) &&
                 !samp::pGame()->Unk_100A07B0()) {
-                uint32_t f = F<uint32_t>(CtxPed(), 0x46C);
+                uint32_t f = CtxPed()->pedFlags;
                 if (!(f & 0x100) && (f & 3)) {
-                    uint8_t* pad = reinterpret_cast<uint8_t*>(samp::Cdecl<void*>(0x100A6C70));   // GetPadState
-                    G<uint8_t*>(0x101507EC) = pad;
-                    F<uint16_t>(pad, 0x1C) = 0xFF;
-                    F<uint16_t>(G<uint8_t*>(0x101507EC), 0x4C) = 0;
+                    CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);   // GetPadState
+                    G<CPadGta*>(0x101507EC) = pad;
+                    pad->now.square = 0xFF;
+                    G<CPadGta*>(0x101507EC)->previous.square = 0;
                 }
             }
         }
     }
     if (samp::pGame()->FindPlayerPed()) {
-        static const struct { size_t flag, a, b; } locks[3] = {{0x2F7, 0x24, 0x54}, {0x2F6, 0x1C, 0x4C}, {0x2F8, 0x20, 0x50}};
+        static const struct { uint8_t CPlayerPed::*disabled; int16_t CControllerState::*button; } locks[3] = {
+            {&CPlayerPed::m_bCrouchDisabled, &CControllerState::leftStickButton},
+            {&CPlayerPed::m_bJumpDisabled, &CControllerState::square},
+            {&CPlayerPed::m_bSprintDisabled, &CControllerState::cross}};
         for (const auto& l : locks) {
-            if (!F<uint8_t>(samp::pGame()->FindPlayerPed(), l.flag)) continue;
-            uint8_t* pad = reinterpret_cast<uint8_t*>(samp::Cdecl<void*>(0x100A6C70));
-            G<uint8_t*>(0x101507EC) = pad;
-            F<uint16_t>(pad, l.a) = 0;
-            F<uint16_t>(G<uint8_t*>(0x101507EC), l.b) = 0;
+            if (!(samp::pGame()->FindPlayerPed()->*l.disabled)) continue;
+            CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+            G<CPadGta*>(0x101507EC) = pad;
+            pad->now.*l.button = 0;
+            G<CPadGta*>(0x101507EC)->previous.*l.button = 0;
         }
     }
     Abs<uint32_t>(0x6884C4) = G<uint32_t>(0x10113A78);
     Abs<uint16_t>(0x6884C8) = G<uint16_t>(0x10113A7C);
     Abs<uint32_t>(0x688200) = G<uint32_t>(0x10113A90);
     Abs<uint16_t>(0x688204) = G<uint16_t>(0x10113A94);
-    samp::Thiscall<void>(0x60EA90, G<uint8_t*>(0x10151368));
+    samp::Thiscall<void>(0x60EA90, G<CPedGta*>(0x10151368));
     WriteNops(0x6884C4, 6);
     WriteNops(0x688200, 6);
 }
@@ -158,28 +160,28 @@ __declspec(naked) void ProcessPedHook() {
 
 // 0x100A2540: physics (0x5DDBF0): "pinned" entities (flags 0x40000|0x800000|0x200000) have their speed
 // cleared before and after, and go back to their saved position.
-static void __cdecl PinnedPhysicsBody(uint8_t* ecx) {
-    G<uint8_t*>(0x10151368) = ecx;
-    uint8_t* e = G<uint8_t*>(0x10151368);
-    G<uint8_t*>(0x10150418) = e;
-    uint32_t f = F<uint32_t>(e, 0x40);
+static void __cdecl PinnedPhysicsBody(CPedGta* ecx) {
+    G<CPedGta*>(0x10151368) = ecx;
+    CPedGta* e = G<CPedGta*>(0x10151368);
+    G<CPedGta*>(0x10150418) = e;
+    uint32_t f = e->physicalFlags;
     if ((f & 0x40000) && (f & 0x800000) && (f & 0x200000)) {
-        F<uint32_t>(e, 0x44) = 0;
-        F<uint32_t>(CtxPed(), 0x48) = 0;
+        e->moveSpeed.X = 0.0f;
+        CtxPed()->moveSpeed.Y = 0.0f;
     }
     SaveMatrixAndSpeed(CtxPed());
-    samp::Thiscall<void>(0x5DDBF0, G<uint8_t*>(0x10151368));
+    samp::Thiscall<void>(0x5DDBF0, G<CPedGta*>(0x10151368));
     e = CtxPed();
-    f = F<uint32_t>(e, 0x40);
+    f = e->physicalFlags;
     if ((f & 0x40000) && (f & 0x800000) && (f & 0x200000)) {
-        if (uint8_t* m = F<uint8_t*>(e, 0x14)) {
-            F<uint32_t>(m, 0x30) = G<uint32_t>(0x101507C8);
-            F<uint32_t>(F<uint8_t*>(CtxPed(), 0x14), 0x34) = G<uint32_t>(0x101507CC);
-            F<uint32_t>(F<uint8_t*>(CtxPed(), 0x14), 0x38) = G<uint32_t>(0x101507D0);
+        if (MATRIX4X4* m = e->matrix) {
+            m->pos.X = SavedMatrix().pos.X;
+            CtxPed()->matrix->pos.Y = SavedMatrix().pos.Y;
+            CtxPed()->matrix->pos.Z = SavedMatrix().pos.Z;
             e = CtxPed();
         }
-        F<uint32_t>(e, 0x44) = 0;
-        F<uint32_t>(CtxPed(), 0x48) = 0;
+        e->moveSpeed.X = 0.0f;
+        CtxPed()->moveSpeed.Y = 0.0f;
     }
 }
 __declspec(naked) void PinnedPhysicsHook() {
@@ -197,18 +199,18 @@ struct PedHooksA {
     // 0x100A2620: CPed::GetWeaponSkill (0x5E3B60) with the skills of the player who owns the ped.
     int GetWeaponSkillHook() {
         G<void*>(0x10151368) = this;
-        uint8_t* ped = G<uint8_t*>(0x10151368);
-        G<uint8_t*>(0x10150418) = ped;
+        CPedGta* ped = G<CPedGta*>(0x10151368);
+        G<CPedGta*>(0x10150418) = ped;
         CtxSavedNum() = CurPlayerNum();
         CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, ped);
-        if (G<uint8_t*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
+        if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
             samp::Cdecl<void>(0x1009C420);
             samp::Cdecl<void>(0x1009C610, CtxSlot());
             G<int>(0x101513D8) = 1;
         }
-        uint8_t* p = G<uint8_t*>(0x10151368);
-        uint32_t weapon = F<uint32_t>(p, F<int8_t>(p, 0x718) * 0x1C + 0x5A0);
-        G<int>(0x101513D4) = samp::Thiscall<int>(0x5E3B60, G<uint8_t*>(0x10151368), weapon);
+        CPedGta* p = G<CPedGta*>(0x10151368);
+        uint32_t weapon = p->weapons[static_cast<int8_t>(p->activeWeapon)].type;
+        G<int>(0x101513D4) = samp::Thiscall<int>(0x5E3B60, G<CPedGta*>(0x10151368), weapon);
         if (G<int>(0x101513D8)) {
             samp::Cdecl<void>(0x1009C4B0);
             G<int>(0x101513D8) = 0;
@@ -216,12 +218,12 @@ struct PedHooksA {
         return G<int>(0x101513D4);
     }
     // 0x100A26C0: shooting task (0x624ED0, this is the task) in the context of the ped's owner.
-    void FireTaskHook(uint8_t* ped) {
+    void FireTaskHook(CPedGta* ped) {
         G<void*>(0x10151378) = this;
-        G<uint8_t*>(0x10151368) = ped;
+        G<CPedGta*>(0x10151368) = ped;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<uint8_t*>(0x10151368));
-        if (G<uint8_t*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
+        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
             EnterPadCam(CtxSlot());
             samp::Cdecl<void>(0x1009C0B0);
             samp::Cdecl<void>(0x1009C140, CtxSlot());
@@ -230,7 +232,7 @@ struct PedHooksA {
             samp::Cdecl<void>(0x1009C420);
             samp::Cdecl<void>(0x1009C610, CtxSlot());
             CurPlayerNum() = CtxSlot();
-            samp::Thiscall<void>(0x624ED0, G<void*>(0x10151378), G<uint8_t*>(0x10151368));
+            samp::Thiscall<void>(0x624ED0, G<void*>(0x10151378), G<CPedGta*>(0x10151368));
             CamModeByte() = SavedCamByte();
             CamModeWord() = SavedCamWord();
             samp::Cdecl<void>(0x1009C4B0);
@@ -241,72 +243,73 @@ struct PedHooksA {
             return;
         }
         G<int>(0x101513DC) = 1;
-        samp::Thiscall<void>(0x624ED0, G<void*>(0x10151378), G<uint8_t*>(0x10151368));
+        samp::Thiscall<void>(0x624ED0, G<void*>(0x10151378), G<CPedGta*>(0x10151368));
         G<int>(0x101513DC) = 0;
     }
     // 0x100A2840: 0x62A380 with 0x858EF0 temporarily set to 2.0.
-    int Call62A380Hook(uint8_t* ped) {
+    int Call62A380Hook(CPedGta* ped) {
         G<void*>(0x10151378) = this;
-        G<uint8_t*>(0x10151368) = ped;
+        G<CPedGta*>(0x10151368) = ped;
         samp::Cdecl<void>(0x100A9C30, 0x858EF0u, 4u);   // UnprotectMemory
         G<uint32_t>(0x10150440) = Abs<uint32_t>(0x858EF0);
         Abs<uint32_t>(0x858EF0) = 0x40000000;          // 2.0f
-        G<int>(0x10151234) = samp::Thiscall<int>(0x62A380, G<void*>(0x10151378), G<uint8_t*>(0x10151368));
+        G<int>(0x10151234) = samp::Thiscall<int>(0x62A380, G<void*>(0x10151378), G<CPedGta*>(0x10151368));
         Abs<uint32_t>(0x858EF0) = G<uint32_t>(0x10150440);
         return G<int>(0x10151234);
     }
     // 0x100A28A0: 0x6857E0(ped, a, b) with the weapon skills of the ped's owner.
-    void Call6857E0Hook(uint8_t* ped, uint32_t a, uint32_t b) {
+    void Call6857E0Hook(CPedGta* ped, uint32_t a, uint32_t b) {
         G<void*>(0x10151344) = this;
-        G<uint8_t*>(0x10151368) = ped;
+        G<CPedGta*>(0x10151368) = ped;
         G<uint32_t>(0x10150400) = a;
         G<uint32_t>(0x1015121C) = b;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<uint8_t*>(0x10151368));
-        if (G<uint8_t*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
+        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
             samp::Cdecl<void>(0x1009C420);
             samp::Cdecl<void>(0x1009C610, CtxSlot());
-            samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<uint8_t*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
+            samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<CPedGta*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
             samp::Cdecl<void>(0x1009C4B0);
             return;
         }
-        samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<uint8_t*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
+        samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<CPedGta*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
     }
     // 0x100A2950: 0x688810(ped) with the weapon skills of the ped's owner.
-    void Call688810Hook(uint8_t* ped) {
-        G<uint8_t*>(0x10151368) = ped;
+    void Call688810Hook(CPedGta* ped) {
+        G<CPedGta*>(0x10151368) = ped;
         G<void*>(0x10151344) = this;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<uint8_t*>(0x10151368));
-        if (G<uint8_t*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
+        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
             samp::Cdecl<void>(0x1009C420);
             samp::Cdecl<void>(0x1009C610, CtxSlot());
-            samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<uint8_t*>(0x10151368));
+            samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<CPedGta*>(0x10151368));
             samp::Cdecl<void>(0x1009C4B0);
             return;
         }
-        samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<uint8_t*>(0x10151368));
+        samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<CPedGta*>(0x10151368));
     }
-    // 0x100A2F30: 0x5002C0(arg) with the entity's type/flag at +0x36 temporarily changed (2 if the owner has flag 0x100, otherwise 0x22).
-    void Call5002C0Hook(uint8_t* arg) {
+    // 0x100A2F30: 0x5002C0(arg) with the vehicle's type and status temporarily changed (2 if the owner has flag 0x100, otherwise 0x22).
+    struct AudioParams { uint8_t _unk0[0x10]; CVehicleGta* vehicle; };
+    void Call5002C0Hook(AudioParams* arg) {
         G<void*>(0x101513E8) = this;
-        G<uint8_t*>(0x101513E4) = arg;
-        G<uint8_t*>(0x101509DC) = F<uint8_t*>(arg, 0x10);
-        uint8_t* e = G<uint8_t*>(0x101509DC);
-        G<uint8_t>(0x101513EC) = F<uint8_t>(e, 0x36);
-        uint8_t* drv = F<uint8_t*>(e, 0x460);
-        F<uint8_t>(e, 0x36) = (drv && (F<uint32_t>(drv, 0x46C) & 0x100)) ? 2 : 0x22;
+        G<AudioParams*>(0x101513E4) = arg;
+        G<CVehicleGta*>(0x101509DC) = arg->vehicle;   // the owner of an audio entity
+        CVehicleGta* e = G<CVehicleGta*>(0x101509DC);
+        G<uint8_t>(0x101513EC) = e->typeAndStatus;
+        CPedGta* drv = e->driver;
+        e->typeAndStatus = (drv && (drv->pedFlags & 0x100)) ? 2 : 0x22;
         samp::Thiscall<void>(0x5002C0, G<void*>(0x101513E8), G<uint8_t*>(0x101513E4));
-        F<uint8_t>(G<uint8_t*>(0x101509DC), 0x36) = G<uint8_t>(0x101513EC);
+        G<CVehicleGta*>(0x101509DC)->typeAndStatus = G<uint8_t>(0x101513EC);
     }
 };
 
 // 0x100A29E0: CVehicle::ProcessControl, chosen by the vehicle's vtable. With a remote driver it runs in that player's context
 // (pad, camera) and the position, speed and bike lean are smoothed. With a local driver the pad is restricted.
 // Without a driver, only trains, special vehicles and those near the player are processed.
-static void __cdecl ProcessVehicleBody(uint8_t* veh) {
-    G<uint8_t*>(0x10150788) = veh;
-    G<uint32_t>(0x1015090C) = F<uint32_t>(veh, 0);
+static void __cdecl ProcessVehicleBody(CVehicleGta* veh) {
+    G<CVehicleGta*>(0x10150788) = veh;
+    G<uint32_t>(0x1015090C) = veh->vtable;
     static const uint32_t vt[10] = {0x871120, 0x8721A0, 0x871360, 0x871948, 0x871680, 0x871528, 0x8717D8, 0x871AE8, 0x872370, 0x871C28};
     static const uint32_t fn[10] = {0x6B1880, 0x6F1770, 0x6B9250, 0x6C9260, 0x6C7050, 0x6BFA30, 0x6C8250, 0x6CDCC0, 0x6F86A0, 0x6CED20};
     for (int i = 0; i < 10; ++i)
@@ -315,59 +318,60 @@ static void __cdecl ProcessVehicleBody(uint8_t* veh) {
             break;
         }
     const bool isBoat = G<uint32_t>(0x1015090C) == 0x871680;
-    auto V = []() { return G<uint8_t*>(0x10150788); };
+    auto V = []() { return G<CVehicleGta*>(0x10150788); };
+    auto Bike = [&]() { return static_cast<CBikeGta*>(V()); };
     auto CallProcess = [&]() { samp::Thiscall<void>(G<uint32_t>(0x101506C8), V()); };
     CtxSavedNum() = Abs<uint8_t>(0xB7CD74);
-    uint8_t* drv = F<uint8_t*>(V(), 0x460);
+    CPedGta* drv = V()->driver;
     if (drv) {
-        if (!F<int>(drv, 0x598) && drv != samp::Cdecl<uint8_t*>(0x100B33D0) && !CtxSavedNum()) {   // FindPlayerPedGta
+        if (!drv->pedType && drv != samp::Cdecl<CPedGta*>(0x100B33D0) && !CtxSavedNum()) {   // FindPlayerPedGta
             CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, drv);
             EnterPadCam(CtxSlot());
             samp::Cdecl<void>(0x1009C230);
             samp::Cdecl<void>(0x1009C2B0, CtxSlot());
-            if (!(F<uint8_t>(V(), 0x428) & 0x10)) {
-                if (isBoat) F<uint8_t>(V(), 0x36) |= 0x20;
-                uint8_t* pad = reinterpret_cast<uint8_t*>(samp::Cdecl<void*>(0x100A6C70));
-                G<uint8_t*>(0x101507EC) = pad;
-                F<uint16_t>(pad, 0x1C) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x4C) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x20) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x50) = 0;
+            if (!(V()->flags1 & 0x10)) {
+                if (isBoat) V()->typeAndStatus |= 0x20;
+                CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+                G<CPadGta*>(0x101507EC) = pad;
+                pad->now.square = 0;
+                G<CPadGta*>(0x101507EC)->previous.square = 0;
+                G<CPadGta*>(0x101507EC)->now.cross = 0;
+                G<CPadGta*>(0x101507EC)->previous.cross = 0;
             } else {
-                F<uint8_t>(V(), 0x36) &= 0xDF;
+                V()->typeAndStatus &= 0xDF;
             }
-            G<uint32_t>(0x101509D8) = F<uint32_t>(V(), 0x648);
-            G<uint32_t>(0x10150784) = F<uint32_t>(V(), 0x64C);
+            G<float>(0x101509D8) = Bike()->leanAngle;
+            G<float>(0x10150784) = Bike()->targetLeanAngle;
             CurPlayerNum() = 0;
-            F<int>(F<uint8_t*>(V(), 0x460), 0x598) = 4;
-            G<uint8_t>(0x101507F0) = F<uint8_t>(V(), 0x36);
-            F<uint8_t>(V(), 0x36) = 0x1A;
-            samp::Thiscall<void>(0x502280, V() + 0x138);
-            F<uint8_t>(V(), 0x36) = G<uint8_t>(0x101507F0);
-            F<int>(F<uint8_t*>(V(), 0x460), 0x598) = 0;
+            V()->driver->pedType = 4;
+            G<uint8_t>(0x101507F0) = V()->typeAndStatus;
+            V()->typeAndStatus = 0x1A;
+            samp::Thiscall<void>(0x502280, &V()->audio);
+            V()->typeAndStatus = G<uint8_t>(0x101507F0);
+            V()->driver->pedType = 0;
             CurPlayerNum() = CtxSlot();
             SaveMatrixAndSpeed(V());
             CallProcess();
             bool keepZ = false;
-            if (F<void*>(V(), 0x14) && !samp::Stdcall<int>(0x100B60C0, V()) && !samp::Stdcall<int>(0x100B3F80, V())) {   // IsNearPlayer, IsTrainModel
-                F<uint32_t>(F<uint8_t*>(V(), 0x14), 0x38) = G<uint32_t>(0x101507D0);
+            if (V()->matrix && !samp::Stdcall<int>(0x100B60C0, V()) && !samp::Stdcall<int>(0x100B3F80, V())) {   // IsNearPlayer, IsTrainModel
+                V()->matrix->pos.Z = SavedMatrix().pos.Z;
                 keepZ = true;
-            } else if (uint8_t* m = F<uint8_t*>(V(), 0x14)) {
+            } else if (MATRIX4X4* m = V()->matrix) {
                 uint32_t f = G<uint32_t>(0x101506C8);
                 if (f == 0x6F1770 || f == 0x6C9260 || f == 0x6C7050) {
-                    F<uint32_t>(m, 0x38) = G<uint32_t>(0x101507D0);
+                    m->pos.Z = SavedMatrix().pos.Z;
                     keepZ = true;
                 }
             }
-            if (keepZ) F<float>(V(), 0x4C) = G<float>(0x10150974);
+            if (keepZ) V()->moveSpeed.Z = SavedSpeed().Z;
             uint32_t f = G<uint32_t>(0x101506C8);
             if (f == 0x6BFA30 || f == 0x6B9250) {   // bikes: smooth lean
-                F<uint32_t>(V(), 0x648) = G<uint32_t>(0x101509D8);
-                F<float>(V(), 0x64C) = G<float>(0x10150784);
-                uint8_t* v = V();
-                float to = F<float>(v, 0x64C), from = F<float>(v, 0x648), k = G<float>(0x100E5814);
-                if (to > from) F<float>(v, 0x648) = (to - from) * k + from;
-                else if (to < from) F<float>(v, 0x648) = from - (from - to) * k;
+                Bike()->leanAngle = G<float>(0x101509D8);
+                Bike()->targetLeanAngle = G<float>(0x10150784);
+                CBikeGta* v = Bike();
+                float to = v->targetLeanAngle, from = v->leanAngle, k = G<float>(0x100E5814);
+                if (to > from) v->leanAngle = (to - from) * k + from;
+                else if (to < from) v->leanAngle = from - (from - to) * k;
             }
             CurPlayerNum() = 0;
             samp::Cdecl<void>(0x100A6BC0);
@@ -376,21 +380,21 @@ static void __cdecl ProcessVehicleBody(uint8_t* veh) {
             samp::Cdecl<void>(0x1009C250);
             return;
         }
-        if (drv && !F<int>(drv, 0x598) && F<uint8_t*>(V(), 0x460) == samp::Cdecl<uint8_t*>(0x100B33D0)) {
-            if (!(F<uint8_t>(V(), 0x428) & 0x10)) {
-                if (isBoat) F<uint8_t>(V(), 0x36) |= 0x20;
+        if (drv && !drv->pedType && V()->driver == samp::Cdecl<CPedGta*>(0x100B33D0)) {
+            if (!(V()->flags1 & 0x10)) {
+                if (isBoat) V()->typeAndStatus |= 0x20;
                 G<int>(0x101513E0) = 1;
                 samp::Cdecl<void>(0x100A6B80);
-                uint8_t* pad = reinterpret_cast<uint8_t*>(samp::Cdecl<void*>(0x100A6C70));
-                G<uint8_t*>(0x101507EC) = pad;
-                F<uint16_t>(pad, 0x1C) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x4C) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x20) = 0;
-                F<uint16_t>(G<uint8_t*>(0x101507EC), 0x50) = 0;
+                CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+                G<CPadGta*>(0x101507EC) = pad;
+                pad->now.square = 0;
+                G<CPadGta*>(0x101507EC)->previous.square = 0;
+                G<CPadGta*>(0x101507EC)->now.cross = 0;
+                G<CPadGta*>(0x101507EC)->previous.cross = 0;
             } else {
-                F<uint8_t>(V(), 0x36) &= 0xDF;
+                V()->typeAndStatus &= 0xDF;
             }
-            samp::Thiscall<void>(0x502280, V() + 0x138);
+            samp::Thiscall<void>(0x502280, &V()->audio);
             CallProcess();
             if (G<int>(0x101513E0)) {
                 G<int>(0x101513E0) = 0;
@@ -401,7 +405,7 @@ static void __cdecl ProcessVehicleBody(uint8_t* veh) {
     }
     if (samp::Stdcall<int>(0x100B3FD0, V()) || samp::Stdcall<int>(0x100B3F80, V()) || samp::Stdcall<int>(0x100B60C0, V())) {
         SaveMatrixAndSpeed(V());
-        samp::Thiscall<void>(0x502280, V() + 0x138);
+        samp::Thiscall<void>(0x502280, &V()->audio);
         CallProcess();
     }
 }

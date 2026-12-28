@@ -18,17 +18,13 @@ int ExceptionFilter(DWORD code, EXCEPTION_POINTERS* ep, const char* tag) {
 }
 inline int& PlayerPoolProcessCounter() { return samp::Var<int>(0x10118A44); }
 
-// CPlayerPed: +0x4C int[10] slot is used, +0x27C CObject*[10] attached objects.
-// In the original this is an inlined CPlayerPed::GetAttachedObject (0x10013330).
-inline int*      AttachedUsed(CPlayerPed* ped)    { return reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(ped) + 0x4C); }
-inline CObject** AttachedObjects(CPlayerPed* ped) { return reinterpret_cast<CObject**>(reinterpret_cast<uint8_t*>(ped) + 0x27C); }
-
 // Looks through the objects attached to a ped for the one with this GTA entity.
+// In the original this is an inlined CPlayerPed::GetAttachedObject (0x10013330).
 bool FindAttached(CPlayerPed* ped, void* gtaEntity, CObject** out) {
     for (int i = 0; i < 10; ++i) {
-        if (i >= 0 && i < 10 && AttachedUsed(ped)[i] && AttachedObjects(ped)[i] &&
-            AttachedObjects(ped)[i]->GtaEntity() == gtaEntity) {
-            *out = AttachedUsed(ped)[i] ? AttachedObjects(ped)[i] : nullptr;
+        if (i >= 0 && i < 10 && ped->m_bAttachedObjectUsed[i] && ped->m_pAttachedObject[i] &&
+            ped->m_pAttachedObject[i]->m_pGtaEntity == gtaEntity) {
+            *out = ped->m_bAttachedObjectUsed[i] ? ped->m_pAttachedObject[i] : nullptr;
             return true;
         }
     }
@@ -163,8 +159,8 @@ int CPlayerPool::GetCount(int includeNPC) {
 
 // 0x10013790: before a restart: resets the local player's sent data and the state of remote players.
 void CPlayerPool::Unk_10013790() {
-    *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(m_pLocalPlayer) + 0xF4) = 0;
-    *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(m_pLocalPlayer) + 0x2FE) = 0;
+    m_pLocalPlayer->m_bIsActive = 0;
+    m_pLocalPlayer->m_iSelectedClass = 0;
     for (int i = 0; i < MAX_PLAYERS; ++i) {
         if (m_bNotEmpty[i] != 1) continue;
         CRemotePlayer* rp = PlayerOf(m_pObject[i]);
@@ -223,7 +219,7 @@ uint16_t CPlayerPool::FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int 
         if (!(ped->GetDistanceFromLocalPlayerPed() < maxDist)) continue;
         VECTOR pt;
         ped->Unk_1009E7E0(&pt);
-        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, ped->GtaEntity(), &pt, 1.5f, 1)) continue;
+        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, ped->m_pGtaEntity, &pt, 1.5f, 1)) continue;
         double d = ped->GetDistanceFromPoint(from->X, from->Y, from->Z);
         if (d < best) {
             best = static_cast<float>(d);

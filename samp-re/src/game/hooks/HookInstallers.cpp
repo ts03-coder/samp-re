@@ -142,11 +142,11 @@ void __cdecl InstallGameHooks() {
     WriteDword(0x866F7C, samp::VA(0x100A43E0));   // gamehooks::Call533D30Hook
     WriteDword(0x866F80, samp::VA(0x100A4450));   // gamehooks::SpecialModelHook
     WriteDword(0x8585E8, samp::VA(0x100A4450));   // gamehooks::SpecialModelHook
-    WriteDword(0x871218, samp::VA(0x100A4560));   // gamehooks::SkipVehicleTaskHook
-    WriteDword(0x871778, samp::VA(0x100A4560));   // gamehooks::SkipVehicleTaskHook
-    WriteDword(0x8718D0, samp::VA(0x100A4560));   // gamehooks::SkipVehicleTaskHook
-    WriteDword(0x871A40, samp::VA(0x100A4560));   // gamehooks::SkipVehicleTaskHook
-    WriteDword(0x871BE0, samp::VA(0x100A4560));   // gamehooks::SkipVehicleTaskHook
+    WriteDword(0x871218, samp::VA(0x100A4560));   // gamehooks::KeepTowLinkHook
+    WriteDword(0x871778, samp::VA(0x100A4560));   // gamehooks::KeepTowLinkHook
+    WriteDword(0x8718D0, samp::VA(0x100A4560));   // gamehooks::KeepTowLinkHook
+    WriteDword(0x871A40, samp::VA(0x100A4560));   // gamehooks::KeepTowLinkHook
+    WriteDword(0x871BE0, samp::VA(0x100A4560));   // gamehooks::KeepTowLinkHook
     WriteCall(0x5648D3, samp::VA(0x100A47C0));   // gamehooks::AttachedObjectHook
     WriteCall(0x53DFDD, samp::VA(0x100A4980));   // gamehooks::RenderUnsortedHook
     WriteCall(0x53E019, samp::VA(0x100A49C0));   // gamehooks::RenderSortedHook

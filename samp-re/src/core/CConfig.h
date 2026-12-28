@@ -1,12 +1,36 @@
 #pragma once
 #include "Base.h"
 
-// CConfig: sa-mp.cfg. Singleton samp::pConfig() (0x1026E8C4), size 0x8309. Implemented in core/CConfig.cpp.
-// 512 entries of 0x3D bytes: +0x00 name (up to 0x28 characters, lowercase), +0x29 rw (writing allowed),
-// +0x2D type (1 int, 2 string, 3 float), +0x31 int, +0x35 float, +0x39 string (calloc from samp's CRT).
-// +0x7A00 which entries are used [512], +0x8200 file path, +0x8305 number of entries (last used + 1).
+// CConfig: sa-mp.cfg. The only instance is samp::pConfig() (0x1026E8C4). Implemented in core/CConfig.cpp.
+
+enum ConfigValueType : int {
+    CONFIG_VALUE_NONE   = 0,
+    CONFIG_VALUE_INT    = 1,
+    CONFIG_VALUE_STRING = 2,
+    CONFIG_VALUE_FLOAT  = 3,
+};
+
+#pragma pack(push, 1)
+struct ConfigEntry {
+    char            name[41];      // +0x00 lowercase, up to 40 characters
+    int             readOnly;      // +0x29 only a call with rw != 0 may change the value
+    ConfigValueType type;          // +0x2D
+    int             intValue;      // +0x31
+    float           floatValue;    // +0x35
+    char*           stringValue;   // +0x39 allocated with samp.dll's CRT
+};
+VALIDATE_SIZE(ConfigEntry, 0x3D);
+
 class CConfig {
 public:
+    static constexpr int MAX_ENTRIES = 512;
+    static constexpr int MAX_NAME_LENGTH = 40;
+
+    ConfigEntry m_entries[MAX_ENTRIES];   // +0x0000
+    int         m_used[MAX_ENTRIES];      // +0x7A00
+    char        m_path[261];              // +0x8200
+    int         m_count;                  // +0x8305 index of the last used entry + 1
+
     CConfig* Construct(const char* path);                       // 0x10065C70
     void     FreeAll();                                         // 0x10065490
     void     RecalcCount();                                     // 0x100654D0
@@ -18,7 +42,7 @@ public:
     float    GetFloatValue(const char* name);                   // 0x10065700
     int      RemoveEntry(char* name);                           // 0x10065730
     int      GetValueType(char* name);                          // 0x10065790
-    uint8_t* GetEntry(int index);                               // 0x100657C0
+    ConfigEntry* GetEntry(int index);                           // 0x100657C0
     int      DetectValueType(const char* value);                // 0x100657F0
     int      Save();                                            // 0x10065860
     int      SetIntValue(const char* name, int v, int rw);      // 0x10065910
@@ -27,3 +51,8 @@ public:
     int      ParseValue(const char* name, char* value);         // 0x10065A70
     int      Load();                                            // 0x10065B00
 };
+#pragma pack(pop)
+VALIDATE_OFFSET(CConfig, m_used, 0x7A00);
+VALIDATE_OFFSET(CConfig, m_path, 0x8200);
+VALIDATE_OFFSET(CConfig, m_count, 0x8305);
+VALIDATE_SIZE(CConfig, 0x8309);

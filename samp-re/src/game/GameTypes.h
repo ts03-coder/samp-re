@@ -18,6 +18,36 @@ struct MATRIX4X4 {
 };
 VALIDATE_SIZE(MATRIX4X4, 0x40);
 VALIDATE_OFFSET(MATRIX4X4, pos, 0x30);
+
+// An object attached to a player (SetPlayerAttachedObject).
+struct AttachedObjectInfo {
+    int    m_nModel;     // +0x00
+    int    m_nBone;      // +0x04 [v]
+    VECTOR m_offset;     // +0x08 [v]
+    VECTOR m_rotation;   // +0x14 [v]
+    VECTOR m_scale;      // +0x20 [v]
+    uint32_t m_color1, m_color2; // +0x2C
+};
+VALIDATE_SIZE(AttachedObjectInfo, 0x34);
+
+// RemoveBuildingForPlayer.
+struct RemovedBuilding {
+    int    model;    // +0x00
+    VECTOR pos;      // +0x04
+    float  radius;   // +0x10
+};
+VALIDATE_SIZE(RemovedBuilding, 0x14);
+
+// Bullet hit data that samp.dll's shot hook fills in and passes to SendBulletData.
+struct CEntityGta;
+struct BULLET_HIT_INFO {
+    uint32_t    _unk0;
+    VECTOR      vecOrigin;      // +0x04
+    VECTOR      vecHitPos;      // +0x10
+    VECTOR      vecOffsets;     // +0x1C
+    CEntityGta* pHitEntity;     // +0x28
+};
+VALIDATE_SIZE(BULLET_HIT_INFO, 0x2C);
 #pragma pack(pop)
 
 namespace game::orig {

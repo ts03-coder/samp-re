@@ -8,12 +8,6 @@
 #include <cstring>
 
 namespace {
-constexpr int kEntries = 0x200, kEntrySize = 0x3D;
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
-inline uint8_t* Entry(CConfig* c, int i) { return reinterpret_cast<uint8_t*>(c) + i * kEntrySize; }
-inline int& Used(CConfig* c, int i) { return F<int>(c, 0x7A00 + i * 4); }
-inline int& Count(CConfig* c) { return F<int>(c, 0x8305); }
-inline char* Path(CConfig* c) { return &F<char>(c, 0x8200); }
 // String values are allocated and freed with samp.dll's CRT (the original code frees them too).
 inline void* SampCalloc(size_t n, size_t s) { return samp::Cdecl<void*>(0x100C71BA, n, s); }
 inline void SampFree(void* p) { samp::Cdecl<void>(0x100C7275, p); }
@@ -27,159 +21,156 @@ inline void LowerInPlace(char* s) {
 
 // 0x10065490: free the string values and mark every entry as unused.
 void CConfig::FreeAll() {
-    for (int i = 0; i < kEntries; ++i) {
-        if (Used(this, i) && F<char*>(Entry(this, i), 0x39)) SampFree(F<char*>(Entry(this, i), 0x39));
-        Used(this, i) = 0;
+    for (int i = 0; i < MAX_ENTRIES; ++i) {
+        if (m_used[i] && m_entries[i].stringValue) SampFree(m_entries[i].stringValue);
+        m_used[i] = 0;
     }
 }
 // 0x100654D0: number of entries = index of the last used one + 1 (1 if there are none, same as in the original).
 void CConfig::RecalcCount() {
     int last = 0;
-    for (int i = 0; i < kEntries; ++i)
-        if (Used(this, i)) last = i;
-    Count(this) = last + 1;
+    for (int i = 0; i < MAX_ENTRIES; ++i)
+        if (m_used[i]) last = i;
+    m_count = last + 1;
 }
 // 0x10065520
 int CConfig::FindEntry(char* name) {
     LowerInPlace(name);
-    for (int i = 0; i < Count(this); ++i)
-        if (Used(this, i) && !std::strcmp(name, reinterpret_cast<char*>(Entry(this, i)))) return i;
+    for (int i = 0; i < m_count; ++i)
+        if (m_used[i] && !std::strcmp(name, m_entries[i].name)) return i;
     return -1;
 }
 // 0x100655C0
 bool CConfig::IsValueSet(char* name) { return FindEntry(name) >= 0; }
-// 0x100655E0: takes the first free entry for a name (up to 0x28 characters).
+// 0x100655E0: takes the first free entry for a name.
 int CConfig::AddEntry(char* name) {
     int i = 0;
-    while (i < kEntries && Used(this, i)) ++i;
-    if (i == kEntries) return -1;
-    if (std::strlen(name) > 0x28) return -1;
+    while (i < MAX_ENTRIES && m_used[i]) ++i;
+    if (i == MAX_ENTRIES) return -1;
+    if (std::strlen(name) > MAX_NAME_LENGTH) return -1;
     LowerInPlace(name);
-    uint8_t* e = Entry(this, i);
-    std::strcpy(reinterpret_cast<char*>(e), name);
-    F<int>(e, 0x29) = 0;
-    F<int>(e, 0x2D) = 0;
-    Used(this, i) = 1;
+    ConfigEntry& entry = m_entries[i];
+    std::strcpy(entry.name, name);
+    entry.readOnly = 0;
+    entry.type = CONFIG_VALUE_NONE;
+    m_used[i] = 1;
     RecalcCount();
     return i;
 }
 // 0x100656A0 / 0x100656D0 / 0x10065700: value of the requested type (otherwise 0 / nullptr / 0.0).
 int CConfig::GetIntValue(const char* name) {
     int i = FindEntry(const_cast<char*>(name));
-    if (i < 0 || F<int>(Entry(this, i), 0x2D) != 1) return 0;
-    return F<int>(Entry(this, i), 0x31);
+    if (i < 0 || m_entries[i].type != CONFIG_VALUE_INT) return 0;
+    return m_entries[i].intValue;
 }
 char* CConfig::GetStringValue(const char* name) {
     int i = FindEntry(const_cast<char*>(name));
-    if (i < 0 || F<int>(Entry(this, i), 0x2D) != 2) return nullptr;
-    return F<char*>(Entry(this, i), 0x39);
+    if (i < 0 || m_entries[i].type != CONFIG_VALUE_STRING) return nullptr;
+    return m_entries[i].stringValue;
 }
 float CConfig::GetFloatValue(const char* name) {
     int i = FindEntry(const_cast<char*>(name));
-    if (i < 0 || F<int>(Entry(this, i), 0x2D) != 3) return 0.0f;
-    return F<float>(Entry(this, i), 0x35);
+    if (i < 0 || m_entries[i].type != CONFIG_VALUE_FLOAT) return 0.0f;
+    return m_entries[i].floatValue;
 }
 // 0x10065730
 int CConfig::RemoveEntry(char* name) {
     int i = FindEntry(name);
     if (i < 0) return 0;
-    uint8_t* e = Entry(this, i);
-    if (F<char*>(e, 0x39)) SampFree(F<char*>(e, 0x39));
-    std::memset(e, 0, kEntrySize);
-    Used(this, i) = 0;
+    if (m_entries[i].stringValue) SampFree(m_entries[i].stringValue);
+    std::memset(&m_entries[i], 0, sizeof(ConfigEntry));
+    m_used[i] = 0;
     RecalcCount();
     return 1;
 }
 // 0x10065790
 int CConfig::GetValueType(char* name) {
     int i = FindEntry(name);
-    return i < 0 ? 0 : F<int>(Entry(this, i), 0x2D);
+    return i < 0 ? CONFIG_VALUE_NONE : m_entries[i].type;
 }
 // 0x100657C0
-uint8_t* CConfig::GetEntry(int index) {
-    if (index < 0 || index >= kEntries || !Used(this, index)) return nullptr;
-    return Entry(this, index);
+ConfigEntry* CConfig::GetEntry(int index) {
+    if (index < 0 || index >= MAX_ENTRIES || !m_used[index]) return nullptr;
+    return &m_entries[index];
 }
-// 0x100657F0: "in quotes" is a string (2), with a dot it's a float (3), otherwise an int (1); empty gives 0.
+// 0x100657F0: "in quotes" is a string, with a dot it's a float, otherwise an int.
 int CConfig::DetectValueType(const char* v) {
-    if (!v || !std::strlen(v)) return 0;
-    if (v[0] == '"' && v[std::strlen(v) - 1] == '"') return 2;
-    return std::strchr(v, '.') ? 3 : 1;
+    if (!v || !std::strlen(v)) return CONFIG_VALUE_NONE;
+    if (v[0] == '"' && v[std::strlen(v) - 1] == '"') return CONFIG_VALUE_STRING;
+    return std::strchr(v, '.') ? CONFIG_VALUE_FLOAT : CONFIG_VALUE_INT;
 }
 // 0x10065860: write all values to the file.
 int CConfig::Save() {
-    FILE* f = std::fopen(Path(this), "w");
+    FILE* f = std::fopen(m_path, "w");
     if (!f) return 0;
-    for (int i = 0; i < kEntries; ++i) {
-        if (!Used(this, i)) continue;
-        uint8_t* e = Entry(this, i);
-        const char* name = reinterpret_cast<const char*>(e);
-        switch (F<int>(e, 0x2D)) {
-        case 1: std::fprintf(f, "%s=%d\n", name, F<int>(e, 0x31)); break;
-        case 2:
-            if (F<char*>(e, 0x39)) std::fprintf(f, "%s=\"%s\"\n", name, F<char*>(e, 0x39));
+    for (int i = 0; i < MAX_ENTRIES; ++i) {
+        if (!m_used[i]) continue;
+        const ConfigEntry& entry = m_entries[i];
+        switch (entry.type) {
+        case CONFIG_VALUE_INT: std::fprintf(f, "%s=%d\n", entry.name, entry.intValue); break;
+        case CONFIG_VALUE_STRING:
+            if (entry.stringValue) std::fprintf(f, "%s=\"%s\"\n", entry.name, entry.stringValue);
             break;
-        case 3: std::fprintf(f, "%s=%f\n", name, static_cast<double>(F<float>(e, 0x35))); break;
+        case CONFIG_VALUE_FLOAT: std::fprintf(f, "%s=%f\n", entry.name, static_cast<double>(entry.floatValue)); break;
         default: break;
         }
     }
     std::fclose(f);
     return 1;
 }
-// Finds or creates the entry for a value. Without rw, only entries not marked rw can be changed.
-static uint8_t* EntryForWrite(CConfig* c, const char* name, int rw) {
+// Finds or creates the entry for a value. rw marks the entry read-only, and after that only calls with rw can change it.
+static ConfigEntry* EntryForWrite(CConfig* c, const char* name, int rw) {
     int i = c->FindEntry(const_cast<char*>(name));
     if (i < 0 && (i = c->AddEntry(const_cast<char*>(name))) < 0) return nullptr;
-    uint8_t* e = Entry(c, i);
-    if (rw) F<int>(e, 0x29) = 1;
-    else if (F<int>(e, 0x29)) return nullptr;
-    return e;
+    ConfigEntry* entry = &c->m_entries[i];
+    if (rw) entry->readOnly = 1;
+    else if (entry->readOnly) return nullptr;
+    return entry;
 }
 // 0x10065910 / 0x10065970 / 0x10065A10
 int CConfig::SetIntValue(const char* name, int v, int rw) {
-    uint8_t* e = EntryForWrite(this, name, rw);
-    if (!e) return 0;
-    F<int>(e, 0x31) = v;
-    F<int>(e, 0x2D) = 1;
+    ConfigEntry* entry = EntryForWrite(this, name, rw);
+    if (!entry) return 0;
+    entry->intValue = v;
+    entry->type = CONFIG_VALUE_INT;
     Save();
     return 1;
 }
 int CConfig::SetStringValue(const char* name, const char* v, int rw) {
-    uint8_t* e = EntryForWrite(this, name, rw);
-    if (!e) return 0;
-    F<int>(e, 0x2D) = 2;
-    if (F<char*>(e, 0x39)) SampFree(F<char*>(e, 0x39));
-    char* s = static_cast<char*>(SampCalloc(1, std::strlen(v) + 1));
-    F<char*>(e, 0x39) = s;
-    std::strcpy(s, v);
+    ConfigEntry* entry = EntryForWrite(this, name, rw);
+    if (!entry) return 0;
+    entry->type = CONFIG_VALUE_STRING;
+    if (entry->stringValue) SampFree(entry->stringValue);
+    entry->stringValue = static_cast<char*>(SampCalloc(1, std::strlen(v) + 1));
+    std::strcpy(entry->stringValue, v);
     Save();
     return 1;
 }
 int CConfig::SetFloatValue(const char* name, float v, int rw) {
-    uint8_t* e = EntryForWrite(this, name, rw);
-    if (!e) return 0;
-    F<float>(e, 0x35) = v;
-    F<int>(e, 0x2D) = 3;
+    ConfigEntry* entry = EntryForWrite(this, name, rw);
+    if (!entry) return 0;
+    entry->floatValue = v;
+    entry->type = CONFIG_VALUE_FLOAT;
     Save();
     return 1;
 }
 // 0x10065A70: sets a value from the file, guessing its type from how it looks (quotes are stripped in place).
 int CConfig::ParseValue(const char* name, char* value) {
     switch (DetectValueType(value)) {
-    case 1: return SetIntValue(name, std::atoi(value), 0);
-    case 2: {
+    case CONFIG_VALUE_INT: return SetIntValue(name, std::atoi(value), 0);
+    case CONFIG_VALUE_STRING: {
         size_t n = std::strlen(value);
         std::strncpy(value, value + 1, n - 1);
         value[n - 2] = 0;
         return SetStringValue(name, value, 0);
     }
-    case 3: return SetFloatValue(name, static_cast<float>(std::atof(value)), 0);
+    case CONFIG_VALUE_FLOAT: return SetFloatValue(name, static_cast<float>(std::atof(value)), 0);
     default: return 0;
     }
 }
 // 0x10065B00: parses the file: "name = value"; ';' and '[' start comments/sections; names are lowercased.
 int CConfig::Load() {
-    FILE* f = std::fopen(Path(this), "r");
+    FILE* f = std::fopen(m_path, "r");
     if (!f) return 0;
     char line[0x104], key[0x104], val[0x104];
     while (!std::feof(f)) {
@@ -209,13 +200,13 @@ int CConfig::Load() {
 }
 // 0x10065C70: ctor(path): empty entries; loads the file if a path is given.
 CConfig* CConfig::Construct(const char* path) {
-    for (int i = 0; i < kEntries; ++i) {
-        std::memset(Entry(this, i), 0, kEntrySize);
-        Used(this, i) = 0;
+    for (int i = 0; i < MAX_ENTRIES; ++i) {
+        std::memset(&m_entries[i], 0, sizeof(ConfigEntry));
+        m_used[i] = 0;
     }
-    Count(this) = 0;
+    m_count = 0;
     if (path && std::strlen(path)) {
-        std::strcpy(Path(this), path);
+        std::strcpy(m_path, path);
         Load();
     }
     return this;

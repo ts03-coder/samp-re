@@ -1,14 +1,14 @@
 // CSnapshot (0x1026E8F0): model previews for textdraws: an RW camera renders a ped, vehicle or object into
-// a 256×256 texture. Fields: +0 RwCamera, +8 RpLight, +0x14 z-raster (see CSnapshot::Init in gui/Labels.cpp).
+// a 256×256 texture. CSnapshot::Init is in gui/Labels.cpp.
 #include "../game/CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
+#include "CSnapshot.h"
 #include <bit>
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 
 inline void* RasterCreate(int w, int h, int d, int f) { return samp::Cdecl<void*>(0x100B0E40, w, h, d, f); }
 inline void* TextureCreate(void* raster) { return samp::Cdecl<void*>(0x100B0E90, raster); }
@@ -20,27 +20,18 @@ inline void  VirtualCall(void* obj, int idx) { samp::Thiscall<void>((*reinterpre
 inline void  DeleteVirtual(void* obj) { samp::Thiscall<void>((*reinterpret_cast<uintptr_t**>(obj))[0], obj, 1); }
 }
 
-class CSnapshot {
-public:
-    void* CreatePedSnapshot(int model, uint32_t bgColor, VECTOR* rot, float zoom);         // 0x1006B9D0
-    void* CreateVehicleSnapshot(int model, uint32_t bgColor, VECTOR* rot, float zoom, int color1,
-                                int color2);                                                 // 0x1006BC50
-    void* CreateObjectSnapshot(int model, uint32_t bgColor, VECTOR* rot, float zoom);      // 0x1006C240
-
-private:
-    // Snapshot camera: rasters, clear to the background color, begin the frame, light and render states.
-    void BeginRender(void* raster, uint32_t* bgColor) {
-        samp::Cdecl<void>(0x100B1120, F<void*>(this, 0), raster, F<void*>(this, 0x14));   // camera rasters
-        samp::Cdecl<void*>(0x100B13B0, F<void*>(this, 0));
-        samp::Cdecl<void*>(0x100B1060, F<void*>(this, 0), bgColor, 3);                     // RwCameraClear
-        samp::Cdecl<void*>(0x100B1090, F<void*>(this, 0));                                 // RwCameraBeginUpdate
-        samp::Cdecl<void*>(0x100B1330, F<void*>(this, 8));                                 // add the light to the world
-    }
-    void EndRender() {
-        samp::Cdecl<void*>(0x100B10C0, F<void*>(this, 0));   // RwCameraEndUpdate
-        samp::Cdecl<void*>(0x100B1370, F<void*>(this, 8));   // remove the light from the world
-    }
-};
+// Snapshot camera: rasters, clear to the background color, begin the frame, light and render states.
+inline void CSnapshot::BeginRender(void* raster, uint32_t* bgColor) {
+    samp::Cdecl<void>(0x100B1120, m_pCamera, raster, m_pZRaster);   // camera rasters
+    samp::Cdecl<void*>(0x100B13B0, m_pCamera);
+    samp::Cdecl<void*>(0x100B1060, m_pCamera, bgColor, 3);          // RwCameraClear
+    samp::Cdecl<void*>(0x100B1090, m_pCamera);                      // RwCameraBeginUpdate
+    samp::Cdecl<void*>(0x100B1330, m_pLight);                       // add the light to the world
+}
+inline void CSnapshot::EndRender() {
+    samp::Cdecl<void*>(0x100B10C0, m_pCamera);   // RwCameraEndUpdate
+    samp::Cdecl<void*>(0x100B1370, m_pLight);    // remove the light from the world
+}
 
 // Puts ped 0xD0 at (0, −2.25·zoom, 50.05) (50.15 for model 162), rotates and renders it.
 void* CSnapshot::CreatePedSnapshot(int model, uint32_t bgColor, VECTOR* rot, float zoom) {
@@ -127,12 +118,12 @@ void* CSnapshot::CreateObjectSnapshot(int model, uint32_t bgColor, VECTOR* rot, 
         samp::Thiscall<void>(0x100A0250, samp::pGame());             // CGame::LoadRequestedModels
         while (!samp::pGame()->IsModelLoaded(model)) Sleep(1);
     }
-    uint8_t* obj = samp::Cdecl<uint8_t*>(0x100B59C0, model);   // game::Unk_100B59C0: the model's RwObject
+    RwObject* obj = samp::Cdecl<RwObject*>(0x100B59C0, model);   // game::Unk_100B59C0
     if (!obj) return texture;
     const float dist = (-0.1f - GetModelColRadius(model) * 2.25f) * zoom;
     VECTOR center = {};
     samp::Cdecl<int>(0x100B5B80, model, &center);   // game::GetModelBoundCenter
-    if (void* frame = F<void*>(obj, 4)) {
+    if (RwFrame* frame = obj->frame) {
         VECTOR trans = {-center.X, dist, 50.0f - center.Z};
         samp::Cdecl<void*>(0x100B1460, frame, &trans, 1);   // RwFrameTranslate
         if (model == 0x48C7) {

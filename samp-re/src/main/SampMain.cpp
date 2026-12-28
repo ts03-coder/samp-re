@@ -6,13 +6,13 @@
 #include "../core/CConfig.h"
 #include "../core/Log.h"
 #include "../net/CNetGame.h"
+#include "../net/Pools.h"
 #include <cstring>
 #include <mmsystem.h>
 #pragma comment(lib, "winmm.lib")
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
 inline void Exit0() { samp::Cdecl<void>(0x100C7FE4, 0); }   // crt::Exit samp.dll
 inline int ScreenWidth() { return *reinterpret_cast<int*>(0xC17044); }
@@ -134,7 +134,7 @@ static void __cdecl MainLoopHookBody() {
     if (game && !game->Unk_100A0210()) {
         CNetGame* ng = samp::pNetGame();
         if (ng) {
-            void* td = F<void*>(ng->m_pPools, 0x20);
+            CTextDrawPool* td = ng->m_pPools->m_pTextDraw;
             if (td) samp::Thiscall<void>(0x1001E0E0, td);   // CTextDrawPool::Draw
         }
     }

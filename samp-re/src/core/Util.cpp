@@ -13,25 +13,24 @@
 #include "../net/Pools.h"
 #include "../raknet/BitStream.h"
 #include "../gui/CChat.h"
+#include "../gui/CSnapshot.h"
 #include <cstring>
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 }
 
-// CGame: +4 CCamera*, +8 CPlayerPed* of the local player.
-struct CGameUtil {
+struct CGameUtil : CGame {
     // 0x10001010: the local player's ped, created on first access (CPlayerPed is 0x32D bytes, ctor 0x100AB1E0).
     CPlayerPed* FindPlayerPed() {
-        if (!F<CPlayerPed*>(this, 8)) {
+        if (!m_pPlayerPed) {
             void* mem = samp::crt::New(0x32D);
-            F<CPlayerPed*>(this, 8) = mem ? samp::Thiscall<CPlayerPed*>(0x100AB1E0, mem) : nullptr;   // CPlayerPed::CPlayerPed
+            m_pPlayerPed = mem ? samp::Thiscall<CPlayerPed*>(0x100AB1E0, mem) : nullptr;   // CPlayerPed::CPlayerPed
         }
-        return F<CPlayerPed*>(this, 8);
+        return m_pPlayerPed;
     }
     // 0x10002D10
-    void* GetCamera() { return F<void*>(this, 4); }
+    CCamera* GetCamera() { return m_pCamera; }
 };
 
 namespace util {
@@ -162,25 +161,21 @@ void __cdecl ReadObjectMaterials(uint8_t count, CObject* obj, raknet::BitStream*
 }
 } // namespace util
 
-// 0x10013330: CPlayerPed: attached object in slot 0..9 (+0x4C is used, +0x27C CObject*).
-struct PedAttach {
-    void* GetAttachedObject(int slot) {
-        if (slot < 0 || slot >= 10 || !F<int>(this, 0x4C + slot * 4)) return nullptr;
-        return F<void*>(this, 0x27C + slot * 4);
-    }
-};
+// 0x10013330: attached object in slot 0..9.
+CObject* CPlayerPed::GetAttachedObject(int slot) {
+    if (slot < 0 || slot >= 10 || !m_bAttachedObjectUsed[slot]) return nullptr;
+    return m_pAttachedObject[slot];
+}
 // 0x1006C550: CSnapshot ctor: clears the fields and sets up the RW camera (CSnapshot::Init 0x1006B6D0).
-struct CSnapshotCtor {
-    CSnapshotCtor* Construct() {
-        F<int>(this, 0) = 0;
-        F<int>(this, 4) = 0;
-        F<int>(this, 0xC) = 0;
-        F<int>(this, 0x18) = 0;
-        F<int>(this, 8) = 0;
-        samp::Thiscall<bool>(0x1006B6D0, this);   // CSnapshot::Init
-        return this;
-    }
-};
+CSnapshot* CSnapshot::Construct() {
+    m_pCamera = nullptr;
+    m_pFrame = nullptr;
+    m_pTexture = nullptr;
+    m_nUnk18 = 0;
+    m_pLight = nullptr;
+    samp::Thiscall<bool>(0x1006B6D0, this);   // CSnapshot::Init
+    return this;
+}
 
 
 namespace core {
@@ -209,6 +204,6 @@ void InjectUtilHooks() {
     RH_FN("util::WordWrap",                 0x10016FB0, &util::WordWrap);
     RH_FN("util::StrUpper",                 0x10017250, &util::StrUpper);
     RH_FN("util::ReadObjectMaterials",      0x1001A980, &util::ReadObjectMaterials);
-    RH_METHOD("CPlayerPed::GetAttachedObject", 0x10013330, &PedAttach::GetAttachedObject);
-    RH_METHOD("CSnapshot::CSnapshot",       0x1006C550, &CSnapshotCtor::Construct);
+    RH_METHOD("CPlayerPed::GetAttachedObject", 0x10013330, &CPlayerPed::GetAttachedObject);
+    RH_METHOD("CSnapshot::CSnapshot",       0x1006C550, &CSnapshot::Construct);
 }

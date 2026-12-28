@@ -11,6 +11,7 @@
 #include "CDialog.h"
 #include "CInput.h"
 #include "CObjectEdit.h"
+#include "CObjectEditPanel.h"
 #include "CObjectSelection.h"
 #include "CScoreboard.h"
 #include <cstdio>
@@ -18,11 +19,10 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 inline CGame* Game() { return samp::pGame(); }
-inline void* Panel() { return G<void*>(0x1026E89C); }          // CObjectEditPanel
-inline void* ClassSel() { return G<void*>(0x1026E974); }       // DXUT class selection panel (+0x13 visible)
+inline CObjectEditPanel* Panel() { return G<CObjectEditPanel*>(0x1026E89C); }
+inline dxut::CDXUTDialog* ClassSel() { return G<dxut::CDXUTDialog*>(0x1026E974); }   // class selection panel
 inline CObjectEdit* ObjEdit() { return G<CObjectEdit*>(0x1026E8A8); }
 inline CObjectSelection* ObjSel() { return G<CObjectSelection*>(0x1026E8AC); }
 inline CTextDrawSelection* TdSel() { return G<CTextDrawSelection*>(0x1026E8B0); }
@@ -30,64 +30,60 @@ inline CTextDrawSelection* TdSel() { return G<CTextDrawSelection*>(0x1026E8B0); 
 inline bool DlgMsgProc(void* dlg, HWND w, UINT m, WPARAM wp, LPARAM lp) { return samp::Thiscall<bool>(0x10089770, dlg, w, m, wp, lp); }
 }
 
-// CChat: +8 mode (0 hidden, 1 no background, 2 with background), +0x63DA redraw; +0x11E DXUT scroll bar.
-struct CChatWnd {
-    // 0x10060B50: F7: next mode, 0 -> 2 -> 1 -> 0.
-    void ToggleMode() {
-        int mode = F<int>(this, 8);
-        F<int>(this, 0x63DA) = 1;
-        if (mode == 0) F<int>(this, 8) = 2;
-        else if (mode == 1) F<int>(this, 8) = 0;
-        else if (mode == 2) F<int>(this, 8) = 1;
+// 0x10060B50: F7: next mode, 0 -> 2 -> 1 -> 0.
+void CChat::ToggleMode() {
+    int mode = m_nMode;
+    m_bRedraw = 1;
+    if (mode == 0) m_nMode = 2;
+    else if (mode == 1) m_nMode = 0;
+    else if (mode == 2) m_nMode = 1;
+}
+// 0x10066C40: wheel: scrolls by lines × Windows' "lines per notch".
+void CChat::Scroll(int lines) {
+    if (!m_nMode || !m_pScrollBar) return;
+    UINT n;
+    SystemParametersInfoA(SPI_GETWHEELSCROLLLINES, 0, &n, 0);
+    samp::Thiscall<void>(0x100880A0, m_pScrollBar, -static_cast<int>(n * lines));   // CDXUTScrollBar::Scroll
+}
+// 0x10069060: messages for the open input (DXUT's IME handler).
+int CInput::MsgProc(UINT msg, WPARAM wp, LPARAM lp) {
+    if (!m_bEnabled || !m_pEditBox) return 0;
+    return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0;   // CDXUTIMEEditBox::StaticMsgProc
+}
+// 0x10068CD0: size of the input dialog (left/top = 0).
+RECT* CInput::GetRect(RECT* r) {
+    *r = RECT{0, 0, 0, 0};
+    if (m_pDialog) {
+        r->right = m_pDialog->m_width;
+        r->bottom = m_pDialog->m_height;
     }
-    // 0x10066C40: wheel: scrolls by lines × Windows' "lines per notch".
-    void Scroll(int lines) {
-        if (!F<int>(this, 8) || !F<void*>(this, 0x11E)) return;
-        UINT n;
-        SystemParametersInfoA(SPI_GETWHEELSCROLLLINES, 0, &n, 0);
-        samp::Thiscall<void>(0x100880A0, F<void*>(this, 0x11E), -static_cast<int>(n * lines));   // CDXUTScrollBar::Scroll
-    }
-};
-struct CInputWnd {
-    // 0x10069060: messages for the open input (DXUT's IME handler).
-    int MsgProc(UINT msg, WPARAM wp, LPARAM lp) {
-        if (!F<int>(this, 0x14E0) || !F<void*>(this, 8)) return 0;
-        return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0;   // CDXUTIMEEditBox::StaticMsgProc
-    }
-    // 0x10068CD0: size of the input dialog (left/top = 0).
-    RECT* GetRect(RECT* r) {
-        *r = RECT{0, 0, 0, 0};
-        if (void* d = F<void*>(this, 4)) {
-            r->right = F<int>(d, 0x11E);
-            r->bottom = F<int>(F<void*>(this, 4), 0x122);
-        }
-        return r;
-    }
-};
-struct CDialogWnd {
-    // 0x1006ED80: IME messages (this is unused).
-    int MsgProc(UINT msg, WPARAM wp, LPARAM lp) { return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0; }
-    // 0x1006EDA0: there is a DXUT control (+0x24) and it takes the input.
-    bool Unk_1006EDA0() { return F<void*>(this, 0x24) ? samp::Thiscall<bool>(0x10085CD0, this) : false; }
-};
-struct CScoreboardWnd {
-    // 0x1006E220: scoreboard rectangle (float x, y, w, h -> int).
-    void GetRect(RECT* r) {
-        int x = static_cast<int>(F<float>(this, 8));
-        r->left = x;
-        r->right = static_cast<int>(F<float>(this, 0x14)) + x;
-        int y = static_cast<int>(F<float>(this, 0xC));
-        r->top = y;
-        r->bottom = static_cast<int>(F<float>(this, 0x18)) + y;
-    }
-};
+    return r;
+}
+// 0x1006ED80: IME messages (this is unused).
+int CDialog::MsgProc(UINT msg, WPARAM wp, LPARAM lp) { return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0; }
+// 0x1006EDA0: there is an edit box and it takes the input.
+bool CDialog::Unk_1006EDA0() { return m_pEditBox ? samp::Thiscall<bool>(0x10085CD0, this) : false; }
+// 0x1006E220: scoreboard rectangle (float x, y, w, h -> int).
+void CScoreboard::GetRect(RECT* r) {
+    int x = static_cast<int>(m_fX);
+    r->left = x;
+    r->right = static_cast<int>(m_fWidth) + x;
+    int y = static_cast<int>(m_fY);
+    r->top = y;
+    r->bottom = static_cast<int>(m_fHeight) + y;
+}
 
 namespace wnd {
+struct RwVideoMode {
+    int width, height, depth;   // +0x00
+    int refreshRate;            // +0x0C
+    int flags;                  // +0x10 rwVIDEOMODEEXCLUSIVE: full screen
+};
 // 0x10060BA0: Alt+Enter: flips the "windowed" flag of the current RW video mode and sets the mode again.
 void __cdecl ToggleWindowed() {
     int mode = Abs<int>(0xC97C18);
-    uint8_t* entry = Abs<uint8_t*>(0xC97C48) + mode * 20;
-    F<int>(entry, 0x10) = !F<int>(entry, 0x10);
+    RwVideoMode* entry = &Abs<RwVideoMode*>(0xC97C48)[mode];
+    entry->flags = !entry->flags;
     Abs<int>(0xC97C18) = -1;
     reinterpret_cast<void(__cdecl*)(int)>(0x745C70)(mode);   // GTA's wrapper of RwEngineSetVideoMode
     Abs<int>(0xC97C18) = mode;
@@ -97,7 +93,7 @@ int __cdecl OnKeyUp(int vk) {
     switch (vk) {
     case VK_RETURN:
         if (CDialog* d = samp::pDialog())
-            if (F<int>(d, 0x28)) d->Close(1);
+            if (d->m_bIsActive) d->Close(1);
         return 0;
     case VK_ESCAPE: {
         CInput* in = samp::pInput();
@@ -146,18 +142,18 @@ int __cdecl OnChar(int ch) {
         return 1;
     }
     CScoreboard* sb = samp::pScoreboard();
-    if (sb && F<int>(sb, 0)) {
+    if (sb && sb->m_bIsToggled) {
         if (ch != 0x1B) return 0;
         samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
         return 1;
     }
     CDialog* dlg = samp::pDialog();
-    if (dlg && F<int>(dlg, 0x28)) {
+    if (dlg && dlg->m_bIsActive) {
         if (ch != 0x1B) return 0;
         dlg->Close(0);
         return 1;
     }
-    if ((ch == 'T' || ch == '`' || ch == 't') && in && (!dlg || !F<int>(dlg, 0x28)) && !Game()->Unk_100A0210()) {
+    if ((ch == 'T' || ch == '`' || ch == 't') && in && (!dlg || !dlg->m_bIsActive) && !Game()->Unk_100A0210()) {
         samp::pInput()->Open();
         return 1;
     }
@@ -168,7 +164,7 @@ int __cdecl OnChar(int ch) {
 LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (G<uint32_t>(0x1026E918) > 10) return 0;
     if (msg == WM_ACTIVATEAPP && wp == 1 && Game() && G<void*>(0x1026E888) && !Game()->Unk_100A0210() &&
-        !F<int>(Game(), 0x61)) {
+        !Game()->m_nCursorMode) {
         void* dev = G<void*>(0x1026E888);
         (*reinterpret_cast<long(__stdcall***)(void*, BOOL)>(dev))[0x30 / 4](dev, FALSE);   // IDirect3DDevice9::ShowCursor
     }
@@ -186,18 +182,18 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!skipScoreboard && samp::pScoreboard() && G<void*>(0x1026E970)) {
         CScoreboard* sb = samp::pScoreboard();
         if (!Game()->Unk_100A0210() && msg == WM_KEYUP && wp == VK_TAB) {
-            if (F<int>(sb, 0)) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
-            else if (!F<int>(Panel(), 0x24)) sb->Enable();
+            if (sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
+            else if (!Panel()->m_bVisible) sb->Enable();
         }
-        if (F<int>(samp::pScoreboard(), 0) && !Game()->Unk_100A0210())
+        if (samp::pScoreboard()->m_bIsToggled && !Game()->Unk_100A0210())
             DlgMsgProc(G<void*>(0x1026E970), hwnd, msg, wp, lp);
     }
     // Class selection.
-    if (void* cs = ClassSel())
-        if (F<uint8_t>(cs, 0x13) && !Game()->Unk_100A0210()) DlgMsgProc(ClassSel(), hwnd, msg, wp, lp);
+    if (dxut::CDXUTDialog* cs = ClassSel())
+        if (cs->m_bVisible && !Game()->Unk_100A0210()) DlgMsgProc(ClassSel(), hwnd, msg, wp, lp);
     // Server dialog (DXUT 0x1026E978); the scoreboard and input have to be closed.
     if (CDialog* d = samp::pDialog()) {
-        if (G<void*>(0x1026E978) && F<int>(d, 0x28) && !F<int>(samp::pScoreboard(), 0) && !samp::pInput()->m_bEnabled &&
+        if (G<void*>(0x1026E978) && d->m_bIsActive && !samp::pScoreboard()->m_bIsToggled && !samp::pInput()->m_bEnabled &&
             !Game()->Unk_100A0210() && DlgMsgProc(G<void*>(0x1026E978), hwnd, msg, wp, lp)) {
             if (msg == WM_CHAR && wp == 0x1B && !samp::Thiscall<bool>(0x1006EDA0, samp::pDialog()))   // CDialog::Unk_1006EDA0
                 samp::pDialog()->Close(0);
@@ -207,27 +203,27 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     // Object editor, object selection, textdraw selection: mouse and Esc.
     if (CObjectEdit* oe = ObjEdit()) {
         if (oe->OnMouseMessage(msg, wp, lp)) return 0;
-        if (F<int>(ObjEdit(), 0x80) && msg == WM_CHAR && wp == 0x1B) {
+        if (ObjEdit()->m_bEnabled && msg == WM_CHAR && wp == 0x1B) {
             ObjEdit()->Stop(0);
             return 0;
         }
     }
     if (CObjectSelection* os = ObjSel()) {
         if (os->OnMouseMessage(msg, wp, lp)) return 0;
-        if (F<int>(ObjSel(), 0) && msg == WM_CHAR && wp == 0x1B) {
+        if (ObjSel()->m_bEnabled && msg == WM_CHAR && wp == 0x1B) {
             ObjSel()->Enable(0);
             return 0;
         }
     }
     if (CTextDrawSelection* ts = TdSel()) {
         if (ts->OnMouseMessage(msg, wp, lp)) return 0;
-        if (F<int>(TdSel(), 0) && msg == WM_CHAR && wp == 0x1B) {
+        if (TdSel()->m_bEnabled && msg == WM_CHAR && wp == 0x1B) {
             TdSel()->Disable();
             return 0;
         }
     }
     // Transform panel (DXUT 0x1026E97C).
-    if (Panel() && G<void*>(0x1026E97C) && F<int>(Panel(), 0x24) && !F<int>(samp::pScoreboard(), 0) &&
+    if (Panel() && G<void*>(0x1026E97C) && Panel()->m_bVisible && !samp::pScoreboard()->m_bIsToggled &&
         !samp::pInput()->m_bEnabled && !Game()->Unk_100A0210() && DlgMsgProc(G<void*>(0x1026E97C), hwnd, msg, wp, lp))
         return 0;
 
@@ -238,10 +234,10 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnChar(static_cast<int>(wp));
         break;
     case WM_KILLFOCUS:
-        if (sb && F<int>(sb, 0)) samp::Thiscall<void>(0x1006E270, sb, 1);
+        if (sb && sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);
         if ((in = samp::pInput()) && in->m_bEnabled) in->Close();
-        if (void* cs = ClassSel())
-            if (F<uint8_t>(cs, 0x13)) Game()->Unk_1009FFE0(0, 1);
+        if (dxut::CDXUTDialog* cs = ClassSel())
+            if (cs->m_bVisible) Game()->Unk_1009FFE0(0, 1);
         Game()->Unk_1009FEC0();
         break;
     case WM_SETCURSOR:
@@ -254,13 +250,13 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_ESCAPE) {
             // Esc closes the samp window instead of opening GTA's menu.
             if (in && in->m_bEnabled) return 0;
-            if (sb && F<int>(sb, 0)) return 0;
-            if (samp::pDialog() && F<int>(samp::pDialog(), 0x28)) return 0;
-            if (Panel() && F<int>(Panel(), 0x24)) return 0;
-            if (ClassSel() && F<uint8_t>(ClassSel(), 0x13)) return 0;
-            if (ObjEdit() && F<int>(ObjEdit(), 0x80)) return 0;
-            if (ObjSel() && F<int>(ObjSel(), 0)) return 0;
-            if (TdSel() && F<int>(TdSel(), 0)) return 0;
+            if (sb && sb->m_bIsToggled) return 0;
+            if (samp::pDialog() && samp::pDialog()->m_bIsActive) return 0;
+            if (Panel() && Panel()->m_bVisible) return 0;
+            if (ClassSel() && ClassSel()->m_bVisible) return 0;
+            if (ObjEdit() && ObjEdit()->m_bEnabled) return 0;
+            if (ObjSel() && ObjSel()->m_bEnabled) return 0;
+            if (TdSel() && TdSel()->m_bEnabled) return 0;
         }
         break;
     case WM_KEYUP:
@@ -273,13 +269,13 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         // A click outside the scoreboard/input closes them (when the button is released).
         int x = static_cast<short>(LOWORD(lp)), y = static_cast<short>(HIWORD(lp));
         RECT r;
-        if (sb && F<int>(sb, 0)) {
+        if (sb && sb->m_bIsToggled) {
             samp::Thiscall<void>(0x1006E220, sb, &r);   // CScoreboard::GetRect
             if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
                 G<int>(0x1012DD48) = 1;
                 return 0;
             }
-        } else if (in && in->m_bEnabled && !F<int>(ObjEdit(), 0x80) && !F<int>(ObjSel(), 0)) {
+        } else if (in && in->m_bEnabled && !ObjEdit()->m_bEnabled && !ObjSel()->m_bEnabled) {
             samp::Thiscall<RECT*>(0x10068CD0, in, &r);   // CInput::GetRect
             if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
                 G<int>(0x1012DD44) = 1;
@@ -295,13 +291,13 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (G<int>(0x1012DD48)) {
-            if (sb && F<int>(sb, 0)) samp::Thiscall<void>(0x1006E270, sb, 1);
+            if (sb && sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);
             G<int>(0x1012DD48) = 0;
             return 0;
         }
         break;
     case WM_MOUSEWHEEL:
-        if (in->m_bEnabled && F<int>(samp::pChat(), 8)) {
+        if (in->m_bEnabled && samp::pChat()->m_nMode) {
             samp::Thiscall<void>(0x10066C40, samp::pChat(), static_cast<short>(HIWORD(wp)) / 120);   // CChat::Scroll
             return 0;
         }
@@ -356,7 +352,7 @@ int __cdecl GetScreenshotPath(msvc71::string* out) {
 } // namespace wnd
 
 void InjectWndProcHooks() {
-    RH_METHOD("CChat::ToggleMode",          0x10060B50, &CChatWnd::ToggleMode);
+    RH_METHOD("CChat::ToggleMode",          0x10060B50, &CChat::ToggleMode);
     RH_FN("wnd::ToggleWindowed",            0x10060BA0, &wnd::ToggleWindowed);
     RH_FN("wnd::OnKeyUp",                   0x10060BF0, &wnd::OnKeyUp);
     RH_FN("wnd::OnChar",                    0x10060E20, &wnd::OnChar);
@@ -364,10 +360,10 @@ void InjectWndProcHooks() {
     RH_FN("wnd::InstallWndProc",            0x10061750, &wnd::InstallWndProc);
     RH_FN("wnd::SetupGameWindow",           0x10061780, &wnd::SetupGameWindow);
     RH_FN("wnd::GetScreenshotPath",         0x10061B00, &wnd::GetScreenshotPath);
-    RH_METHOD("CChat::Scroll",              0x10066C40, &CChatWnd::Scroll);
-    RH_METHOD("CInput::GetRect",            0x10068CD0, &CInputWnd::GetRect);
-    RH_METHOD("CInput::MsgProc",            0x10069060, &CInputWnd::MsgProc);
-    RH_METHOD("CScoreboard::GetRect",       0x1006E220, &CScoreboardWnd::GetRect);
-    RH_METHOD("CDialog::MsgProc",           0x1006ED80, &CDialogWnd::MsgProc);
-    RH_METHOD("CDialog::Unk_1006EDA0",      0x1006EDA0, &CDialogWnd::Unk_1006EDA0);
+    RH_METHOD("CChat::Scroll",              0x10066C40, &CChat::Scroll);
+    RH_METHOD("CInput::GetRect",            0x10068CD0, &CInput::GetRect);
+    RH_METHOD("CInput::MsgProc",            0x10069060, &CInput::MsgProc);
+    RH_METHOD("CScoreboard::GetRect",       0x1006E220, &CScoreboard::GetRect);
+    RH_METHOD("CDialog::MsgProc",           0x1006ED80, &CDialog::MsgProc);
+    RH_METHOD("CDialog::Unk_1006EDA0",      0x1006EDA0, &CDialog::Unk_1006EDA0);
 }

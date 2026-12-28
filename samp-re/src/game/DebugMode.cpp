@@ -10,13 +10,12 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
 inline void* Chat() { return G<void*>(0x1026E8C8); }
 inline int& SelectModel() { return G<int>(0x101138D4); }          // model shown in "Vehicle Select"
 inline CVehicle*& SelectVehicle() { return G<CVehicle*>(0x1014FCEC); }
 inline CCamera*& SelectCamera() { return G<CCamera*>(0x1014FC04); }
-inline uint8_t*& SelectPad() { return G<uint8_t*>(0x1014FC00); }
+inline CPadGta*& SelectPad() { return G<CPadGta*>(0x1014FC00); }
 inline void DeleteEntity(void* e) { (*reinterpret_cast<void(__thiscall***)(void*, int)>(e))[0](e, 1); }
 // watchdog::Reapply (stdcall, 7 arguments): 0x45 means everything is fine.
 inline int WatchdogReapply(int code) { return samp::Stdcall<int>(0x100C4DC0, code, 1, 6, 0xC, 0x11, 2, 0x32); }
@@ -82,8 +81,8 @@ void __cdecl RespawnSelectVehicle() {
 // 537/538), selecting it puts the player into one nearby.
 void __cdecl VehicleSelect() {
     if (!G<int>(0x1014FCE8)) {
-        SelectPad() = static_cast<uint8_t*>(samp::Cdecl<void*>(0x100A6C70));   // GetPadState
-        SelectCamera() = F<CCamera*>(Game(), 4);
+        SelectPad() = samp::Cdecl<CPadGta*>(0x100A6C70);   // GetPadState
+        SelectCamera() = Game()->m_pCamera;
         SelectCamera()->SetPosition(-4.0f, -4.0f, 502.0f, 0.0f, 0.0f, 0.0f);
         SelectCamera()->LookAt(5.0f, 5.0f, 500.0f, 1);
         Game()->FindPlayerPed()->Unk_100ABF00(0);
@@ -94,7 +93,7 @@ void __cdecl VehicleSelect() {
     }
     Game()->Unk_100A1680(0);
     CVehicle* veh = SelectVehicle();
-    if (veh && F<void*>(veh, 0x40)) {
+    if (veh && veh->m_pGtaEntity) {
         veh->SetTurnSpeedVector(VECTOR{0.0f, 0.0f, 0.03f});
         veh->SetMoveSpeedVector(VECTOR{0.0f, 0.0f, 0.0f});
         MATRIX4X4 m;
@@ -105,20 +104,20 @@ void __cdecl VehicleSelect() {
         SelectVehicle()->SetMatrix(m);
         veh = SelectVehicle();
     }
-    uint8_t* pad = SelectPad();
-    if (F<uint16_t>(pad, 0x1C) && !F<uint16_t>(pad, 0x4C)) {
+    CPadGta* pad = SelectPad();
+    if (pad->now.square && !pad->previous.square) {
         if (--SelectModel() == 538) SelectModel() = 536;
         else if (SelectModel() == 399) SelectModel() = 611;
         RespawnSelectVehicle();
         return;
     }
-    if (F<uint16_t>(pad, 0x20) && !F<uint16_t>(pad, 0x50)) {
+    if (pad->now.cross && !pad->previous.cross) {
         if (++SelectModel() == 537) SelectModel() = 539;
         else if (SelectModel() == 612) SelectModel() = 400;
         RespawnSelectVehicle();
         return;
     }
-    if (!F<uint16_t>(pad, 0x1E) || F<uint16_t>(pad, 0x4E)) return;
+    if (!pad->now.triangle || pad->previous.triangle) return;
     if (veh) DeleteEntity(veh);
     SelectVehicle() = nullptr;
     SelectCamera()->Unk_1009D030();
@@ -131,7 +130,7 @@ void __cdecl VehicleSelect() {
         char type[0x14] = {};
         std::sprintf(type, "TYPE_%d", SelectModel());   // unused, same as in the original
         CVehicle* v = Game()->NewVehicle(SelectModel(), m.pos.X - 5.0f, m.pos.Y - 5.0f, m.pos.Z + 1.0f, 0.0f, 0);
-        if (v) ped->PutInVehicleSeat(F<int>(v, 0x44), 0);
+        if (v) ped->PutInVehicleSeat(v->m_nGtaHandle, 0);
     }
     SelectCamera()->Unk_1009D120();
     SelectCamera()->Unk_1009D030();

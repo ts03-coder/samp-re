@@ -13,9 +13,8 @@ namespace rw { int __cdecl Unk_100B1A40(); }
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline uint8_t* ScriptBuf() { return &G<uint8_t>(0x1026B1A8); }            // the compiled opcode
-inline uint8_t* ScriptThread() { return G<uint8_t*>(0x1026B2A8); }         // CRunningScript (0xE0)
+inline CRunningScriptGta* ScriptThread() { return G<CRunningScriptGta*>(0x1026B2A8); }
 inline int** ScriptVarPtrs() { return &G<int*>(0x1026B160); }              // where to return the 'v' variables
 }
 
@@ -26,7 +25,7 @@ int __cdecl ScriptCommandImpl(const uint8_t* cmd, ...) {
     *reinterpret_cast<uint16_t*>(buf) = *reinterpret_cast<const uint16_t*>(cmd);
     int pos = 2;
     uint16_t vars = 0;
-    for (int off = 0x3C; off < 0x84; off += 4) F<int>(ScriptThread(), off) = 0;
+    for (int i = 0; i < 18; ++i) ScriptThread()->localVars[i] = 0;
     G<int>(0x1026B2AC) = *reinterpret_cast<const uint16_t*>(cmd);
     va_list ap;
     va_start(ap, cmd);
@@ -46,7 +45,7 @@ int __cdecl ScriptCommandImpl(const uint8_t* cmd, ...) {
                 buf[pos++] = 3;
                 int* var = va_arg(ap, int*);
                 ScriptVarPtrs()[vars] = var;
-                F<int>(ScriptThread(), 0x3C + vars * 4) = *var;
+                ScriptThread()->localVars[vars] = *var;
                 *reinterpret_cast<uint16_t*>(buf + pos) = vars;
                 pos += 2;
                 ++vars;
@@ -73,7 +72,7 @@ int __cdecl ScriptCommandImpl(const uint8_t* cmd, ...) {
     int result = 0;
     __try {
         result = rw::Unk_100B1A40();
-        for (int i = 0; i < vars; ++i) *ScriptVarPtrs()[i] = F<int>(ScriptThread(), 0x3C + i * 4);
+        for (int i = 0; i < vars; ++i) *ScriptVarPtrs()[i] = ScriptThread()->localVars[i];
     } __except (samp::SehFilter(GetExceptionCode(), GetExceptionInformation(), "opcode")) {}
     return result;
 }
@@ -85,7 +84,7 @@ void __cdecl InitScriptThread() {
     std::memset(t, 0, 0x38 * 4);
 }
 
-// ---- GTA task wrappers: +0 vtable, +4 we created the task, +8 CPlayerPed, +0xC GTA task ----
+// ---- GTA task wrappers ----
 class CSampTask {
 public:
     CSampTask* Construct();                       // 0x100B1CF0
@@ -119,7 +118,12 @@ public:
     CSampTask* ScalarDelete_100B2210(uint8_t flags);
     void       Destruct_100B2230();
 private:
-    void* Task() { return F<void*>(this, 0xC); }
+    uintptr_t   m_vtable;       // +0x00
+    int         m_bOwnsTask;    // +0x04 we created the task
+    CPlayerPed* m_pPed;         // +0x08
+    void*       m_pTask;        // +0x0C GTA task
+
+    void* Task() { return m_pTask; }
     template <typename R, size_t Off, typename... A> R TaskV(A... a) {
         void* t = Task();
         return (*reinterpret_cast<R(__thiscall***)(void*, A...)>(t))[Off / 4](t, a...);
@@ -129,27 +133,27 @@ private:
         return this;
     }
     void InitFields(uintptr_t vtbl) {
-        F<uintptr_t>(this, 0) = samp::VA(vtbl);
-        F<void*>(this, 8) = nullptr;
+        m_vtable = samp::VA(vtbl);
+        m_pPed = nullptr;
     }
 };
 
 CSampTask* CSampTask::Construct() {
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED2E4);
-    F<void*>(this, 0xC) = nullptr;
-    F<void*>(this, 8) = nullptr;
+    m_vtable = samp::VA(0x100ED2E4);
+    m_pTask = nullptr;
+    m_pPed = nullptr;
     return this;
 }
-void CSampTask::Destruct() { F<uintptr_t>(this, 0) = samp::VA(0x100ED2E4); }
+void CSampTask::Destruct() { m_vtable = samp::VA(0x100ED2E4); }
 // CTask::operator new (0x61A5A0): GTA's task pool.
 void CSampTask::CreateTask(int size) {
     void* t = samp::Cdecl<void*>(0x61A5A0, size);
-    F<int>(this, 4) = 1;
-    F<void*>(this, 0xC) = t;
+    m_bOwnsTask = 1;
+    m_pTask = t;
 }
 void CSampTask::AttachTask(void* task) {
-    F<int>(this, 4) = 0;
-    F<void*>(this, 0xC) = task;
+    m_bOwnsTask = 0;
+    m_pTask = task;
 }
 // Deletes the GTA task unless the wrapper says it is still needed (vtable +0x14).
 void CSampTask::DestroyTask() {
@@ -157,17 +161,17 @@ void CSampTask::DestroyTask() {
     if ((*reinterpret_cast<Fn**>(this))[0x14 / 4](this)) return;
     void* t = Task();
     using Del = void(__thiscall*)(void*, int);
-    (*reinterpret_cast<Del**>(t))[0](t, F<int>(this, 4) ? 0 : 1);
-    F<void*>(this, 0xC) = nullptr;
-    F<void*>(this, 8) = nullptr;
+    (*reinterpret_cast<Del**>(t))[0](t, m_bOwnsTask ? 0 : 1);
+    m_pTask = nullptr;
+    m_pPed = nullptr;
 }
 // CTaskManager::SetTask(task, 3 is the primary slot, 0) in the context of the ped's player.
 void CSampTask::ApplyToPed(CPlayerPed* ped) {
-    F<CPlayerPed*>(this, 8) = ped;
-    uint8_t* intel = F<uint8_t*>(F<uint8_t*>(ped, 0x2A4), 0x47C);
+    m_pPed = ped;
+    CPedIntelligenceGta* intel = ped->m_pPed->intelligence;
     void* t = Task();
-    *G<uint8_t*>(0x10113960) = F<uint8_t>(ped, 0x2B0);
-    samp::Thiscall<void>(0x681AF0, intel + 4, t, 3, 0);
+    *G<uint8_t*>(0x10113960) = ped->m_bytePlayerNumber;
+    samp::Thiscall<void>(0x681AF0, intel->tasks, t, 3, 0);
     *G<uint8_t*>(0x10113960) = 0;
 }
 int CSampTask::GetTaskType() { return TaskV<int, 0x10>(); }
@@ -182,16 +186,16 @@ CSampTask* CSampTask::ScalarDelete(uint8_t flags) {
     return DeleteIf(flags);
 }
 CSampTask* CSampTask::ConstructSized(int size) {
-    F<void*>(this, 0xC) = nullptr;
-    F<void*>(this, 8) = nullptr;
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED2E4);
+    m_pTask = nullptr;
+    m_pPed = nullptr;
+    m_vtable = samp::VA(0x100ED2E4);
     CreateTask(size);
     return this;
 }
 CSampTask* CSampTask::ConstructFrom(void* task) {
-    F<void*>(this, 0xC) = nullptr;
-    F<void*>(this, 8) = nullptr;
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED2E4);
+    m_pTask = nullptr;
+    m_pPed = nullptr;
+    m_vtable = samp::VA(0x100ED2E4);
     AttachTask(task);
     return this;
 }
@@ -217,9 +221,9 @@ CSampTask* CSampTask::ConstructKillFrom(void* task) {
 }
 // Clears the ped's primary task and deletes ours.
 void CSampTask::DestructKill() {
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED300);
-    if (CPlayerPed* ped = F<CPlayerPed*>(this, 8))
-        F<void*>(F<uint8_t*>(F<uint8_t*>(ped, 0x2A4), 0x47C), 0x10) = nullptr;
+    m_vtable = samp::VA(0x100ED300);
+    if (CPlayerPed* ped = m_pPed)
+        ped->m_pPed->intelligence->tasks[TASK_PRIMARY] = nullptr;
     DestroyTask();
     Destruct();
 }

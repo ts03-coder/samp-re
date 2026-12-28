@@ -12,7 +12,6 @@ namespace {
 inline int* PedSlots() { return reinterpret_cast<int*>(samp::VA(0x10150090)); }   // 210 GTA ped slots, 1 means used
 constexpr int kPedSlotFirst = 2;
 constexpr int kPedSlotEnd = 0xD2;
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline void ScalarDelete(void* obj) {
     auto vt = *reinterpret_cast<void***>(obj);
     reinterpret_cast<void*(__thiscall*)(void*, int)>(vt[0])(obj, 1);
@@ -31,8 +30,8 @@ template <typename R, size_t Off, typename... A> R ComCall(void* obj, A... a) {
 
 // 0x1009F860
 CAudio* CAudio::Construct() {
-    F<int>(this, 0) = 0;
-    F<uint8_t>(this, 4) = 0;
+    m_nState = 0;
+    m_bPlaying = 0;
     return this;
 }
 
@@ -44,19 +43,19 @@ CGame* CGame::Construct() {
     void* camera = samp::crt::New(8);
     if (camera) static_cast<CCamera*>(camera)->Construct();
     m_pCamera = static_cast<CCamera*>(camera);
-    F<int>(this, 0x08) = 0;
-    F<int>(this, 0x4D) = 0;
-    F<int>(this, 0x29) = 0;
-    F<int>(this, 0x31) = 0;
-    F<int>(this, 0x61) = 0;
-    F<int>(this, 0x65) = 0;
-    F<int>(this, 0x69) = 0;
-    F<uint8_t>(this, 0x6D) = 0;
+    m_pPlayerPed = nullptr;
+    m_bCheckpointEnabled = 0;
+    m_bRaceCheckpointEnabled = 0;
+    m_nRaceCheckpoint = 0;
+    m_nCursorMode = 0;
+    m_nControlDelay = 0;
+    m_bClockFrozen = 0;
+    m_byteUnk6D = 0;
     std::memset(PedSlots(), 0, kPedSlotEnd * sizeof(int));
-    std::memset(reinterpret_cast<uint8_t*>(this) + 0x6E, 0, 0xD4);   // flags for vehicle models 400..611
-    F<int>(this, 0x55) = 0;
-    F<int>(this, 0x59) = 1;
-    F<int>(this, 0x5D) = 90;
+    std::memset(m_bVehicleModelLoaded, 0, sizeof(m_bVehicleModelLoaded));
+    m_nUnk55 = 0;
+    m_bHeadMove = 1;
+    m_nFpsLimit = 90;
     return this;
 }
 
@@ -116,7 +115,7 @@ CPlayerPed* CGame::NewPlayer(int skin, float x, float y, float z, float rot, int
     CPlayerPed* ped = nullptr;
     if (void* mem = samp::crt::New(0x32D))
         ped = static_cast<CPlayerPed*>(mem)->ConstructRemote(slot, skin, x, y, z, rot);
-    if (ped && F<void*>(ped, 0x2A4)) {
+    if (ped && ped->m_pPed) {
         PedSlots()[slot] = 1;
         samp::Stdcall<void>(0x100B3C30, static_cast<int>(slot), isNPC ? 1 : 0);
     }
@@ -126,19 +125,19 @@ CPlayerPed* CGame::NewPlayer(int skin, float x, float y, float z, float rot, int
 // 0x1009FB00
 int CGame::RemovePlayer(CPlayerPed* ped) {
     if (!ped) return 0;
-    uint8_t slot = F<uint8_t>(ped, 0x2B0);
+    uint8_t slot = ped->m_bytePlayerNumber;
     ScalarDelete(ped);
     PedSlots()[slot] = 0;
     return 1;
 }
 
-// 0x1009FB40: a vehicle; the model's flag from the table at CGame+0x6E goes to the constructor.
+// 0x1009FB40: a vehicle; the model's flag from m_bVehicleModelLoaded goes to the constructor.
 CVehicle* CGame::NewVehicle(int model, float x, float y, float z, float rot, uint8_t siren) {
-    int flag = F<uint8_t>(this, 0x6E + model - 400) ? 1 : 0;
+    int flag = m_bVehicleModelLoaded[model - 400] ? 1 : 0;
     void* mem = samp::crt::New(0xB8);
     CVehicle* v = mem ? samp::Thiscall<CVehicle*>(0x100B7B30, mem, model, x, y, z, rot, flag, static_cast<int>(siren)) : nullptr;
     if (!v) return nullptr;   // no check in the original (reads [0+0x4C])
-    return F<void*>(v, 0x4C) ? v : nullptr;
+    return v->m_pVehicle ? v : nullptr;
 }
 
 // 0x1009FBD0

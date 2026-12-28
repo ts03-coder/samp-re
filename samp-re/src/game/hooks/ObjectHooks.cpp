@@ -10,9 +10,7 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-inline void* Pools() { return F<void*>(samp::pNetGame(), 0x3DE); }
 inline void Unprotect(uintptr_t a, size_t n) { samp::Cdecl<void>(0x100A9C30, a, n); }   // game::UnprotectMemory
 }
 void* g_h5_14C8;   // 0x101514C8
@@ -37,11 +35,11 @@ __declspec(naked) void Hook5A2BD0() {
     }
 }
 // Bodies of 0x100A4450: for models 3586, 3743, 8980, 8979, disables 5 bytes of code at 0x71791F while 0x534030 runs.
-static int __cdecl SpecialModelBody(uint32_t ret, uint8_t* e) {
+static int __cdecl SpecialModelBody(uint32_t ret, CEntityGta* e) {
     G<uint32_t>(0x1015147C) = ret;
-    G<uint8_t*>(0x10151484) = e;
-    uint16_t m = F<uint16_t>(G<uint8_t*>(0x10151484), 0x22);
-    if (m != 0xE02 && m != 0xE9F && m != 0x2314 && m != 0x2313) return 0;
+    G<CEntityGta*>(0x10151484) = e;
+    uint16_t m = G<CEntityGta*>(0x10151484)->modelIndex;
+    if (m != 3586 && m != 3743 && m != 8980 && m != 8979) return 0;
     Unprotect(0x71791F, 5);
     Abs<uint32_t>(0x71791F) = 0x90909090;
     Abs<uint8_t>(0x717923) = 0x90;
@@ -99,26 +97,26 @@ __declspec(naked) void Call717D30Hook() {
         ret
     }
 }
-// Body of 0x100A4560: a ped with a target vehicle (+0x4C4) and positive +0x4C0: if the samp vehicle isn't "special" (Unk_100B6B60)
-// and has +0x48, the call to 0x6A4400 is skipped.
-static int __cdecl SkipVehicleTaskBody(uint8_t* ped) {
-    G<uint8_t*>(0x10150438) = ped;
-    if (!samp::pNetGame() || G<int>(0x10151494) || !G<uint8_t*>(0x10150438)) return 0;
-    if (!(F<float>(G<uint8_t*>(0x10150438), 0x4C0) > G<float>(0x100E5940))) return 0;
+// Body of 0x100A4560: a vehicle that is alive and being towed keeps its tow link while the tractor is a samp vehicle
+// that has a trailer attached (m_pTrailer) and Unk_100B6B60 is false.
+static int __cdecl KeepTowLinkBody(CVehicleGta* veh) {
+    G<CVehicleGta*>(0x10150438) = veh;
+    if (!samp::pNetGame() || G<int>(0x10151494) || !G<CVehicleGta*>(0x10150438)) return 0;
+    if (!(G<CVehicleGta*>(0x10150438)->health > G<float>(0x100E5940))) return 0;
     G<void*>(0x101506B4) = samp::Thiscall<void*>(0x10001170, samp::pNetGame());   // CNetGame::GetVehiclePool
-    G<uint16_t>(0x101506A8) = samp::Thiscall<uint16_t>(0x1001E440, G<void*>(0x101506B4), F<void*>(G<uint8_t*>(0x10150438), 0x4C4));
+    G<uint16_t>(0x101506A8) = samp::Thiscall<uint16_t>(0x1001E440, G<void*>(0x101506B4), G<CVehicleGta*>(0x10150438)->tractor);
     if (G<uint16_t>(0x101506A8) == 0xFFFF) return 0;
-    G<void*>(0x10151498) = samp::Thiscall<void*>(0x10001110, G<void*>(0x101506B4), G<uint16_t>(0x101506A8));
-    if (!G<void*>(0x10151498)) return 0;
-    if (samp::Thiscall<int>(0x100B6B60, G<void*>(0x10151498))) return 0;   // CVehicle::Unk_100B6B60
-    return F<int>(G<void*>(0x10151498), 0x48) != 0;
+    G<CVehicle*>(0x10151498) = samp::Thiscall<CVehicle*>(0x10001110, G<void*>(0x101506B4), G<uint16_t>(0x101506A8));
+    if (!G<CVehicle*>(0x10151498)) return 0;
+    if (samp::Thiscall<int>(0x100B6B60, G<CVehicle*>(0x10151498))) return 0;   // CVehicle::Unk_100B6B60
+    return G<CVehicle*>(0x10151498)->m_pTrailer != nullptr;
 }
-// 0x100A4560: runs before 0x6A4400 (ecx is the ped).
-__declspec(naked) void SkipVehicleTaskHook() {
+// 0x100A4560: replaces CVehicle::BreakTowLink (0x6A4400).
+__declspec(naked) void KeepTowLinkHook() {
     __asm {
         pushad
         push ecx
-        call SkipVehicleTaskBody
+        call KeepTowLinkBody
         add esp, 4
         test eax, eax
         popad
@@ -242,7 +240,7 @@ static uint32_t __cdecl AttachedObjectBody(uint8_t* e, uint32_t esp0) {
     G<uint8_t*>(0x101514B0) = e;
     G<uint32_t>(0x101514BC) = samp::Thiscall<uint32_t>(0x546FF0, G<uint8_t*>(0x101514B0));
     if (CNetGame* ng = samp::pNetGame()) {
-        if (void* op = F<void*>(Pools(), 0x14)) {
+        if (void* op = ng->m_pPools->m_pObject) {
             void* obj = samp::Thiscall<void*>(0x10012680, op, G<uint8_t*>(0x101514B0));   // CObjectPool::GetObjectFromGtaPtr
             G<void*>(0x101514B4) = obj;
             if (obj) samp::Thiscall<void>(0x100A7590, obj);   // CObject::Unk_100A7590
@@ -338,7 +336,7 @@ __declspec(naked) void Call554230Hook() {
 void __cdecl RenderUnsortedHook() {
     reinterpret_cast<void(__cdecl*)()>(0x553AA0)();
     if (CNetGame* ng = samp::pNetGame()) {
-        void* op = F<void*>(Pools(), 0x14);
+        void* op = ng->m_pPools->m_pObject;
         G<void*>(0x101514CC) = op;
         if (op) samp::Thiscall<void>(0x10012840, op);   // CObjectPool::RenderUnsorted
     }
@@ -348,7 +346,7 @@ void __cdecl RenderUnsortedHook() {
 void __cdecl RenderSortedHook() {
     reinterpret_cast<void(__cdecl*)()>(0x5531E0)();
     if (CNetGame* ng = samp::pNetGame()) {
-        void* op = F<void*>(Pools(), 0x14);
+        void* op = ng->m_pPools->m_pObject;
         G<void*>(0x101514CC) = op;
         if (op) samp::Thiscall<void>(0x10012880, op);   // CObjectPool::RenderSorted
     }
@@ -361,7 +359,7 @@ void InjectGtaObjectHooks() {
     RH_FN("gamehooks::Hook5A2BD0",           0x100A4430, &gamehooks::Hook5A2BD0);
     RH_FN("gamehooks::SpecialModelHook",     0x100A4450, &gamehooks::SpecialModelHook);
     RH_FN("gamehooks::Call717D30Hook",       0x100A44F0, &gamehooks::Call717D30Hook);
-    RH_FN("gamehooks::SkipVehicleTaskHook",  0x100A4560, &gamehooks::SkipVehicleTaskHook);
+    RH_FN("gamehooks::KeepTowLinkHook",  0x100A4560, &gamehooks::KeepTowLinkHook);
     RH_FN("gamehooks::Call514970Hook",       0x100A4630, &gamehooks::Call514970Hook);
     RH_FN("gamehooks::FireHook742300",       0x100A46B0, &gamehooks::FireHook742300);
     RH_FN("gamehooks::FireHook73FB10",       0x100A4710, &gamehooks::FireHook73FB10);

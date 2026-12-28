@@ -1,5 +1,7 @@
 // CDialog: ShowPlayerDialog dialogs: message, input, password, list, table (with or without headers).
 #include "CDialog.h"
+#include "../dxut/DXUT.h"
+#include "CScoreboard.h"
 #include "CChat.h"
 #include "CInput.h"
 #include "../Globals.h"
@@ -19,8 +21,6 @@ int g_rpcDialogResponse = 62;   // 0x100EA2C8
 
 inline void StripColorCodes(char* t) { samp::Cdecl<void>(0x100B5830, t); }
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
-inline int& I(void* obj, size_t off) { return *reinterpret_cast<int*>(static_cast<uint8_t*>(obj) + off); }
-inline uint8_t& B(void* obj, size_t off) { return *(static_cast<uint8_t*>(obj) + off); }
 
 // the original's CDXUTControl / CDXUTDialog / CDXUTListBox / CDXUTButton
 namespace ctl {
@@ -30,34 +30,32 @@ inline bool GetVisible(void* c)         { return dx::VCall<bool, 0x44>(c); }
 inline void UpdateRects(void* c)        { dx::VCall<void, 0x4C>(c); }
 inline void SetTextColor(void* c, uint32_t v) { dx::VCall<void, 0x48>(c, v); }
 inline void OnInit(void* c)             { dx::VCall<void, 0x04>(c); }   // [~]
-inline void SetPos(void* c, int x, int y) { I(c, 8) = x; I(c, 0xC) = y; }
+inline void SetPos(dxut::CDXUTControl* c, int x, int y) { c->m_x = x; c->m_y = y; }
 }
 namespace dlg {
-inline void* GetControl(void* d, int id, int index) { return samp::Thiscall<void*>(0x10086B60, d, id, index); }
-inline uint8_t* GetFont(void* d, int index) { return samp::Thiscall<uint8_t*>(0x100869B0, d, index); }
+inline dxut::CDXUTControl* GetControl(void* d, int id, int index) { return samp::Thiscall<dxut::CDXUTControl*>(0x10086B60, d, id, index); }
+inline dxut::DXUTFontNode* GetFont(void* d, int index) { return samp::Thiscall<dxut::DXUTFontNode*>(0x100869B0, d, index); }
 inline void RequestFocus(void* d, void* c) { samp::Thiscall<void>(0x10084320, d, c); }
 inline void OnRender(void* d, float elapsed) { samp::Thiscall<void>(0x100901D0, d, elapsed); }
 inline long AddButton(void* d, int id, const char* text, int x, int y, int w, int h, int hotkey, int isDefault, void** out) {
     return samp::Thiscall<long>(0x10090600, d, id, text, x, y, w, h, hotkey, isDefault, out);
 }
-inline long AddEditBox(void* d, int id, const char* text, int x, int y, int w, int h, int isDefault, void** out) {
+inline long AddEditBox(void* d, int id, const char* text, int x, int y, int w, int h, int isDefault, dxut::CDXUTEditBox** out) {
     return samp::Thiscall<long>(0x100909A0, d, id, text, x, y, w, h, isDefault, out);
 }
 }
 namespace lb {
-inline void* Construct(void* mem, void* dialog) { return samp::Thiscall<void*>(0x1008E680, mem, dialog); }
+inline dxut::CDXUTListBox* Construct(void* mem, void* dialog) { return samp::Thiscall<dxut::CDXUTListBox*>(0x1008E680, mem, dialog); }
 inline void RemoveAllItems(void* l) { samp::Thiscall<void>(0x1008C0E0, l); }
 inline void AddItem(void* l, const char* text, void* data, uint32_t color) { samp::Thiscall<void>(0x1008A0E0, l, text, data, color); }
 inline void SetItemColumn(void* l, int row, int column, const char* text) { samp::Thiscall<void>(0x100886F0, l, row, column, text); }
 inline int  GetSelectedIndex(void* l, int prev) { return samp::Thiscall<int>(0x10088760, l, prev); }
 inline char* GetItem(void* l, int index) { return samp::Thiscall<char*>(0x1008A2B0, l, index); }   // DXUTListBoxItem*, starts with the text
 inline void SelectItem(void* l, int index) { samp::Thiscall<void>(0x1008A2E0, l, index); }
-inline int& Columns(void* l) { return I(l, 0x4D); }
-inline int& ColumnWidth(void* l, int i) { return I(l, 0x51 + i * 4); }
 }
 inline void ButtonSetText(void* b, const char* t) { samp::Thiscall<void>(0x10087430, b, t); }
 inline void BlendColorInit(void* c, uint32_t def, uint32_t disabled, uint32_t hidden) { samp::Thiscall<void>(0x10085D00, c, def, disabled, hidden); }
-inline void* Element0Texture(void* control) { return **reinterpret_cast<uint8_t***>(static_cast<uint8_t*>(control) + 0x20) + 0x1C; }
+inline dxut::DXUTBlendColor* Element0Texture(dxut::CDXUTControl* control) { return &control->m_Elements.m_pData[0]->TextureColor; }
 
 // the original's CFonts (0x1026E8E4)
 void* Fonts() { return samp::Var<void*>(samp::addr::pFonts); }
@@ -105,32 +103,32 @@ CDialog* CDialog::Construct(void* device) {
 // 0x1006EDB0: centered in the window; buttons at the bottom (one or two), the edit box above them.
 void CDialog::UpdateRects() {
     if (m_width < m_buttonWidth * 2 + 30) m_width = m_buttonWidth * 2 + 30;
-    I(m_pDXUTDialog, 0x11E) = m_width;
-    I(m_pDXUTDialog, 0x122) = m_height;
+    m_pDXUTDialog->m_width = m_width;
+    m_pDXUTDialog->m_height = m_height;
     RECT r;
     GetClientRect(GameWindow(), &r);
     m_x = r.right / 2 - m_width / 2;
     m_y = r.bottom / 2 - m_height / 2;
-    I(m_pDXUTDialog, 0x116) = m_x;
-    I(m_pDXUTDialog, 0x11A) = m_y;
-    int bodyH = m_height - I(m_pDXUTDialog, 0x126);   // no title
+    m_pDXUTDialog->m_x = m_x;
+    m_pDXUTDialog->m_y = m_y;
+    int bodyH = m_height - m_pDXUTDialog->m_nCaptionHeight;   // no title
     if (ctl::GetVisible(dlg::GetControl(m_pDXUTDialog, 0x15, 0))) {
-        void* b1 = dlg::GetControl(m_pDXUTDialog, 0x14, 0);
+        dxut::CDXUTControl* b1 = dlg::GetControl(m_pDXUTDialog, 0x14, 0);
         ctl::SetPos(b1, m_width / 2 - m_buttonWidth - 10, bodyH - m_buttonHeight - 5);
         ctl::UpdateRects(b1);
-        void* b2 = dlg::GetControl(m_pDXUTDialog, 0x15, 0);
+        dxut::CDXUTControl* b2 = dlg::GetControl(m_pDXUTDialog, 0x15, 0);
         ctl::SetPos(b2, m_width / 2 + 10, bodyH - m_buttonHeight - 5);
         ctl::UpdateRects(b2);
     } else {
-        void* b1 = dlg::GetControl(m_pDXUTDialog, 0x14, 0);
+        dxut::CDXUTControl* b1 = dlg::GetControl(m_pDXUTDialog, 0x14, 0);
         ctl::SetPos(b1, m_width / 2 - m_buttonWidth / 2, bodyH - m_buttonHeight - 5);
         ctl::UpdateRects(b1);
     }
-    int h = static_cast<int>(static_cast<double>(I(dlg::GetFont(m_pDXUTDialog, 0), 0x108)) * -1.5f);
-    I(m_pEditBox, 0x14) = 14 - h;
-    I(m_pEditBox, 0x10) = m_width - 10;
+    int h = static_cast<int>(static_cast<double>(dlg::GetFont(m_pDXUTDialog, 0)->nHeight) * -1.5f);
+    m_pEditBox->m_height = 14 - h;
+    m_pEditBox->m_width = m_width - 10;
     ctl::UpdateRects(m_pEditBox);
-    int v = static_cast<int>(static_cast<double>(I(dlg::GetFont(m_pDXUTDialog, 0), 0x108)) * 1.5f);
+    int v = static_cast<int>(static_cast<double>(dlg::GetFont(m_pDXUTDialog, 0)->nHeight) * 1.5f);
     ctl::SetPos(m_pEditBox, 5, bodyH - v - m_buttonHeight - 0x18);
     ctl::UpdateRects(m_pEditBox);
 }
@@ -146,7 +144,7 @@ void CDialog::GetRect(RECT* r) {
 // 0x1006EF90: line width without color codes. The original's buffer is 0x7C bytes and can overflow;
 // ours is bigger so that long lines don't corrupt the stack.
 int CDialog::GetTextWidth(const char* text) {
-    void* font = *reinterpret_cast<void**>(dlg::GetFont(m_pDXUTDialog, 1) + 0x104);
+    void* font = dlg::GetFont(m_pDXUTDialog, 1)->pFont;
     RECT r{};
     if (!text || !std::strlen(text) || !font) return -1;
     char buf[0x104];
@@ -157,30 +155,30 @@ int CDialog::GetTextWidth(const char* text) {
 }
 
 // 0x1006F050
-int CDialog::GetFontHeight() { return I(dlg::GetFont(m_pDXUTDialog, 1), 0x108); }
+int CDialog::GetFontHeight() { return dlg::GetFont(m_pDXUTDialog, 1)->nHeight; }
 
 // 0x1006F110
 void CDialog::Hide() {
     samp::pGame()->Unk_1009FFE0(0, 0);
-    B(m_pDXUTDialog, 0x13) = 0;
+    m_pDXUTDialog->m_bVisible = false;
     m_bIsActive = 0;
 }
 
 // 0x1006F140: message text (or table headers) on top of the DXUT dialog.
 void CDialog::Draw() {
-    if (!m_bIsActive || samp::pInput()->m_bEnabled || *reinterpret_cast<int*>(samp::pScoreboard())) return;
+    if (!m_bIsActive || samp::pInput()->m_bEnabled || samp::pScoreboard()->m_bIsToggled) return;
     samp::pGame()->Unk_1009FFE0(2, 0);
     if (!m_pDXUTDialog) return;
     dlg::OnRender(m_pDXUTDialog, 10.0f);
     RECT r;
     GetRect(&r);
     if (m_pText && (m_nStyle == DIALOG_STYLE_INPUT || m_nStyle == DIALOG_STYLE_MSGBOX || m_nStyle == DIALOG_STYLE_PASSWORD)) {
-        RECT t{r.left + 20, r.top + I(m_pDXUTDialog, 0x126) + 5, r.right, r.bottom};
+        RECT t{r.left + 20, r.top + m_pDXUTDialog->m_nCaptionHeight + 5, r.right, r.bottom};
         FontsDrawText(nullptr, m_pText, t, 0x140, 0xFFA9C4E4, 1);
         return;
     }
     if (m_nStyle != DIALOG_STYLE_TABLIST_HEADERS) return;
-    int y = r.top + I(m_pDXUTDialog, 0x126) + 3;
+    int y = r.top + m_pDXUTDialog->m_nCaptionHeight + 3;
     int x = r.left + 16;
     for (int i = 0; i < m_nColumns; ++i) {
         FontsDrawText(nullptr, m_columnHeaders[i], RECT{x, y, r.right, r.bottom}, 0x120, 0xFFA9C4E4, 1);
@@ -189,20 +187,20 @@ void CDialog::Draw() {
 }
 
 // 0x1006F2D0: list, buttons BUTTON1/BUTTON2 (ids 20, 21) and the edit box (id 19).
-void CDialog::Create(void* dxutDialog) {
+void CDialog::Create(dxut::CDXUTDialog* dxutDialog) {
     m_pDXUTDialog = dxutDialog;
     if (!dxutDialog) return;
-    void* mem = samp::crt::New(0x158);
+    void* mem = samp::crt::New(sizeof(dxut::CDXUTListBox));
     m_pListBox = mem ? lb::Construct(mem, m_pDXUTDialog) : nullptr;
     dx::DialogAddControl(m_pDXUTDialog, m_pListBox);
     ctl::SetPos(m_pListBox, 10, 10);
     ctl::UpdateRects(m_pListBox);
-    I(m_pListBox, 0x14) = m_height - 100;
-    I(m_pListBox, 0x10) = m_width;
+    m_pListBox->m_height = m_height - 100;
+    m_pListBox->m_width = m_width;
     ctl::UpdateRects(m_pListBox);
     ctl::OnInit(m_pListBox);
     BlendColorInit(Element0Texture(m_pListBox), 0xC8FFFFFF, 0xC8808080, 0);
-    lb::Columns(m_pListBox) = 0;
+    m_pListBox->m_nColumns = 0;
     ctl::SetEnabled(m_pListBox, false);
     ctl::SetVisible(m_pListBox, false);
     dlg::AddButton(m_pDXUTDialog, 0x14, "BUTTON1", 10, 5, m_buttonWidth, m_buttonHeight, 0, 0, nullptr);
@@ -214,9 +212,9 @@ void CDialog::Create(void* dxutDialog) {
     }
     BlendColorInit(Element0Texture(m_pEditBox), 0xF0050505, 0xC8808080, 0);
     ctl::SetTextColor(m_pEditBox, 0xFFFFFFFF);
-    I(m_pEditBox, 0x133) = static_cast<int>(0xFF969696);
-    I(m_pEditBox, 0x12F) = static_cast<int>(0xFFB92228);
-    I(m_pEditBox, 0x12B) = static_cast<int>(0xFF0A0A0F);
+    m_pEditBox->m_CaretColor = 0xFF969696;
+    m_pEditBox->m_SelBkColor = 0xFFB92228;
+    m_pEditBox->m_SelTextColor = 0xFF0A0A0F;
     ctl::SetEnabled(m_pEditBox, false);
     ctl::SetVisible(m_pEditBox, false);
 }
@@ -224,7 +222,7 @@ void CDialog::Create(void* dxutDialog) {
 // 0x1006F4A0: DIALOG_STYLE_LIST: lines become list items; size = width of the longest one + 20, total height.
 int CDialog::FillList(const char* text, SIZE* size) {
     lb::RemoveAllItems(m_pListBox);
-    lb::Columns(m_pListBox) = 0;
+    m_pListBox->m_nColumns = 0;
     int index = 0, maxW = 0, totalH = 0;
     while (text && *text) {
         char buf[0x101] = {};   // 0x100 in the original (+1 for the null when a line has 256 characters)
@@ -250,7 +248,7 @@ int CDialog::FillList(const char* text, SIZE* size) {
 // and, with headers, is the header row itself. Columns 2..3 go to SetItemColumn.
 int CDialog::FillTabList(const char* text, SIZE* size, bool headers) {
     lb::RemoveAllItems(m_pListBox);
-    lb::Columns(m_pListBox) = 0;
+    m_pListBox->m_nColumns = 0;
     int row = 0, totalH = 0;
     int widths[5] = {};   // 4 in the original (index m_nColumns goes past the array)
     char buf[0x101] = {};
@@ -275,7 +273,7 @@ int CDialog::FillTabList(const char* text, SIZE* size, bool headers) {
         dst += 0x81;
     } while (q);
     m_nColumns = col;
-    lb::Columns(m_pListBox) = col - 1;
+    m_pListBox->m_nColumns = col - 1;
     while (p && *p) {
         std::memset(buf, 0, 0x100);
         p = DialogNextLine(p, buf, 0x100);
@@ -304,7 +302,7 @@ int CDialog::FillTabList(const char* text, SIZE* size, bool headers) {
         if (*p == '\n') ++p;
     }
     for (int i = 0; i < 3; ++i) {
-        lb::ColumnWidth(m_pListBox, i) = widths[i] + 20;
+        m_pListBox->m_ColumnWidth[i] = widths[i] + 20;
         m_columnWidths[i] = widths[i] + 20;
     }
     if (size) {
@@ -317,13 +315,13 @@ int CDialog::FillTabList(const char* text, SIZE* size, bool headers) {
 namespace {
 // The table is at least 400 wide: the missing width is split between columns 2..n.
 void StretchColumns(CDialog* d, int textW) {
-    int n = lb::Columns(d->m_pListBox);
+    int n = d->m_pListBox->m_nColumns;
     if (n <= 0) return;
     int extra = (360 - textW) / n;
-    for (int i = 0; i != lb::Columns(d->m_pListBox); ++i) {
-        int w = lb::ColumnWidth(d->m_pListBox, i);
+    for (int i = 0; i != d->m_pListBox->m_nColumns; ++i) {
+        int w = d->m_pListBox->m_ColumnWidth[i];
         d->m_columnWidths[i] += extra;
-        lb::ColumnWidth(d->m_pListBox, i) = w + extra;
+        d->m_pListBox->m_ColumnWidth[i] = w + extra;
     }
 }
 int ClampListHeight(int h) { return h < 200 ? 200 : (h > 400 ? 400 : h); }
@@ -350,16 +348,16 @@ void CDialog::Show(int id, int style, const char* caption, const char* text,
     if (std::strlen(caption)) {   // without a title, the title and height of the previous dialog stay
         SIZE cs;
         MeasureCaption(&cs, "Y", 0);
-        std::strcpy(reinterpret_cast<char*>(m_pDXUTDialog) + 0x16, caption);
-        B(m_pDXUTDialog, 0x14) = 1;
-        I(m_pDXUTDialog, 0x126) = cs.cy + 4;
+        std::strcpy(m_pDXUTDialog->m_szCaption, caption);
+        m_pDXUTDialog->m_bCaption = true;
+        m_pDXUTDialog->m_nCaptionHeight = cs.cy + 4;
     }
     SIZE list{0, 0};
-    int capH = I(m_pDXUTDialog, 0x126);
+    int capH = m_pDXUTDialog->m_nCaptionHeight;
     switch (m_nStyle) {
     case DIALOG_STYLE_MSGBOX:
         m_width = m_textSize.cx + 40;
-        m_height = I(m_pDXUTDialog, 0x126) + m_textSize.cy + m_buttonHeight + 25;
+        m_height = m_pDXUTDialog->m_nCaptionHeight + m_textSize.cy + m_buttonHeight + 25;
         ctl::SetVisible(m_pEditBox, false);
         ctl::SetEnabled(m_pEditBox, false);
         ctl::SetVisible(m_pListBox, false);
@@ -368,13 +366,13 @@ void CDialog::Show(int id, int style, const char* caption, const char* text,
     case DIALOG_STYLE_INPUT:
     case DIALOG_STYLE_PASSWORD: {
         m_width = m_textSize.cx + 40;
-        int h = static_cast<int>(static_cast<double>(I(dlg::GetFont(m_pDXUTDialog, 1), 0x108)) * 1.6f + 14.0f);
+        int h = static_cast<int>(static_cast<double>(dlg::GetFont(m_pDXUTDialog, 1)->nHeight) * 1.6f + 14.0f);
         m_height = h + m_textSize.cy + m_buttonHeight + capH + 25;
         ctl::SetVisible(m_pEditBox, true);
         ctl::SetEnabled(m_pEditBox, true);
-        uint8_t password = m_nStyle == DIALOG_STYLE_PASSWORD;
-        B(m_pEditBox, 0x126) = password;
-        B(m_pEditBox, 0x5F) = password;
+        bool password = m_nStyle == DIALOG_STYLE_PASSWORD;
+        m_pEditBox->m_bPassword = password;
+        m_pEditBox->m_Buffer.m_bPassword = password;
         samp::Thiscall<void>(0x10084E70, m_pEditBox, "", false);   // SetText
         ctl::SetVisible(m_pListBox, false);
         ctl::SetEnabled(m_pListBox, false);
@@ -386,12 +384,12 @@ void CDialog::Show(int id, int style, const char* caption, const char* text,
         if (m_width < 400) m_width = 400;
         if (m_width > 800) m_width = 800;
         if (m_width < m_buttonWidth * 2 + 30) m_width = m_buttonWidth * 2 + 30;
-        int h = ClampListHeight(list.cy + I(m_pListBox, 0x133) * 2);
-        m_height = I(m_pDXUTDialog, 0x126) + m_buttonHeight + h + 15;
+        int h = ClampListHeight(list.cy + m_pListBox->m_nBorder * 2);
+        m_height = m_pDXUTDialog->m_nCaptionHeight + m_buttonHeight + h + 15;
         ctl::SetPos(m_pListBox, 5, 5);
         ctl::UpdateRects(m_pListBox);
-        I(m_pListBox, 0x10) = m_width - 10;
-        I(m_pListBox, 0x14) = h;
+        m_pListBox->m_width = m_width - 10;
+        m_pListBox->m_height = h;
         ctl::UpdateRects(m_pListBox);
         ctl::SetVisible(m_pEditBox, false);
         ctl::SetEnabled(m_pEditBox, false);
@@ -410,21 +408,21 @@ void CDialog::Show(int id, int style, const char* caption, const char* text,
             StretchColumns(this, list.cx);
         }
         if (m_width < m_buttonWidth * 2 + 30) m_width = m_buttonWidth * 2 + 30;
-        int h = ClampListHeight(list.cy + I(m_pListBox, 0x133) * 2);
+        int h = ClampListHeight(list.cy + m_pListBox->m_nBorder * 2);
         int top = 5;
         if (headers) {
             SIZE hs;
             MeasureText(&hs, "Y", 0);
-            m_height = I(m_pDXUTDialog, 0x126) + m_buttonHeight + hs.cy + h + 15;
+            m_height = m_pDXUTDialog->m_nCaptionHeight + m_buttonHeight + hs.cy + h + 15;
             top = hs.cy + 5;
         } else {
-            m_height = I(m_pDXUTDialog, 0x126) + m_buttonHeight + h + 15;
+            m_height = m_pDXUTDialog->m_nCaptionHeight + m_buttonHeight + h + 15;
         }
-        I(m_pListBox, 0xC) = top;
-        I(m_pListBox, 8) = 5;
+        m_pListBox->m_y = top;
+        m_pListBox->m_x = 5;
         ctl::UpdateRects(m_pListBox);
-        I(m_pListBox, 0x14) = h;
-        I(m_pListBox, 0x10) = m_width - 10;
+        m_pListBox->m_height = h;
+        m_pListBox->m_width = m_width - 10;
         ctl::UpdateRects(m_pListBox);
         ctl::SetVisible(m_pEditBox, false);
         ctl::SetEnabled(m_pEditBox, false);
@@ -440,7 +438,7 @@ void CDialog::Show(int id, int style, const char* caption, const char* text,
     ButtonSetText(dlg::GetControl(m_pDXUTDialog, 0x14, 0), button1);
     ButtonSetText(dlg::GetControl(m_pDXUTDialog, 0x15, 0), twoButtons ? button2 : "");
     ctl::SetVisible(dlg::GetControl(m_pDXUTDialog, 0x15, 0), twoButtons);
-    B(m_pDXUTDialog, 0x13) = 1;
+    m_pDXUTDialog->m_bVisible = true;
     if (m_nStyle == DIALOG_STYLE_INPUT || m_nStyle == DIALOG_STYLE_PASSWORD) dlg::RequestFocus(m_pDXUTDialog, m_pEditBox);
     if (m_nStyle == DIALOG_STYLE_LIST || m_nStyle == DIALOG_STYLE_TABLIST || m_nStyle == DIALOG_STYLE_TABLIST_HEADERS) {
         dlg::RequestFocus(m_pDXUTDialog, m_pListBox);

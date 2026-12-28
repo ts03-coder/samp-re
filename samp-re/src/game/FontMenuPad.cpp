@@ -10,7 +10,6 @@ using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline uint32_t* PlayerColors() { return &G<uint32_t>(0x10151578); }   // 4000 colors
 inline uint8_t* Pads() { return &G<uint8_t>(0x10152650); }              // player pads, 0x134 bytes each
 inline void** CustomModelInfos() { return G<void**>(0x10114AF0); }
@@ -222,58 +221,57 @@ void __cdecl RegisterCollisionChunk() {
 // ---- CMenu ----
 CMenu* CMenu::ConstructImpl(const char* title, float x, float y, uint32_t columns, float w1, float w2, const void* interaction) {
     for (int i = 0; i < 12; ++i) {
-        F<char>(this, 0x21 + i * 0x40) = 0;
-        F<char>(this, 0x41 + i * 0x40) = 0;
+        m_szItem[i][0][0] = 0;
+        m_szItem[i][1][0] = 0;
     }
-    F<char>(this, 1) = 0;
-    F<char>(this, 0x321) = 0;
-    F<char>(this, 0x341) = 0;
-    std::strcpy(&F<char>(this, 1), title);
-    F<float>(this, 0x361) = x;
-    F<float>(this, 0x369) = w1;
-    F<uint8_t>(this, 0x371) = static_cast<uint8_t>(static_cast<uint8_t>(columns) == 2 ? 2 : 1);
-    F<float>(this, 0x365) = y;
-    F<float>(this, 0x36D) = w2;
-    std::memcpy(&F<uint8_t>(this, 0x372), interaction, 0x40);
-    F<int>(this, 0x3B4) = 0;
+    m_szTitle[0] = 0;
+    m_szColumnHeader[0][0] = 0;
+    m_szColumnHeader[1][0] = 0;
+    std::strcpy(m_szTitle, title);
+    m_fX = x;
+    m_fColumnWidth1 = w1;
+    m_byteColumns = static_cast<uint8_t>(static_cast<uint8_t>(columns) == 2 ? 2 : 1);
+    m_fY = y;
+    m_fColumnWidth2 = w2;
+    std::memcpy(&m_bInteraction, interaction, 0x40);
+    m_nGtaMenu = 0;
     return this;
 }
-void CMenu::SetItem(uint8_t column, uint8_t row, const char* text) { std::strcpy(&F<char>(this, 0x21 + (column + row * 2) * 0x20), text); }
-void CMenu::SetColumnHeader(uint8_t column, const char* text) { std::strcpy(&F<char>(this, 0x321 + column * 0x20), text); }
-char* CMenu::GetItemImpl(uint8_t column, uint8_t row) { return &F<char>(this, 0x21 + (column + row * 2) * 0x20); }
-char* CMenu::GetTitleImpl() { return &F<char>(this, 1); }
-char* CMenu::GetColumnTitleImpl(uint8_t column) { return &F<char>(this, 0x321 + column * 0x20); }
-void CMenu::Hide() { ScriptCommand(0x100ECB2C, F<int>(this, 0x3B4)); }
+void CMenu::SetItem(uint8_t column, uint8_t row, const char* text) { std::strcpy(m_szItem[row][column], text); }
+void CMenu::SetColumnHeader(uint8_t column, const char* text) { std::strcpy(m_szColumnHeader[column], text); }
+char* CMenu::GetItemImpl(uint8_t column, uint8_t row) { return m_szItem[row][column]; }
+char* CMenu::GetTitleImpl() { return m_szTitle; }
+char* CMenu::GetColumnTitleImpl(uint8_t column) { return m_szColumnHeader[column]; }
+void CMenu::Hide() { ScriptCommand(0x100ECB2C, m_nGtaMenu); }
 const char* CMenu::GetItemKey(uint8_t row, uint8_t column) {
-    int off = (column + row * 2) * 0x20;
-    if (!F<char>(this, 0x21 + off)) return reinterpret_cast<const char*>(samp::VA(0x100ECBA4));   // "DUMMY"
-    return reinterpret_cast<const char*>(samp::VA(0x100FE0C8 + off));                         // "SAMPnnn"
+    if (!m_szItem[row][column][0]) return reinterpret_cast<const char*>(samp::VA(0x100ECBA4));   // "DUMMY"
+    return reinterpret_cast<const char*>(samp::VA(0x100FE0C8 + (column + row * 2) * 0x20));                         // "SAMPnnn"
 }
 uint8_t CMenu::GetSelectedRow() {
-    if (!F<int>(this, 0x372)) return 0xFF;
+    if (!m_bInteraction) return 0xFF;
     int row;
-    ScriptCommand(0x100ECB90, F<int>(this, 0x3B4), &row);
+    ScriptCommand(0x100ECB90, m_nGtaMenu, &row);
     return static_cast<uint8_t>(row);
 }
 // 0x100A6EB0: creates a GTA menu (0x08D4), its columns (0x08DB, width 0x09DB) and which rows are enabled (0x08D9).
 void CMenu::Show() {
     const char* dummy = reinterpret_cast<const char*>(samp::VA(0x100ECBA4));
-    const char* title = F<char>(this, 1) ? reinterpret_cast<const char*>(samp::VA(0x100ECBBC)) : dummy;   // SAMPHED
-    int cols = F<uint8_t>(this, 0x371);
-    double width = (static_cast<double>(F<float>(this, 0x36D)) + F<float>(this, 0x369)) / cols;
-    int& handle = F<int>(this, 0x3B4);
-    ScriptCommand(0x100ECB40, title, static_cast<double>(F<float>(this, 0x361)), static_cast<double>(F<float>(this, 0x365)),
-                  width, cols, F<int>(this, 0x372), 1, 1, &handle);
+    const char* title = m_szTitle[0] ? reinterpret_cast<const char*>(samp::VA(0x100ECBBC)) : dummy;   // SAMPHED
+    int cols = m_byteColumns;
+    double width = (static_cast<double>(m_fColumnWidth2) + m_fColumnWidth1) / cols;
+    int& handle = m_nGtaMenu;
+    ScriptCommand(0x100ECB40, title, static_cast<double>(m_fX), static_cast<double>(m_fY),
+                  width, cols, m_bInteraction, 1, 1, &handle);
     for (int c = 0; c < cols && c < 2; ++c) {
-        const char* hdr = F<char>(this, 0x321 + c * 0x20)
+        const char* hdr = m_szColumnHeader[c][0]
                               ? reinterpret_cast<const char*>(samp::VA(c ? 0x100ECBAC : 0x100ECBB4))   // SAMPRW2 / SAMPRW1
                               : dummy;
         const char* k[12];
         for (int r = 11; r >= 0; --r) k[r] = GetItemKey(static_cast<uint8_t>(r), static_cast<uint8_t>(c));
         ScriptCommand(0x100ECB54, handle, c, hdr, k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8], k[9], k[10], k[11]);
-        ScriptCommand(0x100ECB68, handle, c, static_cast<int>(F<float>(this, 0x369)));   // both columns use the width at +0x369
+        ScriptCommand(0x100ECB68, handle, c, static_cast<int>(m_fColumnWidth1));   // both columns use the width of the first one
     }
-    for (int i = 0; i < 12; ++i) ScriptCommand(0x100ECB7C, handle, i, F<int>(this, 0x376 + i * 4));
+    for (int i = 0; i < 12; ++i) ScriptCommand(0x100ECB7C, handle, i, m_bRowInteraction[i]);
 }
 
 void InjectFontMenuPadHooks() {

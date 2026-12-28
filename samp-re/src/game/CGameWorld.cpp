@@ -11,7 +11,6 @@ namespace {
 using game::orig::ScriptCommand;
 using game::orig::UnprotectMemory;
 inline double D(float f) { return static_cast<double>(f); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline void NoTailCall() { volatile int keep = 0; (void)keep; }
 inline void DeviceShowCursor(int show) {
@@ -54,8 +53,8 @@ constexpr uintptr_t kAddScore = 0x100EC5F0;              // 0x0109 "ii"
 
 // 0x1009FEC0: puts back the GTA code that Unk_1009FFE0 removed, after m_65 frames.
 void CGame::Unk_1009FEC0() {
-    if (F<int>(this, 0x61)) return;
-    int& delay = F<int>(this, 0x65);
+    if (m_nCursorMode) return;
+    int& delay = m_nControlDelay;
     if (delay) {
         if (delay > 0) --delay;
         return;
@@ -81,7 +80,7 @@ void CGame::Unk_1009FEC0() {
 
 // 0x1009FFE0: 0: give control back (after b ? 0 : 10 frames), 1: camera mouse only, 2/3: cursor, 4: pad off.
 void CGame::Unk_1009FFE0(int mode, int b) {
-    int& cur = F<int>(this, 0x61);
+    int& cur = m_nCursorMode;
     switch (mode) {
     case 2:
         Nop5(0x541DF5);
@@ -116,7 +115,7 @@ void CGame::Unk_1009FFE0(int mode, int b) {
         break;
     case 0:
         if (!cur) return;
-        F<int>(this, 0x65) = b ? 0 : 10;
+        m_nControlDelay = b ? 0 : 10;
         DeviceShowCursor(0);
         cur = 0;
         break;
@@ -215,17 +214,17 @@ void CGame::SetClockFrozen(int running) {
     UnprotectMemory(0x52CF10, 1);
     if (static_cast<uint8_t>(running)) {
         G<uint8_t>(0x52CF10) = 0x56;
-        F<int>(this, 0x69) = 1;
+        m_bClockFrozen = 1;
     } else {
         G<uint8_t>(0x52CF10) = 0xC3;
-        F<int>(this, 0x69) = 0;
+        m_bClockFrozen = 0;
     }
 }
 
 // 0x100A0430
 void CGame::Unk_100A0430(int weather) {
     G<int>(0x00C81318) = weather;
-    if (!F<int>(this, 0x69)) {
+    if (!m_bClockFrozen) {
         G<int>(0x00C8131C) = weather;
         G<int>(0x00C81320) = weather;
     }
@@ -241,7 +240,7 @@ void CGame::Unk_100A0490() { G<uint8_t>(0x00BA6794) = 1; }
 
 // 0x100A04A0
 void CGame::Unk_100A04A0(int v) {
-    F<int>(this, 0x5D) = v;
+    m_nFpsLimit = v;
     UnprotectMemory(0xC1704C, 4);
     G<int>(0x00C1704C) = 200;
 }
@@ -280,12 +279,12 @@ void CGame::DisplayGameText(const char* text, int time, int style) {
 
 // 0x100A0630
 void CGame::Unk_100A0630() {
-    int& cp = F<int>(this, 0x31);
+    int& cp = m_nRaceCheckpoint;
     if (cp) {
         ScriptCommand(kDeleteCheckpoint, cp);
         cp = 0;
     }
-    F<int>(this, 0x29) = 0;
+    m_bRaceCheckpointEnabled = 0;
 }
 
 // ---- markers ----
@@ -317,7 +316,7 @@ uint8_t CGame::Unk_100A07B0() {
 
 // 0x100A07D0: draw distance (0x1011396C): 1250; 400 in an interior; otherwise 1250 − 2·z, but at least 700.
 void CGame::Unk_100A07D0() {
-    uint8_t* ped = samp::Cdecl<uint8_t*>(0x100B33D0);
+    CPedGta* ped = samp::Cdecl<CPedGta*>(0x100B33D0);
     float& dist = G<float>(0x1011396C);
     if (!ped) {
         dist = 1250.0f;
@@ -329,7 +328,7 @@ void CGame::Unk_100A07D0() {
         dist = 400.0f;
         return;
     }
-    double z = F<float>(F<uint8_t*>(ped, 0x14), 0x38);
+    double z = ped->matrix->pos.Z;
     double v = 1250.0f - (z + z);
     dist = static_cast<float>(v);
     if (v < 700.0f) dist = 700.0f;
@@ -388,7 +387,7 @@ void CGame::Unk_100A0C80() {
 }
 
 // 0x100A0CB0
-int CGame::Unk_100A0CB0(int a, int b) { return samp::Cdecl<int>(0x743C60, a, b); }
+CWeaponInfoGta* CGame::Unk_100A0CB0(int weapon, int skill) { return samp::Cdecl<CWeaponInfoGta*>(0x743C60, weapon, skill); }
 
 // 0x100A0CD0
 void CGame::SetGravity(float g) {
@@ -412,11 +411,11 @@ void CGame::Unk_100A0D30(int show) {
     UnprotectMemory(0x52CF10, 1);
     if (static_cast<uint8_t>(show)) {
         G<uint8_t>(0x52CF10) = 0x56;
-        F<int>(this, 0x69) = 1;
+        m_bClockFrozen = 1;
         std::memcpy(reinterpret_cast<void*>(0x859A6C), fmt, 10);
     } else {
         G<uint8_t>(0x52CF10) = 0xC3;
-        F<int>(this, 0x69) = 0;
+        m_bClockFrozen = 0;
         std::memset(reinterpret_cast<void*>(0x859A6C), 0, 10);
     }
 }
@@ -430,12 +429,12 @@ void CGame::Unk_100A0E10(int v) {
     G<int>(0xA4A474) = static_cast<uint8_t>(v);
 }
 
-// 0x100A0E30: clears the word at +0x30 in every entry of GTA's pool 0x96A7D8 (stride 0x3C).
+// 0x100A0E30: clears the flags of all GTA's entrances and exits.
 void CGame::Unk_100A0E30() {
-    uint8_t* pool = G<uint8_t*>(0x96A7D8);
-    uint8_t* base = *reinterpret_cast<uint8_t**>(pool);
-    int n = F<int>(pool, 8);
-    for (int i = 0; i < n; ++i) F<uint16_t>(base + i * 0x3C, 0x30) = 0;
+    CPoolGta* pool = G<CPoolGta*>(0x96A7D8);
+    auto* objects = static_cast<CEntryExitGta*>(pool->objects);
+    int n = pool->size;
+    for (int i = 0; i < n; ++i) objects[i].flags = 0;
 }
 
 // 0x100A0E80
@@ -455,7 +454,7 @@ uint32_t CGame::GetLoadedVehicleModelCount() {
 
 // 0x100A1020
 void CGame::Unk_100A1020(int v) {
-    if (F<int>(this, 0x69)) return;
+    if (m_bClockFrozen) return;
     G<int>(0x00B7CB84) = v & 0x3FFFFFFF;
     G<uint8_t>(0x101503F4) = 1;
 }
@@ -504,27 +503,27 @@ void RecreateCheckpointMarker(int& marker, VECTOR& pos) {
 }
 }
 
-// 0x100A16B0: race checkpoint: position +0x35, next one +0x41, marker +0x51.
-void CGame::SetRaceCheckpointMarker(VECTOR* pos, VECTOR* next) {
-    F<VECTOR>(this, 0x35) = *pos;
-    F<VECTOR>(this, 0x41) = *next;
-    int& marker = F<int>(this, 0x51);
-    if (marker) RecreateCheckpointMarker(marker, F<VECTOR>(this, 0x35));
+// 0x100A16B0: the checkpoint; it is shown in CGame::Unk_100A17F0.
+void CGame::SetCheckpoint(VECTOR* pos, VECTOR* size) {
+    m_checkpointPos = *pos;
+    m_checkpointSize = *size;
+    int& marker = m_nCheckpointMarker;
+    if (marker) RecreateCheckpointMarker(marker, m_checkpointPos);
 }
 
-// 0x100A1770: opcode 0x06D5: type +0x28, position +0x0C, next one +0x18, size +0x24, handle +0x31.
-void CGame::CreateCheckpoint() {
-    int& cp = F<int>(this, 0x31);
+// 0x100A1770: opcode 0x06D5.
+void CGame::CreateRaceCheckpoint() {
+    int& cp = m_nRaceCheckpoint;
     if (cp) {
         ScriptCommand(kDeleteCheckpoint, cp);
         cp = 0;
     }
-    F<int>(this, 0x29) = 0;
-    const VECTOR& p = F<VECTOR>(this, 0x0C);
-    const VECTOR& n = F<VECTOR>(this, 0x18);
-    ScriptCommand(kCreateCheckpoint, static_cast<int>(F<uint8_t>(this, 0x28)), D(p.X), D(p.Y), D(p.Z), D(n.X), D(n.Y), D(n.Z),
-                  D(F<float>(this, 0x24)), &cp);
-    F<int>(this, 0x29) = 1;
+    m_bRaceCheckpointEnabled = 0;
+    const VECTOR& p = m_raceCheckpointPos;
+    const VECTOR& n = m_raceCheckpointNext;
+    ScriptCommand(kCreateCheckpoint, static_cast<int>(m_byteRaceCheckpointType), D(p.X), D(p.Y), D(p.Z), D(n.X), D(n.Y), D(n.Z),
+                  D(m_fRaceCheckpointSize), &cp);
+    m_bRaceCheckpointEnabled = 1;
 }
 
 // 0x100A1990: sets money to zero (0x0109 with −money).
@@ -534,14 +533,14 @@ void CGame::Unk_100A1990() {
 }
 
 // 0x100A19D0
-void CGame::SetCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size) {
-    F<VECTOR>(this, 0x0C) = *pos;
-    F<VECTOR>(this, 0x18) = *next;
-    F<float>(this, 0x24) = size;
-    F<uint8_t>(this, 0x28) = type;
-    int& marker = F<int>(this, 0x2D);
-    if (marker) RecreateCheckpointMarker(marker, F<VECTOR>(this, 0x0C));
-    CreateCheckpoint();
+void CGame::SetRaceCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size) {
+    m_raceCheckpointPos = *pos;
+    m_raceCheckpointNext = *next;
+    m_fRaceCheckpointSize = size;
+    m_byteRaceCheckpointType = type;
+    int& marker = m_nRaceCheckpointMarker;
+    if (marker) RecreateCheckpointMarker(marker, m_raceCheckpointPos);
+    CreateRaceCheckpoint();
 }
 
 // 0x100A1AE0: current radio station (0..12) or −1.
@@ -567,7 +566,7 @@ float CGame::Unk_100A1B50() { return G<float>(0xB5FCC8); }
 
 // 0x100A1AA0: once the mission sound is loaded (0x03D0), play it (0x03D1).
 void CAudio::Unk_100A1AA0() {
-    int& state = F<int>(this, 0);
+    int& state = m_nState;
     if (state != 1) return;
     if (ScriptCommand(0x100EC9C8, state)) {
         ScriptCommand(0x100EC9DC, 1);
@@ -587,18 +586,18 @@ void CAudio::PlayRadioEvent(int v) {
 
 // 0x100A1B90: 0: stop, 1: flag, <1000: radio event, <2000: sound at a point (0x018C), otherwise a mission sound (0x03CF/0x03D7).
 void CAudio::PlaySound(int sound, float x, float y, float z) {
-    int& state = F<int>(this, 0);
+    int& state = m_nState;
     if (!sound) {
         if (state) {
             ScriptCommand(0x100EC9F0, 1);
             state = 0;
         }
         StopRadio();
-        F<uint8_t>(this, 4) = 0;
+        m_bPlaying = 0;
         return;
     }
     if (sound == 1) {
-        F<uint8_t>(this, 4) = 1;
+        m_bPlaying = 1;
         return;
     }
     if (sound < 1000) {
@@ -616,7 +615,7 @@ void CAudio::PlaySound(int sound, float x, float y, float z) {
 }
 
 // 0x100A1C70
-uint8_t CAudio::Unk_100A1C70() { return F<uint8_t>(this, 4); }
+uint8_t CAudio::Unk_100A1C70() { return m_bPlaying; }
 
 void InjectGameWorldHooks() {
     RH_METHOD("CGame::Unk_1009FEC0",             0x1009FEC0, &CGame::Unk_1009FEC0);
@@ -679,10 +678,10 @@ void InjectGameWorldHooks() {
     RH_METHOD("CGame::Unk_100A1490",             0x100A1490, &CGame::Unk_100A1490);
     RH_METHOD("CGame::Unk_100A14A0",             0x100A14A0, &CGame::Unk_100A14A0);
     RH_METHOD("CGame::Unk_100A1680",             0x100A1680, &CGame::Unk_100A1680);
-    RH_METHOD("CGame::SetRaceCheckpointMarker",  0x100A16B0, &CGame::SetRaceCheckpointMarker);
-    RH_METHOD("CGame::CreateCheckpoint",         0x100A1770, &CGame::CreateCheckpoint);
+    RH_METHOD("CGame::SetCheckpoint",            0x100A16B0, &CGame::SetCheckpoint);
+    RH_METHOD("CGame::CreateRaceCheckpoint",     0x100A1770, &CGame::CreateRaceCheckpoint);
     RH_METHOD("CGame::Unk_100A1990",             0x100A1990, &CGame::Unk_100A1990);
-    RH_METHOD("CGame::SetCheckpoint",            0x100A19D0, &CGame::SetCheckpoint);
+    RH_METHOD("CGame::SetRaceCheckpoint",        0x100A19D0, &CGame::SetRaceCheckpoint);
     RH_METHOD("CGame::GetRadioStation",          0x100A1AE0, &CGame::GetRadioStation);
     RH_METHOD("CGame::Unk_100A1B10",             0x100A1B10, &CGame::Unk_100A1B10);
     RH_METHOD("CGame::Unk_100A1B30",             0x100A1B30, &CGame::Unk_100A1B30);

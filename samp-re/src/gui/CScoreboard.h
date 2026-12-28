@@ -1,6 +1,11 @@
 #pragma once
 #include "../core/Base.h"
 
+namespace dxut {
+struct CDXUTDialog;
+struct CDXUTListBox;
+}
+
 // CScoreboard: the player list (Tab). Singleton samp::pScoreboard() (0x1026E894), ctor 0x1006E2C0, size 0x44.
 #pragma pack(push, 1)
 class CScoreboard {
@@ -16,14 +21,16 @@ public:
     float  m_fColumnPing;       // +0x28 [v] 0.265625
     float  m_fColumnName;       // +0x2C [v] 0.4375
     void*  m_pDevice;           // +0x30 [v]
-    void*  m_pDialog;           // +0x34 [v] CDXUTDialog
-    void*  m_pListBox;          // +0x38 [v] CDXUTListBox (3 columns)
+    dxut::CDXUTDialog*  m_pDialog;    // +0x34 [v]
+    dxut::CDXUTListBox* m_pListBox;   // +0x38 [v] 3 columns
     void*  m_pUnk3C;            // +0x3C
     int    m_nSortMode;         // +0x40 [v] 1 by nick, 2 by score
 
     CScoreboard* Construct(void* device);   // 0x1006E2C0
     void   Recalc();                        // 0x1006E1C0 centers it in the window
-    void   Create(void* dialog);            // 0x1006E340
+    void   GetRect(RECT* r);                // 0x1006E220 (WndProc.cpp)
+    void   Close(uint8_t restore);          // 0x1006E270 (D3DProxy.cpp)
+    void   Create(dxut::CDXUTDialog* dialog); // 0x1006E340
     void   ClickPlayer();                   // 0x1006E4A0 RPC 23 and close
     void   UpdateList();                    // 0x1006E5C0
     void   Draw();                          // 0x1006E960

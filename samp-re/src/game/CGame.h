@@ -4,10 +4,14 @@
 // the codes returned by CLocalPlayer::GetSpecialAction).
 #pragma once
 #include "../core/Base.h"
-#include "GameTypes.h"
+#include "GtaTypes.h"
 
+#pragma pack(push, 1)
 class CAudio {
 public:
+    int      m_nState;                        // +0x00
+    uint8_t  m_bPlaying;                      // +0x04
+
     CAudio* Construct();   // 0x1009F860 (+0 = 0, +4 byte = 0; size 5)
     // 0x100A1B90: plays a sound at a point (GTA sound id, coordinates)
     void PlaySound(int soundId, float x, float y, float z);   // 0x100A1B90 (game/CGameWorld.cpp)
@@ -16,6 +20,8 @@ public:
     void PlayRadioEvent(int v); // 0x100A1B70
     uint8_t Unk_100A1C70();     // 0x100A1C70
 };
+#pragma pack(pop)
+VALIDATE_SIZE(CAudio, 5);
 
 class CEntity; class CObject;
 // CCamera: wrapper around GTA's TheCamera (game/CCamera.cpp). ctor 0x1009F850, size 8.
@@ -45,9 +51,15 @@ public:
 VALIDATE_SIZE(CCamera, 8);
 
 // Methods common to all CEntity objects (samp's peds, vehicles, objects).
+#pragma pack(push, 1)
 class CEntity {
 public:
-    // Implemented in game/CEntity.cpp (0x1009E400–0x1009F730). Fields: +0x40 GTA entity, +0x44 script handle.
+    uintptr_t     m_vtable;                   // +0x00
+    PAD(_pad4, 0x3C);
+    CPhysicalGta* m_pGtaEntity;               // +0x40
+    int           m_nGtaHandle;               // +0x44 script handle
+
+    // Implemented in game/CEntity.cpp (0x1009E400–0x1009F730).
     void     GetMatrix(MATRIX4X4* m);                       // 0x1009E400
     void     SetMatrix(MATRIX4X4 m);                        // 0x1009E4B0 (0x40 bytes on the stack)
     void     UpdateRwFrame();                               // 0x1009E570
@@ -96,41 +108,46 @@ public:
     void     Unk_1009F5F0(MATRIX4X4 m);                     // 0x1009F5F0 SetMatrix, removing the entity from the world and adding it back
     void     ApplyMoveSpeed();                              // 0x1009F650
     int      Unk_1009F6D0();                                // 0x1009F6D0 in the world and not moving
-    uint32_t GtaHandle() { return *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(this) + 0x44); } // +0x44 script handle
-    // +0x40 is the GTA entity (gta_sa.exe's CEntity*). It isn't declared, so that the PADs in derived classes don't shift.
-    void*    GtaEntity() { return *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(this) + 0x40); }
-};
-
-// A weapon in one of the GTA ped's slots (CWeapon, 0x1C bytes).
-struct CWeaponSlot {
-    int type;          // +0x00
-    int state;         // +0x04  2 = reloading
-    int ammoInClip;    // +0x08
-    int totalAmmo;     // +0x0C
-    uint8_t _pad[0x0C];
-};
-VALIDATE_SIZE(CWeaponSlot, 0x1C);
-
-// The GTA ped (gta_sa.exe's CPed); we only need its weapon array.
-#pragma pack(push, 1)
-struct CPedGta {
-    uint8_t _pad0[0x5A0];
-    CWeaponSlot weapons[13];           // +0x5A0 [v] SendWeaponsUpdate
+    uint32_t GtaHandle() { return m_nGtaHandle; }
+    bool     IsGtaEntityValid() { return m_pGtaEntity && m_pGtaEntity->vtable != kPlaceableVtable; }
 };
 #pragma pack(pop)
-VALIDATE_OFFSET(CPedGta, weapons, 0x5A0);
+VALIDATE_SIZE(CEntity, 0x48);
 
 class CVehicle;
 #pragma pack(push, 1)
-struct AttachedObjectInfo;
 class CPlayerPed : public CEntity {
 public:
-    PAD(_pad0, 0x2A4);
-    CPedGta* m_pPed;                   // +0x2A4 [v]
-    PAD(_pad2a8, 0x2B0 - 0x2A8);
-    uint8_t  m_bytePlayerNumber;       // +0x2B0 [v] 0 = local player (used to pick the camera mode)
-    PAD(_pad2b1, 0x2D6 - 0x2B1);
-    int      m_nDanceStyle;            // +0x2D6 [v] 0..3 → SPECIAL_ACTION_DANCE1..4
+    int                m_bUsingCellphone;     // +0x48
+    int                m_bAttachedObjectUsed[10];  // +0x4C
+    AttachedObjectInfo m_attachedObjectInfo[10];  // +0x74
+    CObject*           m_pAttachedObject[10];  // +0x27C
+    CPedGta*           m_pPed;                // +0x2A4 [v]
+    int                m_nUnk2A8;             // +0x2A8
+    int                m_nUnk2AC;             // +0x2AC
+    uint8_t            m_bytePlayerNumber;    // +0x2B0 [v] 0 = local player (used to pick the camera mode)
+    PAD(_pad2B1, 0x8);
+    int                m_nParachuteObject;    // +0x2B9 script handle
+    int                m_nPissParticle;       // +0x2BD
+    int                m_nStuffType;          // +0x2C1 1 beer, 2 cigarette, 3 wine, 4 sprunk
+    int                m_nStuffObject;        // +0x2C5 script handle
+    int                m_nDrunkLevel;         // +0x2C9
+    int                m_nMarker;             // +0x2CD
+    PAD(_pad2D1, 0x1);
+    int                m_bDancing;            // +0x2D2
+    int                m_nDanceStyle;         // +0x2D6 [v] 0..3 → SPECIAL_ACTION_DANCE1..4
+    int                m_nDanceMove;          // +0x2DA
+    int                m_bCuffed;             // +0x2DE
+    int                m_bCarrying;           // +0x2E2
+    int                m_bUsingGoggles;       // +0x2E6
+    PAD(_pad2EA, 0x8);
+    int                m_bPissing;            // +0x2F2
+    uint8_t            m_bJumpDisabled;       // +0x2F6
+    uint8_t            m_bCrouchDisabled;     // +0x2F7
+    uint8_t            m_bSprintDisabled;     // +0x2F8
+    CObject*           m_pAimMarker;          // +0x2F9
+    BULLET_HIT_INFO    m_bulletHit;           // +0x2FD
+    int                m_bHasBulletHit;       // +0x329
 
     uint16_t GetKeys(uint16_t* lr, uint16_t* ud);   // 0x100AED40
     uint8_t  GetSpecialKey();   // 0x100AB360 // [~] bits 6-7 of byteWeapon
@@ -138,9 +155,10 @@ public:
     double   GetArmour();   // 0x100AB500 
     uint8_t  GetCurrentWeapon();   // 0x100AB3C0 
     float*   GetCameraAim();   // 0x100AB390 // [~] 6 float: front, source
+    CObject* GetAttachedObject(int slot);   // 0x10013330 (Util.cpp)
     float    GetAimZ();   // 0x100AD060 
     CWeaponSlot* GetCurrentWeaponSlot();   // 0x100AB8B0 
-    void*    GetGtaVehicle();   // 0x100AB770 
+    CVehicleGta* GetGtaVehicle();   // 0x100AB770
     uint8_t  GetVehicleSeatID();   // 0x100AB970 
     void*    GetTargetedEntity();   // 0x100AE6D0 [~]
     int      GetDrunkLevel();   // 0x100AD710 // [~] ID_STATS_UPDATE
@@ -337,6 +355,7 @@ public:
 
 };
 #pragma pack(pop)
+VALIDATE_SIZE(CPlayerPed, 0x32D);
 VALIDATE_OFFSET(CPlayerPed, m_pPed, 0x2A4);
 VALIDATE_OFFSET(CPlayerPed, m_bytePlayerNumber, 0x2B0);
 VALIDATE_OFFSET(CPlayerPed, m_nDanceStyle, 0x2D6);
@@ -344,13 +363,29 @@ VALIDATE_OFFSET(CPlayerPed, m_nDanceStyle, 0x2D6);
 #pragma pack(push, 1)
 class CVehicle : public CEntity {
 public:
-    PAD(_pad0, 0x4C);
-    void* m_pVehicle;                  // +0x4C [v] CVehicle GTA
-    PAD(_pad50, 0x64 - 0x50);
-    uint8_t  m_bShowMarker;            // +0x64 [v] SetVehicleParamsForPlayer: objective
-    uint32_t m_dwMarker;               // +0x65 [v] marker handle, cleared together with m_bShowMarker
-    PAD(_pad69, 0x7F - 0x69);
-    int   m_bUnk7F;                    // +0x7F [v] = 1 after SendUnoccupiedData
+    CVehicle*    m_pTrailer;                  // +0x48
+    CVehicleGta* m_pVehicle;                  // +0x4C [v]
+    int          m_nEngineParam;              // +0x50 SetVehicleParamsEx; -1 = not set
+    int          m_nLightsParam;              // +0x54
+    int          m_bInvulnerable;             // +0x58
+    int          m_nUnk5C;                    // +0x5C
+    int          m_bDoorsLocked;              // +0x60
+    uint8_t      m_bShowMarker;               // +0x64 [v] SetVehicleParamsForPlayer: objective
+    int          m_bMarkerShown;              // +0x65 [v] the objective marker has been created
+    uint32_t     m_dwDriverTimer;             // +0x69
+    int          m_bDriverTimerStarted;       // +0x6D
+    int          m_bInModShop;                  // +0x71
+    int          m_bTrainEngineOn;            // +0x75 [~]
+    uint8_t      m_byteColor1;                // +0x79
+    uint8_t      m_byteColor2;                // +0x7A
+    int          m_bColorChanged;             // +0x7B
+    int          m_bUnk7F;                    // +0x7F [v] = 1 after SendUnoccupiedData
+    int          m_nUnk83;                    // +0x83
+    int          m_bKeepModelLoaded;          // +0x87
+    int          m_bHasSiren;                 // +0x8B
+    void*        m_pPlateTexture;             // +0x8F IDirect3DTexture9*
+    char         m_szNumberPlate[33];         // +0x93
+    int          m_nMarker;                   // +0xB4
 
     float     GetHealth();   // 0x100B6A10
     CVehicle* GetTrailer();   // 0x100B7400
@@ -436,6 +471,7 @@ public:
     CVehicle* ScalarDelete(uint8_t flags);// 0x100B82B0
 };
 #pragma pack(pop)
+VALIDATE_SIZE(CVehicle, 0xB8);
 VALIDATE_OFFSET(CVehicle, m_pVehicle, 0x4C);
 VALIDATE_OFFSET(CVehicle, m_bShowMarker, 0x64);
 VALIDATE_OFFSET(CVehicle, m_bUnk7F, 0x7F);
@@ -443,12 +479,28 @@ VALIDATE_OFFSET(CVehicle, m_bUnk7F, 0x7F);
 #pragma pack(push, 1)
 class CGame {
 public:
-    CAudio*  m_pAudio;            // +0x00 [v] PlaySound when the class changes
-    CCamera* m_pCamera;           // +0x04 [v]
-    PAD(_pad8, 0x29 - 0x08);
-    int      m_nUnk29;            // +0x29 [v] cleared in CNetGame::ShutdownForRestart
-    PAD(_pad2d, 0x4D - 0x2D);
-    int      m_nUnk4D;            // +0x4D [v]
+    CAudio*  m_pAudio;                        // +0x00 [v] PlaySound when the class changes
+    CCamera* m_pCamera;                       // +0x04 [v]
+    CPlayerPed* m_pPlayerPed;                 // +0x08 ped of the local player
+    VECTOR   m_raceCheckpointPos;                 // +0x0C
+    VECTOR   m_raceCheckpointNext;                // +0x18
+    float    m_fRaceCheckpointSize;               // +0x24
+    uint8_t  m_byteRaceCheckpointType;            // +0x28
+    int      m_bRaceCheckpointEnabled;            // +0x29 [v] cleared in CNetGame::ShutdownForRestart
+    int      m_nRaceCheckpointMarker;             // +0x2D
+    int      m_nRaceCheckpoint;                   // +0x31 script handle
+    VECTOR   m_checkpointPos;             // +0x35
+    VECTOR   m_checkpointSize;            // +0x41
+    int      m_bCheckpointEnabled;        // +0x4D [v]
+    int      m_nCheckpointMarker;         // +0x51
+    int      m_nUnk55;                        // +0x55
+    int      m_bHeadMove;                     // +0x59 /headmove
+    int      m_nFpsLimit;                     // +0x5D
+    int      m_nCursorMode;                   // +0x61
+    int      m_nControlDelay;                 // +0x65 frames before control is given back
+    int      m_bClockFrozen;                  // +0x69
+    uint8_t  m_byteUnk6D;                     // +0x6D
+    uint8_t  m_bVehicleModelLoaded[212];      // +0x6E by model - 400
 
     CPlayerPed* FindPlayerPed()            { return samp::Thiscall<CPlayerPed*>(0x10001010, this); }
     int  GetLocalMoney();                  // 0x100A0860 ID_STATS_UPDATE
@@ -526,7 +578,7 @@ public:
     int    CreateWeaponPickup(int model, int ammo, float x, float y, float z);   // 0x100A0BA0
     int    Unk_100A0C40();                    // 0x100A0C40
     void   Unk_100A0C80();                    // 0x100A0C80 (unused)
-    int    Unk_100A0CB0(int a, int b);        // 0x100A0CB0
+    CWeaponInfoGta* Unk_100A0CB0(int weapon, int skill); // 0x100A0CB0 GTA's CWeaponInfo::GetWeaponInfo
     void   Unk_100A0D00(int v);               // 0x100A0D00 (unused)
     void   Unk_100A0E10(int v);               // 0x100A0E10
     void   Unk_100A0E30();                    // 0x100A0E30
@@ -541,9 +593,9 @@ public:
     void   Unk_100A1470(int v);               // 0x100A1470 (unused)
     int    Unk_100A1490();                    // 0x100A1490
     void   Unk_100A14A0();                    // 0x100A14A0
-    void   SetRaceCheckpointMarker(VECTOR* pos, VECTOR* next);   // 0x100A16B0
-    void   CreateCheckpoint();                // 0x100A1770
-    void   SetCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size); // 0x100A19D0
+    void   SetCheckpoint(VECTOR* pos, VECTOR* size); // 0x100A16B0
+    void   CreateRaceCheckpoint();            // 0x100A1770
+    void   SetRaceCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size); // 0x100A19D0
     int    GetRadioStation();                 // 0x100A1AE0 (unused)
     void   Unk_100A1B10(int v);               // 0x100A1B10
     void   Unk_100A1B30();                    // 0x100A1B30
@@ -555,8 +607,8 @@ public:
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CGame, m_pCamera, 0x04);
-VALIDATE_OFFSET(CGame, m_nUnk29, 0x29);
-VALIDATE_OFFSET(CGame, m_nUnk4D, 0x4D);
+VALIDATE_OFFSET(CGame, m_bRaceCheckpointEnabled, 0x29);
+VALIDATE_OFFSET(CGame, m_bCheckpointEnabled, 0x4D);
 
 namespace game::orig {
 // 0x100B3280: GTA's CWorld::ProcessLineOfSight (cdecl, 12 arguments).
@@ -592,23 +644,7 @@ template <typename... Args> int ScriptCommand(uintptr_t cmdAddr, Args... a) {
 inline constexpr uintptr_t kCmd_DisableMarker = 0x100E5958; // SCRIPT_COMMAND { 0x0164, "i" }
 
 // 0x100A6C70: pad state (keys) of the local player.
-#pragma pack(push, 1)
-struct PadState {
-    uint8_t _pad0[0x10];
-    int16_t f10;            // +0x10 [v] key for getting into the nearest vehicle (ProcessEnterNearestVehicle)
-    uint8_t _pad12[0x1E - 0x12];
-    int16_t f1E;            // +0x1E [v] leave the menu
-    int16_t f20;            // +0x20 [v] pick a menu row
-    uint8_t _pad22[2];
-    int16_t f24;            // +0x24
-    uint8_t _pad26[0x40 - 0x26];
-    int16_t f40;            // +0x40 [v] f10 in the previous frame
-    uint8_t _pad42[0x4E - 0x42];
-    int16_t f4E;            // +0x4E [v] f1E in the previous frame
-    int16_t f50;            // +0x50 [v] f20 in the previous frame
-};
-#pragma pack(pop)
-inline PadState* GetPadState() { return samp::Cdecl<PadState*>(0x100A6C70); }
+inline CPadGta* GetPadState() { return samp::Cdecl<CPadGta*>(0x100A6C70); }
 
 // 0x100A9C30: unprotects a page before patching gta_sa.exe (cdecl)
 inline void UnprotectMemory(uintptr_t addr, size_t size) { samp::Cdecl<void>(0x100A9C30, addr, size); }

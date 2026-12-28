@@ -4,9 +4,12 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/CConfig.h"
+#include "../gui/CChat.h"
 #include "../gui/CDialog.h"
 #include "../gui/CInput.h"
+#include "../gui/CObjectSelection.h"
 #include "../gui/CScoreboard.h"
+#include "../dxut/DXUT.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "../net/CLocalPlayer.h"
@@ -18,7 +21,6 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
 inline void* New(size_t n) { return samp::Cdecl<void*>(0x100C6B0A, n); }   // crt::New samp.dll
 inline void* Device() { return G<void*>(0x1026E888); }
@@ -59,7 +61,7 @@ void __cdecl InitSamp() {
     G<void*>(0x1026DD28) = *reinterpret_cast<void**>(0xC97C28);
     G<void*>(0x1026E888) = reinterpret_cast<void*>(static_cast<uintptr_t>(Game()->Unk_100A0C40()));   // IDirect3DDevice9
     void* stub = New(4);
-    if (stub) F<uintptr_t>(stub, 0) = samp::VA(0x100ED8C8);
+    if (stub) *static_cast<uintptr_t*>(stub) = samp::VA(0x100ED8C8);   // vtable
     *reinterpret_cast<void**>(0xC97C28) = stub;
     (*reinterpret_cast<long(__stdcall***)(void*, int)>(Device()))[0x30 / 4](Device(), 0);   // ShowCursor(FALSE)
     NewWithDevice(0x1026E8E4, 0x28, 0x1006B380);   // CFonts
@@ -71,9 +73,9 @@ void __cdecl InitSamp() {
     G<void*>(0x10140840) = samp::Cdecl<void*>(0x100C71BA, 1, 0x186A1);
     CConfig* cfg = samp::pConfig();
     if (cfg->GetIntValue("timestamp")) {
-        uint8_t* chat = G<uint8_t*>(0x1026E8C8);
-        F<uint8_t>(chat, 0xC) = 1;
-        F<int>(chat, 0x63DA) = 1;
+        CChat* chat = samp::pChat();
+        chat->m_bTimestamps = 1;
+        chat->m_bRedraw = 1;
     }
     if (samp::pConfig()->GetIntValue("pagesize"))
         samp::Thiscall<void>(0x10066B20, G<void*>(0x1026E8C8), samp::pConfig()->GetIntValue("pagesize"));   // CChat::SetPageSize
@@ -95,11 +97,12 @@ void __cdecl InitSamp() {
     NewWithDevice(0x1026E8A4, 8, 0x1006B440);           // CLabelRenderer
     NewWithDevice(0x1026E8A8, 0x117, 0x10071470);       // CObjectEdit
     NewPlain(0x1026E8AC, 6, 0x1006D290);                // CObjectSelection
-    m = New(0xA);                                       // CTextDrawSelection (trivial ctor)
+    m = New(sizeof(CTextDrawSelection));
     if (m) {
-        F<int>(m, 0) = 0;
-        F<uint16_t>(m, 8) = 0xFFFF;
-        F<int>(m, 4) = -1;
+        CTextDrawSelection* selection = static_cast<CTextDrawSelection*>(m);
+        selection->m_bEnabled = 0;
+        selection->m_nHoveredId = 0xFFFF;
+        selection->m_hoverColor = 0xFFFFFFFF;
     }
     G<void*>(0x1026E8B0) = m;
     NewWithDevice(0x1026E8E8, 0x24, 0x1006D240);        // holds the license plate textures
@@ -108,9 +111,9 @@ void __cdecl InitSamp() {
     samp::Cdecl<void>(0x100C5EB0);
     samp::Cdecl<void>(0x100689A0);                      // RegisterCommands
     // RwRenderStateSet goes through hook 0x100C4600 (remembers the state and overrides the fog).
-    uint8_t* engine = *reinterpret_cast<uint8_t**>(0xC97B24);
-    G<uintptr_t>(0x1026E908) = F<uintptr_t>(engine, 0x20);
-    F<uintptr_t>(engine, 0x20) = samp::VA(0x100C4600);
+    RwGlobals* engine = *reinterpret_cast<RwGlobals**>(0xC97B24);
+    G<uintptr_t>(0x1026E908) = engine->renderStateSet;
+    engine->renderStateSet = samp::VA(0x100C4600);
     Game()->Unk_100A04D0();
     Game()->SetClockFrozen(0);
     if (G<int>(0x1026DD30)) {   // debug mode
@@ -131,10 +134,10 @@ void __cdecl InitSamp() {
     if (!samp::Thiscall<uint8_t>(0x100655C0, samp::pConfig(), "multicore")) samp::pConfig()->SetIntValue("multicore", 1, 0);
     if (!samp::pConfig()->GetIntValue("multicore")) SetProcessAffinityMask(GetCurrentProcess(), 1);
     m = New(1);
-    if (m) F<uint8_t>(m, 0) = 0;
+    if (m) *static_cast<uint8_t*>(m) = 0;
     G<void*>(0x1026E8D4) = m;   // CAudioStream
     samp::Thiscall<void>(0x10065D10, m);
-    F<int>(Game(), 0x59) = samp::pConfig()->GetIntValue("disableheadmove") ? 0 : 1;
+    Game()->m_bHeadMove = samp::pConfig()->GetIntValue("disableheadmove") ? 0 : 1;
     G<int>(0x1026E8F8) = 1;
 }
 
@@ -232,17 +235,17 @@ void InjectSampInitHooks() {
 // ---- 0x100C5EB0: DXUT GUI dialogs ----
 namespace {
 // A new CDXUTDialog (0x1EA bytes): ctor, resource manager, callback, rectangle, background.
-uint8_t* NewDxutDialog(uintptr_t slot, uintptr_t callback, int w, int h) {
-    void* m = New(0x1EA);
-    uint8_t* d = m ? samp::Thiscall<uint8_t*>(0x1008C450, m) : nullptr;
-    G<uint8_t*>(slot) = d;
+dxut::CDXUTDialog* NewDxutDialog(uintptr_t slot, uintptr_t callback, int w, int h) {
+    void* m = New(sizeof(dxut::CDXUTDialog));
+    dxut::CDXUTDialog* d = m ? samp::Thiscall<dxut::CDXUTDialog*>(0x1008C450, m) : nullptr;
+    G<dxut::CDXUTDialog*>(slot) = d;
     samp::Thiscall<void>(0x100901B0, d, G<void*>(0x1026E968));      // Init(resource manager)
     samp::Thiscall<void>(0x100842B0, G<void*>(slot), samp::VA(callback), nullptr);   // SetCallback
-    d = G<uint8_t*>(slot);
-    F<int>(d, 0x116) = 0;
-    F<int>(d, 0x11A) = 0;
-    F<int>(d, 0x11E) = w;
-    F<int>(d, 0x122) = h;
+    d = G<dxut::CDXUTDialog*>(slot);
+    d->m_x = 0;
+    d->m_y = 0;
+    d->m_width = w;
+    d->m_height = h;
     return d;
 }
 inline void SetDialogBackground(uintptr_t slot, uint32_t c) {
@@ -272,23 +275,23 @@ void __cdecl CreateGuiDialogs() {
     DeleteDxutDialog(0x1026E97C);
     DeleteDxutDialog(0x1026E980);
 
-    uint8_t* d = NewDxutDialog(0x1026E970, 0x100C5E00, 640, 480);   // scoreboard
+    dxut::CDXUTDialog* d = NewDxutDialog(0x1026E970, 0x100C5E00, 640, 480);   // scoreboard
     SetDialogBackground(0x1026E970, 0x960A0A0A);
-    d = G<uint8_t*>(0x1026E970);
-    F<uint8_t>(d, 2) = 1;
-    F<uint8_t>(d, 1) = 1;
-    F<uint8_t>(d, 0x13) = 0;
+    d = G<dxut::CDXUTDialog*>(0x1026E970);
+    d->m_bMouseInput = true;
+    d->m_bKeyboardInput = true;
+    d->m_bVisible = false;
     if (void* sb = G<void*>(0x1026E894)) samp::Thiscall<void>(0x1006E340, sb, G<void*>(0x1026E970));   // CScoreboard::Create
 
     d = NewDxutDialog(0x1026E96C, 0x100C5DC0, *reinterpret_cast<int*>(0xC17044), *reinterpret_cast<int*>(0xC17048));   // input
-    F<uint8_t>(d, 2) = 1;
-    F<uint8_t>(d, 1) = 1;
+    d->m_bMouseInput = true;
+    d->m_bKeyboardInput = true;
 
     d = NewDxutDialog(0x1026E974, 0x100C5E30, 310, 40);   // class selection
     SetDialogBackground(0x1026E974, 0x960A0A0A);
-    F<uint8_t>(G<uint8_t*>(0x1026E974), 2) = 1;
-    F<uint8_t>(G<uint8_t*>(0x1026E974), 1) = 0;
-    F<uint8_t>(G<uint8_t*>(0x1026E974), 0x13) = 0;
+    G<dxut::CDXUTDialog*>(0x1026E974)->m_bMouseInput = true;
+    G<dxut::CDXUTDialog*>(0x1026E974)->m_bKeyboardInput = false;
+    G<dxut::CDXUTDialog*>(0x1026E974)->m_bVisible = false;
     samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 6, "<<", 10, 5, 90, 30, 0, 0, nullptr);      // dlg::AddButton
     samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 5, ">>", 110, 5, 90, 30, 0, 0, nullptr);
     samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 4, "Spawn", 210, 5, 90, 30, 0, 0, nullptr);
@@ -296,24 +299,24 @@ void __cdecl CreateGuiDialogs() {
     if (void* input = G<void*>(0x1026E8CC)) samp::Thiscall<void>(0x100690D0, input, G<void*>(0x1026E96C)); // CInput::CreateEditBox
 
     d = NewDxutDialog(0x1026E978, 0x100C5D30, 600, 300);   // server dialog
-    F<uint8_t>(d, 2) = 1;
-    F<uint8_t>(G<uint8_t*>(0x1026E978), 1) = 1;
+    d->m_bMouseInput = true;
+    G<dxut::CDXUTDialog*>(0x1026E978)->m_bKeyboardInput = true;
     SetDialogBackground(0x1026E978, 0xDC050505);
-    F<uint8_t>(G<uint8_t*>(0x1026E978), 0x13) = 0;
+    G<dxut::CDXUTDialog*>(0x1026E978)->m_bVisible = false;
     if (void* dlg = G<void*>(0x1026E898)) samp::Thiscall<void>(0x1006F2D0, dlg, G<void*>(0x1026E978));     // CDialog::Create
 
     d = NewDxutDialog(0x1026E97C, 0x100C5E90, 500, 160);
-    F<uint8_t>(d, 2) = 1;
-    F<uint8_t>(G<uint8_t*>(0x1026E97C), 1) = 1;
+    d->m_bMouseInput = true;
+    G<dxut::CDXUTDialog*>(0x1026E97C)->m_bKeyboardInput = true;
     SetDialogBackground(0x1026E97C, 0xDC050505);
-    F<uint8_t>(G<uint8_t*>(0x1026E97C), 0x13) = 0;
+    G<dxut::CDXUTDialog*>(0x1026E97C)->m_bVisible = false;
     if (void* o = G<void*>(0x1026E89C)) samp::Thiscall<void>(0x10070FB0, o, G<void*>(0x1026E97C));
 
     d = NewDxutDialog(0x1026E980, 0x100C5EA0, 500, 160);   // model download window
-    F<uint8_t>(d, 2) = 1;
-    F<uint8_t>(G<uint8_t*>(0x1026E980), 1) = 0;
+    d->m_bMouseInput = true;
+    G<dxut::CDXUTDialog*>(0x1026E980)->m_bKeyboardInput = false;
     SetDialogBackground(0x1026E980, 0xDC050505);
-    F<uint8_t>(G<uint8_t*>(0x1026E980), 0x13) = 0;
+    G<dxut::CDXUTDialog*>(0x1026E980)->m_bVisible = false;
     if (void* dw = G<void*>(0x1026E8A0)) samp::Thiscall<void>(0x1006A350, dw, G<void*>(0x1026E980));       // CDownloadWindow::Create
 
     if (!G<void*>(0x1026E984)) {   // cursor: a 32×32 A8R8G8B8 surface in system memory, loaded from mouse.png

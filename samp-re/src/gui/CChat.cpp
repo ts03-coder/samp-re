@@ -195,7 +195,7 @@ void CChat::WriteLog(int type, const char* text, const char* prefix) {
 }
 
 // 0x10067120
-void CChat::CreateScrollBar(void* dialog) {
+void CChat::CreateScrollBar(dxut::CDXUTDialog* dialog) {
     m_pDialog = dialog;
     if (!dialog) return;
     void* mem = samp::crt::New(dx::CDXUTScrollBar::kSize);
@@ -223,7 +223,7 @@ void CChat::RenderEntries() {
         return;
     }
     // The original walks a pointer to m_szPrefix of line pos, so index 0 is never shown.
-    ChatEntry* e = reinterpret_cast<ChatEntry*>(reinterpret_cast<uint8_t*>(this) + 0x132 + pos * sizeof(ChatEntry));
+    ChatEntry* e = &m_entries[pos];
     for (int line = 0;; ++line) {
         if (m_bTimestamps) {
             tm* t = _localtime32(&e->m_time);
@@ -263,8 +263,7 @@ void CChat::RenderEntries() {
 // line at its last space (if that is no more than 12 characters before the limit).
 // The shift copies 100 entries starting at [1], so it also takes the 0xFC bytes after the array (same as in the original).
 void CChat::AddEntry(int type, const char* text, const char* prefix, uint32_t textColor, uint32_t prefixColor) {
-    uint8_t* self = reinterpret_cast<uint8_t*>(this);
-    auto shift = [&] { std::memmove(self + 0x132, self + 0x22E, 0x189C * 4); };
+    auto shift = [&] { std::memmove(&m_entries[0], &m_entries[1], MAX_CHAT_MESSAGES * sizeof(ChatEntry)); };
     ChatEntry& last = m_entries[MAX_CHAT_MESSAGES - 1];
     shift();
     if (prefix && std::strlen(prefix) > 0x18) return;

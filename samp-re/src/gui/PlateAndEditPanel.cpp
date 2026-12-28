@@ -8,14 +8,16 @@
 #include "../game/CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../net/Pools.h"
 #include "CChat.h"
 #include "CFonts.h"
+#include "CLicensePlate.h"
 #include "CObjectEdit.h"
+#include "CObjectEditPanel.h"
 #include <cstring>
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 template <typename R = long, typename... A> inline R VCall(void* obj, size_t off, A... a) {
     return (*reinterpret_cast<R(__stdcall***)(void*, A...)>(obj))[off / 4](obj, a...);
@@ -37,157 +39,135 @@ inline long LoadSurfaceFromSurface(void* dst, void* dstPal, const RECT* dstRect,
 inline long AddSlider(void* dlg, int id, int x, int y, int w, int h, int min, int max, int value, int isDefault, void** out) {
     return samp::Thiscall<long>(0x10090810, dlg, id, x, y, w, h, min, max, value, isDefault, out);
 }
-inline uint8_t* GetControl(void* dlg, int id, int type) { return samp::Thiscall<uint8_t*>(0x10086B60, dlg, id, type); }
+inline dxut::CDXUTSlider* GetSlider(void* dlg, int id) { return samp::Thiscall<dxut::CDXUTSlider*>(0x10086B60, dlg, id, 5); }   // DXUT_CONTROL_SLIDER
 inline void OnRender(void* dlg, float t) { samp::Thiscall<long>(0x100901D0, dlg, t); }
 }
 
-// ---- CLicensePlate: +0 device, +4 ID3DXRenderToSurface, +8 the 128×32 target texture, +0xC its surface,
-// +0x10 D3DDISPLAYMODE (+0x1C format), +0x20 default texture ----
-class CLicensePlate {
-public:
-    CLicensePlate* Construct(void* device);   // 0x1006D240
-    void  Release();                          // 0x1006D040 (thunk 0x1006D270)
-    void  Init();                             // 0x1006D090
-    void* Create(const char* text);           // 0x1006D110
-    void  ReleaseThunk() { Release(); }       // 0x1006D270
-};
+// ---- CLicensePlate ----
 // 0x1006D040: releases the surfaces and textures (device lost/exit).
 void CLicensePlate::Release() {
-    for (size_t off : {size_t(0xC), size_t(8), size_t(4), size_t(0x20)}) {
-        if (void*& p = F<void*>(this, off)) {
-            ::Release(p);
-            p = nullptr;
+    for (void** p : {&m_pSurface, &m_pTexture, &m_pRenderToSurface, &m_pDefaultTexture}) {
+        if (*p) {
+            ::Release(*p);
+            *p = nullptr;
         }
     }
 }
 // 0x1006D090: 128×32 render target in the screen format, its surface, and an ID3DXRenderToSurface with a D16 depth buffer.
 void CLicensePlate::Init() {
-    void* dev = F<void*>(this, 0);
-    VCall(dev, 0x20, 0u, &F<uint8_t>(this, 0x10));   // GetDisplayMode
-    if (dx::CreateTexture(F<void*>(this, 0), 0x80, 0x20, 1, 1, F<uint32_t>(this, 0x1C), 0, &F<void*>(this, 8)) < 0) return;
-    VCall(F<void*>(this, 8), 0x48, 0u, &F<void*>(this, 0xC));   // GetSurfaceLevel
+    void* dev = m_pDevice;
+    VCall(dev, 0x20, 0u, &m_displayMode[0]);   // GetDisplayMode
+    if (dx::CreateTexture(m_pDevice, 0x80, 0x20, 1, 1, m_displayMode[3], 0, &m_pTexture) < 0) return;
+    VCall(m_pTexture, 0x48, 0u, &m_pSurface);   // GetSurfaceLevel
     uint32_t desc[8];   // D3DSURFACE_DESC: +0 format, +0x18 width, +0x1C height
-    VCall(F<void*>(this, 0xC), 0x30, static_cast<void*>(desc));
-    dx::CreateRenderToSurface(F<void*>(this, 0), desc[6], desc[7], desc[0], 1, 0x50, &F<void*>(this, 4));
+    VCall(m_pSurface, 0x30, static_cast<void*>(desc));
+    dx::CreateRenderToSurface(m_pDevice, desc[6], desc[7], desc[0], 1, 0x50, &m_pRenderToSurface);
 }
 // 0x1006D110: a plate: dark blue text on a light background, 64×32 texture with auto-generated mips (linear filter).
 void* CLicensePlate::Create(const char* text) {
-    void* dev = F<void*>(this, 0);
-    if (!dev || !Fonts() || !F<void*>(this, 4) || !F<void*>(this, 8) || !F<void*>(this, 0xC)) return nullptr;
+    void* dev = m_pDevice;
+    if (!dev || !Fonts() || !m_pRenderToSurface || !m_pTexture || !m_pSurface) return nullptr;
     void* tex = nullptr;
-    if (dx::CreateTexture(dev, 0x40, 0x20, 1, 0, F<uint32_t>(this, 0x1C), 0, &tex) < 0) return nullptr;
-    VCall(F<void*>(this, 4), 0x14, F<void*>(this, 0xC), static_cast<void*>(nullptr));   // BeginScene
-    VCall(F<void*>(this, 0), 0xAC, 0u, static_cast<void*>(nullptr), 3u, 0xFFBEB6A8u, 1.0f, 0u);   // Clear
+    if (dx::CreateTexture(dev, 0x40, 0x20, 1, 0, m_displayMode[3], 0, &tex) < 0) return nullptr;
+    VCall(m_pRenderToSurface, 0x14, m_pSurface, static_cast<void*>(nullptr));   // BeginScene
+    VCall(m_pDevice, 0xAC, 0u, static_cast<void*>(nullptr), 3u, 0xFFBEB6A8u, 1.0f, 0u);   // Clear
     Fonts()->DrawLabel(text, RECT{0, 3, 0x80, 0x20}, 0xEE444470);
-    VCall(F<void*>(this, 4), 0x18, 0u);   // EndScene
+    VCall(m_pRenderToSurface, 0x18, 0u);   // EndScene
     VCall(tex, 0x38, 2u);                 // SetAutoGenFilterType(LINEAR)
     void* dst = nullptr;
     VCall(tex, 0x48, 0u, &dst);
-    LoadSurfaceFromSurface(dst, nullptr, nullptr, F<void*>(this, 0xC), nullptr, nullptr, 3, 0);
+    LoadSurfaceFromSurface(dst, nullptr, nullptr, m_pSurface, nullptr, nullptr, 3, 0);
     ::Release(dst);
     return tex;
 }
 // 0x1006D240 — ctor(device).
 CLicensePlate* CLicensePlate::Construct(void* device) {
-    F<void*>(this, 0x20) = nullptr;
-    F<void*>(this, 0xC) = nullptr;
-    F<void*>(this, 8) = nullptr;
-    F<void*>(this, 4) = nullptr;
-    F<void*>(this, 0) = device;
+    m_pDefaultTexture = nullptr;
+    m_pSurface = nullptr;
+    m_pTexture = nullptr;
+    m_pRenderToSurface = nullptr;
+    m_pDevice = device;
     Init();
     return this;
 }
 
-// ---- CObjectEditPanel: +0 device, +4/+8 position, +0xC/+0x10 size 280×150, +0x14/+0x18 slider 210×30,
-// +0x1C step 38, +0x20 CDXUTDialog*, +0x24 visible ----
-class CObjectEditPanel {
-public:
-    CObjectEditPanel* Construct(void* device);   // 0x10070F70
-    void  SetDialog(void* dlg);                  // 0x10070FB0
-    void  UpdatePosition();                      // 0x10071130
-    RECT* GetRect(RECT* out);                    // 0x10071190
-    void  Show();                                // 0x100711C0
-    void  Hide();                                // 0x10071230
-    void  ApplySliders();                        // 0x10071240
-    void  DrawAxisIcons();                       // 0x100712F0
-    void  Draw();                                // 0x100713D0
-};
+// ---- CObjectEditPanel ----
 namespace objpanel {
 // 0x10071120: the panel's event handler (does nothing).
 int __stdcall OnEvent(int, int, void*) { return 0; }
 }
 CObjectEditPanel* CObjectEditPanel::Construct(void* device) {
-    F<void*>(this, 0) = device;
-    F<void*>(this, 0x20) = nullptr;
-    F<int>(this, 0x24) = 0;
-    F<int>(this, 0xC) = 0x118;
-    F<int>(this, 0x10) = 0x96;
-    F<int>(this, 0x14) = 0xD2;
-    F<int>(this, 0x18) = 0x1E;
-    F<int>(this, 0x1C) = 0x26;
+    m_pDevice = device;
+    m_pDialog = nullptr;
+    m_bVisible = 0;
+    m_width = 0x118;
+    m_height = 0x96;
+    m_sliderWidth = 0xD2;
+    m_sliderHeight = 0x1E;
+    m_nSliderStep = 0x26;
     return this;
 }
 // Three sliders, −100…100 (ids 30/32/34), filled with the color of their axis.
-void CObjectEditPanel::SetDialog(void* dlg) {
-    F<void*>(this, 0x20) = dlg;
+void CObjectEditPanel::SetDialog(dxut::CDXUTDialog* dlg) {
+    m_pDialog = dlg;
     if (!dlg) return;
     static const int ids[3] = {0x1E, 0x20, 0x22};
     static const float rgb[3][3] = {{0.6f, 0.6f, 0.8f}, {0.8f, 0.6f, 0.6f}, {0.6f, 0.8f, 0.6f}};
     int y = 0xA;
     for (int i = 0; i < 3; ++i) {
-        AddSlider(F<void*>(this, 0x20), ids[i], 0x32, y, F<int>(this, 0x14), F<int>(this, 0x18), -100, 100, 0, 0, nullptr);
-        uint8_t* ctl = GetControl(F<void*>(this, 0x20), ids[i], 5);   // DXUT_CONTROL_SLIDER
-        ctl[0x76] = 1;
-        float* c = &F<float>(ctl, 0x77);
+        AddSlider(m_pDialog, ids[i], 0x32, y, m_sliderWidth, m_sliderHeight, -100, 100, 0, 0, nullptr);
+        dxut::CDXUTSlider* slider = GetSlider(m_pDialog, ids[i]);
+        slider->m_bCustomButtonColor = true;
+        float* c = slider->m_buttonColor;
         c[0] = rgb[i][0];
         c[1] = rgb[i][1];
         c[2] = rgb[i][2];
         c[3] = 1.0f;
-        y += F<int>(this, 0x1C);
+        y += m_nSliderStep;
     }
 }
 // Bottom right corner of the client area (5 from the right, 10 from the bottom).
 void CObjectEditPanel::UpdatePosition() {
-    void* dlg = F<void*>(this, 0x20);
-    F<int>(dlg, 0x11E) = F<int>(this, 0xC);
-    F<int>(dlg, 0x122) = F<int>(this, 0x10);
+    dxut::CDXUTDialog* dlg = m_pDialog;
+    dlg->m_width = m_width;
+    dlg->m_height = m_height;
     RECT r;
     GetClientRect(Abs<HWND>(0xC97C1C), &r);
-    int x = r.right - F<int>(this, 0xC) - 5;
-    int y = r.bottom - F<int>(this, 0x10) - 10;
-    F<int>(this, 4) = x;
-    F<int>(this, 8) = y;
-    F<int>(F<void*>(this, 0x20), 0x116) = x;
-    F<int>(F<void*>(this, 0x20), 0x11A) = y;
+    int x = r.right - m_width - 5;
+    int y = r.bottom - m_height - 10;
+    m_x = x;
+    m_y = y;
+    m_pDialog->m_x = x;
+    m_pDialog->m_y = y;
 }
 RECT* CObjectEditPanel::GetRect(RECT* out) {
-    out->left = F<int>(this, 4);
-    out->right = F<int>(this, 0xC) + F<int>(this, 4);
-    out->top = F<int>(this, 8);
-    out->bottom = F<int>(this, 0x10) + F<int>(this, 8);
+    out->left = m_x;
+    out->right = m_width + m_x;
+    out->top = m_y;
+    out->bottom = m_height + m_y;
     return out;
 }
 // "Transform" title, font height + 4.
 void CObjectEditPanel::Show() {
     SIZE sz;
     Fonts()->MeasureText(&sz, reinterpret_cast<const char*>(samp::VA(0x100E6370)), 0);   // "Y"
-    std::strcpy(&F<char>(F<void*>(this, 0x20), 0x16), reinterpret_cast<const char*>(samp::VA(0x100EA6DC)));   // "Transform"
-    F<uint8_t>(F<void*>(this, 0x20), 0x14) = 1;
-    F<int>(F<void*>(this, 0x20), 0x126) = sz.cy + 4;
-    F<uint8_t>(F<void*>(this, 0x20), 0x13) = 1;
+    std::strcpy(m_pDialog->m_szCaption, reinterpret_cast<const char*>(samp::VA(0x100EA6DC)));   // "Transform"
+    m_pDialog->m_bCaption = true;
+    m_pDialog->m_nCaptionHeight = sz.cy + 4;
+    m_pDialog->m_bVisible = true;
     UpdatePosition();
-    F<int>(this, 0x24) = 1;
+    m_bVisible = 1;
 }
 void CObjectEditPanel::Hide() {
-    F<uint8_t>(F<void*>(this, 0x20), 0x13) = 0;
-    F<int>(this, 0x24) = 0;
+    m_pDialog->m_bVisible = false;
+    m_bVisible = 0;
 }
 // A non-zero slider moves the object along its axis by value × 0.001.
 void CObjectEditPanel::ApplySliders() {
-    if (!F<void*>(this, 0x20)) return;
+    if (!m_pDialog) return;
     static const int ids[3] = {0x1E, 0x20, 0x22};
     for (int axis = 0; axis < 3; ++axis) {
-        int v = F<int>(GetControl(F<void*>(this, 0x20), ids[axis], 5), 0x4D);
+        int v = GetSlider(m_pDialog, ids[axis])->m_nValue;
         if (v) ObjEdit()->Move(axis, static_cast<float>(v) * 0.001f);
     }
 }
@@ -197,22 +177,22 @@ void CObjectEditPanel::DrawAxisIcons() {
     if (!font) return;
     static const uint32_t colors[3] = {0xFF9999CC, 0xFFCC9999, 0xFF99CC99};
     RECT r;
-    r.left = F<int>(this, 4) + 0x19;
+    r.left = m_x + 0x19;
     r.right = r.left + 1;
-    r.top = F<int>(F<void*>(this, 0x20), 0x126) + F<int>(this, 8) + 0x1E;
+    r.top = m_pDialog->m_nCaptionHeight + m_y + 0x1E;
     r.bottom = r.top + 1;
     for (int axis = 0; axis < 3; ++axis) {
         if (axis) {
-            r.top += F<int>(this, 0x1C);
+            r.top += m_nSliderStep;
             r.bottom = r.top + 1;
         }
         dx::DrawText(font, nullptr, ObjEdit()->GetAxisIcon(axis), 1, &r, 0x105, colors[axis]);
     }
 }
 void CObjectEditPanel::Draw() {
-    if (!F<int>(this, 0x24)) return;
+    if (!m_bVisible) return;
     ApplySliders();
-    if (void* dlg = F<void*>(this, 0x20)) OnRender(dlg, 10.0f);
+    if (dxut::CDXUTDialog* dlg = m_pDialog) OnRender(dlg, 10.0f);
     DrawAxisIcons();
 }
 
@@ -277,10 +257,10 @@ int __cdecl SaveRenderTarget(void* dev, const char* file) {
     ::Release(copy);
     return 0;
 }
-// 0x10073830 / 0x10073840: CRemotePlayer: health (+0x1B0) and armour (+0x1AC).
-struct RemoteHp {
-    float GetHealth() { return F<float>(this, 0x1B0); }
-    float GetArmour() { return F<float>(this, 0x1AC); }
+// 0x10073830 / 0x10073840: CRemotePlayer: health and armour.
+struct RemoteHp : CRemotePlayer {
+    float GetHealth() { return m_fHealth; }
+    float GetArmour() { return m_fArmour; }
 };
 } // namespace d3dutil
 

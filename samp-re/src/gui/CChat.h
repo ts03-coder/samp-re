@@ -3,6 +3,10 @@
 #include "CFonts.h"
 #include <ctime>
 
+namespace dxut {
+struct CDXUTDialog;
+}
+
 // Minimal DXUT/D3DX wrappers that the chat needs.
 namespace dx {
 // Calls a COM interface method by its vtable offset (stdcall, this goes first).
@@ -82,7 +86,7 @@ public:
     uint8_t    m_bTimestamps;        // +0x000C [v]
     int        m_bLogEnabled;        // +0x000D [v]
     char       m_szLogPath[0x105];   // +0x0011 [v] chatlog.txt
-    void*      m_pDialog;            // +0x0116 [v] CDXUTDialog
+    dxut::CDXUTDialog* m_pDialog;    // +0x0116 [v]
     void*      m_pUnk11A;            // +0x011A
     dx::CDXUTScrollBar* m_pScrollBar;// +0x011E [v]
     uint32_t   m_textColor;          // +0x0122 [v] 0xFFFFFFFF
@@ -111,13 +115,15 @@ public:
     void   OnLostDevice();                                               // 0x10066A20
     void   UpdateScrollBar();                                            // 0x10066A80
     void   SetPageSize(int lines);                                       // 0x10066B20
+    void   ToggleMode();                                                 // 0x10060B50 (WndProc.cpp)
+    void   Scroll(int lines);                                            // 0x10066C40 (WndProc.cpp)
     void   PageUp();                                                     // 0x10066B50
     void   PageDown();                                                   // 0x10066BB0
     void   ScrollToBottom();                                             // 0x10066C10
     void   FilterInvalidChars(char* text);                               // 0x10066CA0
     void   RenderText(const char* text, RECT rect, uint32_t color);      // 0x10066CF0
     void   WriteLog(int type, const char* text, const char* prefix);     // 0x10067050
-    void   CreateScrollBar(void* dialog);                                // 0x10067120
+    void   CreateScrollBar(dxut::CDXUTDialog* dialog);                  // 0x10067120
     void   RenderEntries();                                              // 0x100671C0
     void   AddEntry(int type, const char* text, const char* prefix, uint32_t textColor, uint32_t prefixColor); // 0x10067460
     void   Draw();                                                       // 0x10067680

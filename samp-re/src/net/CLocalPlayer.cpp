@@ -347,7 +347,7 @@ void CLocalPlayer::SendBulletData(BULLET_HIT_INFO* hit) {
 
     if (m_pPed->GetCurrentWeapon() == 34 && !hit->pHitEntity) return; // a sniper shot that hits nothing isn't synced
 
-    if (uint8_t* ent = hit->pHitEntity) {
+    if (CEntityGta* ent = hit->pHitEntity) {
         CPlayerPool* pp = Pools()->m_pPlayer;
         CVehiclePool* vp = Pools()->m_pVehicle;
         CObjectPool* op = Pools()->m_pObject;
@@ -361,13 +361,13 @@ void CLocalPlayer::SendBulletData(BULLET_HIT_INFO* hit) {
                 hitType = BULLET_HIT_OBJECT; hitId = id;
             } else {
                 // Hit in the world: the offset is converted to world coordinates.
-                void* rwMatrix = *reinterpret_cast<void**>(ent + 0x14);
+                MATRIX4X4* rwMatrix = ent->matrix;
                 if (rwMatrix) {
                     VECTOR out{0, 0, 0};
                     game::orig::ProjectPoint(&out, rwMatrix, &hit->vecOffsets);
                     hit->vecOffsets = out;
                 } else {
-                    const VECTOR* pos = reinterpret_cast<const VECTOR*>(ent + 4);
+                    const VECTOR* pos = &ent->position;
                     hit->vecOffsets.X = pos->X + hit->vecOffsets.X;
                     hit->vecOffsets.Y = pos->Y + hit->vecOffsets.Y;
                     hit->vecOffsets.Z = pos->Z + hit->vecOffsets.Z;

@@ -1,4 +1,4 @@
-// CEntity: SA-MP's wrapper around a GTA entity (gta_sa.exe's CEntity/CPhysical, pointer at this+0x40).
+// CEntity: SA-MP's wrapper around a GTA entity (gta_sa.exe's CEntity/CPhysical).
 // Many methods in the original use inline assembly (mov edx, GTA address; call edx). Here they are
 // plain calls to gta_sa.exe functions by absolute address.
 #include "CGame.h"
@@ -11,23 +11,11 @@
 #include <cstring>
 
 namespace {
-constexpr uintptr_t kPlaceableVtbl = 0x863C40;   // the CPlaceable vtable means the entity is already destroyed
 constexpr float kFarAway = 100000.0f;            // 0x100EC4F4
 
-inline uint8_t* Gta(const CEntity* e) { return *reinterpret_cast<uint8_t* const*>(reinterpret_cast<const uint8_t*>(e) + 0x40); }
-inline bool Valid(const uint8_t* g) { return g && *reinterpret_cast<const uintptr_t*>(g) != kPlaceableVtbl; }
-template <typename T> inline T& F(uint8_t* p, size_t off) { return *reinterpret_cast<T*>(p + off); }
-inline float* GtaMatrix(uint8_t* g) { return F<float*>(g, 0x14); }   // CMatrix (RwMatrix + flags)
-inline void*& GtaRwObject(uint8_t* g) { return F<void*>(g, 0x18); }
-inline uint32_t& GtaFlags(uint8_t* g) { return F<uint32_t>(g, 0x1C); }
-inline uint16_t& GtaModel(uint8_t* g) { return F<uint16_t>(g, 0x22); }
-inline uint32_t& GtaPhysFlags(uint8_t* g) { return F<uint32_t>(g, 0x40); }
-inline VECTOR& GtaMoveSpeed(uint8_t* g) { return F<VECTOR>(g, 0x44); }
-inline VECTOR& GtaTurnSpeed(uint8_t* g) { return F<VECTOR>(g, 0x50); }
-inline void* GtaInWorld(uint8_t* g) { return F<void*>(g, 0xB4); }
 inline const VECTOR& LocalPedPos() { return *reinterpret_cast<const VECTOR*>(0x00B6F9CC); }
 inline float TimeStep() { return *reinterpret_cast<const float*>(0x00B7CB5C); }   // CTimer::ms_fTimeStep
-template <typename R = void, size_t Off, typename... A> R GtaVCall(uint8_t* g, A... a) {
+template <typename R = void, size_t Off, typename... A> R GtaVCall(CEntityGta* g, A... a) {
     auto vt = *reinterpret_cast<void***>(g);
     return reinterpret_cast<R(__thiscall*)(void*, A...)>(vt[Off / 4])(g, a...);
 }
@@ -40,62 +28,60 @@ inline int Unk_100B0B80(void* mi) { return samp::Cdecl<int>(0x100B0B80, mi); }
 inline float GetModelColRadius(int model) { return samp::Cdecl<float>(0x100B5AD0, model); }
 inline bool ProcessLineOfSight1(void* a, void* b, void* g) { return samp::Stdcall<bool>(0x100B5CA0, a, b, g); }
 inline bool ProcessLineOfSight2(void* a, void* b, void* g) { return samp::Stdcall<bool>(0x100B5CC0, a, b, g); }
-inline void MatrixComponentToAngle(float* m, int i, float* out) { samp::Cdecl<void>(0x100B4FA0, m, i, out); }
+inline void MatrixComponentToAngle(MATRIX4X4* m, int i, float* out) { samp::Cdecl<void>(0x100B4FA0, m, i, out); }
 
-void SetMoveSpeedRaw(uint8_t* g, const VECTOR& v) { GtaMoveSpeed(g) = v; }
 }
 
 // 0x1009E400: a copy of the GTA matrix (without the flags and padding fields).
 void CEntity::GetMatrix(MATRIX4X4* m) {
-    uint8_t* g = Gta(this);
-    if (!g || !GtaMatrix(g)) return;
-    const float* src = GtaMatrix(g);
-    m->right = {src[0], src[1], src[2]};
-    m->up = {src[4], src[5], src[6]};
-    m->at = {src[8], src[9], src[10]};
-    m->pos = {src[12], src[13], src[14]};
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!g || !g->matrix) return;
+    const MATRIX4X4* src = g->matrix;
+    m->right = src->right;
+    m->up = src->up;
+    m->at = src->at;
+    m->pos = src->pos;
 }
 
 // 0x1009E4B0
 void CEntity::SetMatrix(MATRIX4X4 m) {
-    uint8_t* g = Gta(this);
-    if (!g || !GtaMatrix(g)) return;
-    float* dst = GtaMatrix(g);
-    dst[0] = m.right.X; dst[1] = m.right.Y; dst[2] = m.right.Z;
-    dst[4] = m.up.X;    dst[5] = m.up.Y;    dst[6] = m.up.Z;
-    dst[8] = m.at.X;    dst[9] = m.at.Y;    dst[10] = m.at.Z;
-    dst[12] = m.pos.X;  dst[13] = m.pos.Y;  dst[14] = m.pos.Z;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!g || !g->matrix) return;
+    MATRIX4X4* dst = g->matrix;
+    dst->right = m.right;
+    dst->up = m.up;
+    dst->at = m.at;
+    dst->pos = m.pos;
 }
 
 // 0x1009E570 — CMatrix::UpdateRW + CEntity::UpdateRwFrame.
 void CEntity::UpdateRwFrame() {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
-    void* rw = GtaRwObject(g);
-    float* matrix = GtaMatrix(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
+    RwObject* rw = g->rwObject;
+    MATRIX4X4* matrix = g->matrix;
     if (!rw || !matrix) return;
-    uint8_t* frame = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(rw) + 4);
-    samp::Thiscall<void>(0x59AD70, matrix, frame + 0x10);
+    samp::Thiscall<void>(0x59AD70, matrix, &rw->frame->modelling);
     samp::Thiscall<void>(0x532B00, g);
 }
 
 // 0x1009E5D0
-void CEntity::GetMoveSpeedVector(VECTOR* v) { *v = GtaMoveSpeed(Gta(this)); }
+void CEntity::GetMoveSpeedVector(VECTOR* v) { *v = m_pGtaEntity->moveSpeed; }
 // 0x1009E600
-void CEntity::SetMoveSpeedVector(VECTOR v) { GtaMoveSpeed(Gta(this)) = v; }
+void CEntity::SetMoveSpeedVector(VECTOR v) { m_pGtaEntity->moveSpeed = v; }
 // 0x1009E720
-void CEntity::GetTurnSpeedVector(VECTOR* v) { *v = GtaTurnSpeed(Gta(this)); }
+void CEntity::GetTurnSpeedVector(VECTOR* v) { *v = m_pGtaEntity->turnSpeed; }
 // 0x1009E750
-void CEntity::SetTurnSpeedVector(VECTOR v) { GtaTurnSpeed(Gta(this)) = v; }
+void CEntity::SetTurnSpeedVector(VECTOR v) { m_pGtaEntity->turnSpeed = v; }
 
 // 0x1009E780
 void CEntity::Unk_1009E780() {
-    if (uint8_t* g = Gta(this)) samp::Thiscall<void>(0x542E20, g);
+    if (CPhysicalGta* g = m_pGtaEntity) samp::Thiscall<void>(0x542E20, g);
 }
 
 // 0x1009E7A0: GTA's result comes back in eax (as in the original's inline assembly).
 float CEntity::Unk_1009E7A0() {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return 0.0f;
     uint32_t bits = samp::Thiscall<uint32_t>(0x536BE0, g);
     float f;
@@ -105,17 +91,17 @@ float CEntity::Unk_1009E7A0() {
 
 // 0x1009E7E0
 void CEntity::Unk_1009E7E0(VECTOR* out) {
-    if (uint8_t* g = Gta(this)) samp::Thiscall<void>(0x534250, g, out);
+    if (CPhysicalGta* g = m_pGtaEntity) samp::Thiscall<void>(0x534250, g, out);
 }
 
 // 0x1009E810
 void CEntity::Unk_1009E810(void* arg) {
-    if (uint8_t* g = Gta(this)) samp::Thiscall<void>(0x534120, g, arg);
+    if (CPhysicalGta* g = m_pGtaEntity) samp::Thiscall<void>(0x534120, g, arg);
 }
 
 // 0x1009E840: changes the model, waiting up to 200 ms if it isn't loaded.
 int CEntity::SetModelIndex(int model) {
-    if (!Gta(this)) return 0;
+    if (!m_pGtaEntity) return 0;
     CGame* game = samp::pGame();
     int loaded = 0;
     if (!game->IsModelLoaded(model) && !GetModelInfoChecked(model)) {
@@ -134,21 +120,21 @@ int CEntity::SetModelIndex(int model) {
         }
         loaded = 1;
     }
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     GtaVCall<void, 0x20>(g);                 // DeleteRwObject
-    GtaModel(g) = static_cast<uint16_t>(model);
+    g->modelIndex = static_cast<uint16_t>(model);
     GtaVCall<void, 0x14>(g, model);          // SetModelIndex
     return loaded;
 }
 
 // 0x1009E920
-int CEntity::GetModelIndex() { return GtaModel(Gta(this)); }
+int CEntity::GetModelIndex() { return m_pGtaEntity->modelIndex; }
 
 // 0x1009E930: trains and trams are moved with opcode 0x07C7.
 void CEntity::Teleport(float x, float y, float z) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
-    uint16_t model = GtaModel(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
+    uint16_t model = g->modelIndex;
     if (model == 538 || model == 537 || model == 449) {
         game::orig::ScriptCommand(0x100EC4B4, GtaHandle(), static_cast<double>(x), static_cast<double>(y), static_cast<double>(z));
         return;
@@ -160,8 +146,8 @@ namespace {
 // The "viewer" matrix: the camera if the local player is in a vehicle or spectating, otherwise the player's ped.
 void GetViewerMatrix(CPlayerPed* ped, MATRIX4X4* out) {
     if (CNetGame* ng = samp::pNetGame()) {
-        uint8_t* lp = reinterpret_cast<uint8_t*>(ng->m_pPools->m_pPlayer->m_pLocalPlayer);
-        if (lp && (*reinterpret_cast<int*>(lp + 0x108) || *reinterpret_cast<int*>(lp + 0x1D0))) {
+        CLocalPlayer* lp = ng->m_pPools->m_pPlayer->m_pLocalPlayer;
+        if (lp && (lp->m_bIsSpectating || lp->m_bInRCMode)) {
             samp::pGame()->m_pCamera->GetMatrix(out);
             return;
         }
@@ -185,7 +171,7 @@ double CEntity::GetDistanceFromCamera() {
 
 // 0x1009EA80
 double CEntity::GetDistanceFromLocalPlayerPed() {
-    if (!Valid(Gta(this))) return kFarAway;
+    if (!IsGtaEntityValid()) return kFarAway;
     MATRIX4X4 m;
     GetMatrix(&m);
     const VECTOR& p = LocalPedPos();
@@ -219,11 +205,11 @@ double CEntity::GetDistanceFromPoint(float x, float y, float z) {
 
 // 0x1009EBF0: adds the entity to the world with zero speed and puts it back in its place.
 void CEntity::AddToWorld() {
-    uint8_t* g = Gta(this);
-    if (!Valid(g) || GtaInWorld(g)) return;
-    GtaMoveSpeed(Gta(this)) = {0, 0, 0};
-    GtaTurnSpeed(Gta(this)) = {0, 0, 0};
-    WorldAdd(Gta(this));
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid() || g->movingListNode) return;
+    m_pGtaEntity->moveSpeed = {0, 0, 0};
+    m_pGtaEntity->turnSpeed = {0, 0, 0};
+    WorldAdd(m_pGtaEntity);
     MATRIX4X4 m;
     GetMatrix(&m);
     Teleport(m.pos.X, m.pos.Y, m.pos.Z);
@@ -231,32 +217,32 @@ void CEntity::AddToWorld() {
 
 // 0x1009ECC0
 int CEntity::Unk_1009ECC0() {
-    uint8_t* g = Gta(this);
-    return Valid(g) && GtaInWorld(g) ? 1 : 0;
+    CPhysicalGta* g = m_pGtaEntity;
+    return IsGtaEntityValid() && g->movingListNode ? 1 : 0;
 }
 
 // 0x1009ECF0
 void CEntity::RemoveFromWorld() {
-    uint8_t* g = Gta(this);
-    if (Valid(g) && GtaInWorld(g)) WorldRemove(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (IsGtaEntityValid() && g->movingListNode) WorldRemove(g);
 }
 
 // 0x1009ED10: outside the world bounds: push it back in (speed ±0.2, up 0.1) and lift it by 0.04.
 int CEntity::EnforceWorldBoundries(float maxX, float minX, float maxY, float minY) {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return 0;
     MATRIX4X4 m;
     GetMatrix(&m);
-    VECTOR v = GtaMoveSpeed(Gta(this));
+    VECTOR v = m_pGtaEntity->moveSpeed;
     if (m.pos.X > maxX) {
         if (v.X != 0.0f) { v.X = -0.2f; v.Z = 0.1f; }
-        SetMoveSpeedRaw(Gta(this), v);
+        m_pGtaEntity->moveSpeed = v;
     } else if (m.pos.X < minX) {
         if (v.X != 0.0f) { v.X = 0.2f; v.Z = 0.1f; }
-        SetMoveSpeedRaw(Gta(this), v);
+        m_pGtaEntity->moveSpeed = v;
     } else if (m.pos.Y > maxY) {
         if (v.Y != 0.0f) { v.Y = -0.2f; v.Z = 0.1f; }
-        SetMoveSpeedRaw(Gta(this), v);
+        m_pGtaEntity->moveSpeed = v;
     } else if (m.pos.Y < minY) {
         if (v.Y != 0.0f) { v.Y = 0.2f; v.Z = 0.1f; }
         SetMoveSpeedVector(v);
@@ -270,7 +256,7 @@ int CEntity::EnforceWorldBoundries(float maxX, float minX, float maxY, float min
 
 // 0x1009EEB0
 int CEntity::IsOutsideBounds(float maxX, float minX, float maxY, float minY) {
-    if (!Gta(this)) return 0;
+    if (!m_pGtaEntity) return 0;
     MATRIX4X4 m;
     GetMatrix(&m);
     if (m.pos.X > maxX || m.pos.X < minX || m.pos.Y > maxY || m.pos.Y < minY) return 1;
@@ -279,35 +265,35 @@ int CEntity::IsOutsideBounds(float maxX, float minX, float maxY, float minY) {
 
 // 0x1009EF20 — bUsesCollision.
 void CEntity::SetUsesCollision(int v) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
-    if (v) GtaFlags(g) |= 1;
-    else GtaFlags(g) &= ~1u;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
+    if (v) g->flags |= 1;
+    else g->flags &= ~1u;
 }
 
 // 0x1009EF50
 int CEntity::Unk_1009EF50() {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return 1;
-    return GtaFlags(g) & 1;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return 1;
+    return g->flags & 1;
 }
 
 // 0x1009EF70
 void CEntity::SetVisible(int v) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
-    if (v) GtaFlags(g) &= 0x7FFFFFFD;
-    else GtaFlags(g) |= 0x80000002;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
+    if (v) g->flags &= 0x7FFFFFFD;
+    else g->flags |= 0x80000002;
 }
 
 // 0x1009EFB0
 void CEntity::SetFlag40000(int v) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
     if (v) {
-        GtaFlags(g) |= 0x40000;
+        g->flags |= 0x40000;
     } else {
-        GtaFlags(g) &= ~0x40000u;
+        g->flags &= ~0x40000u;
         auto vt = *reinterpret_cast<void***>(this);
         reinterpret_cast<void(__thiscall*)(CEntity*)>(vt[1])(this);
     }
@@ -315,48 +301,48 @@ void CEntity::SetFlag40000(int v) {
 
 // 0x1009EFF0
 void CEntity::SetFlags80400() {
-    uint8_t* g = Gta(this);
-    if (Valid(g)) GtaFlags(g) |= 0x80400;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (IsGtaEntityValid()) g->flags |= 0x80400;
 }
 
 // 0x1009F010
 void CEntity::SetFlag80000000() {
-    uint8_t* g = Gta(this);
-    if (Valid(g)) GtaFlags(g) |= 0x80000000;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (IsGtaEntityValid()) g->flags |= 0x80000000;
 }
 
 // 0x1009F030
 void CEntity::SetPhysicalFlag2000(int clear) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return;
-    if (!clear) GtaPhysFlags(g) |= 0x2000;
-    else GtaPhysFlags(g) &= ~0x2000u;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return;
+    if (!clear) g->physicalFlags |= 0x2000;
+    else g->physicalFlags &= ~0x2000u;
 }
 
 // 0x1009F070
 void CEntity::ClearPhysicalFlag8() {
-    if (uint8_t* g = Gta(this)) GtaPhysFlags(g) &= ~8u;
+    if (CPhysicalGta* g = m_pGtaEntity) g->physicalFlags &= ~8u;
 }
 
 // 0x1009F080
 void CEntity::Unk_1009F080(int v) {
-    uint8_t* g = Gta(this);
-    if (!g || !GtaRwObject(g) || !Valid(g)) return;
-    samp::Cdecl<void>(0x732B00, GtaRwObject(g), v);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!g || !g->rwObject || !IsGtaEntityValid()) return;
+    samp::Cdecl<void>(0x732B00, g->rwObject, v);
 }
 
 // 0x1009F0C0
 int CEntity::Unk_1009F0C0() {
-    uint8_t* g = Gta(this);
-    if (!g || !GtaRwObject(g) || !Valid(g)) return 0;
-    return *reinterpret_cast<int*>(static_cast<uint8_t*>(GtaRwObject(g)) + 0x38);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!g || !g->rwObject || !IsGtaEntityValid()) return 0;
+    return reinterpret_cast<RpAtomic*>(g->rwObject)->unk38;
 }
 
 // 0x1009F1E0: Euler angles of the GTA matrix in degrees (sign flipped).
 void CEntity::GetEulerRotation(float* x, float* y, float* z) {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return;
-    if (float* matrix = GtaMatrix(g)) samp::Thiscall<void>(0x59A840, matrix, x, y, z, 0x15);   // CMatrix::ConvertToEulerAngles
+    if (MATRIX4X4* matrix = g->matrix) samp::Thiscall<void>(0x59A840, matrix, x, y, z, 0x15);   // CMatrix::ConvertToEulerAngles
     *x = static_cast<float>(static_cast<double>(*x) * 57.2957763671875f * -1.0f);
     *y = static_cast<float>(static_cast<double>(*y) * 57.2957763671875f * -1.0f);
     *z = static_cast<float>(static_cast<double>(*z) * 57.2957763671875f * -1.0f);
@@ -364,9 +350,9 @@ void CEntity::GetEulerRotation(float* x, float* y, float* z) {
 
 // 0x1009F250
 void CEntity::Unk_1009F250(float* a, float* b, float* c) {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return;
-    float* matrix = GtaMatrix(g);
+    MATRIX4X4* matrix = g->matrix;
     if (!matrix) return;
     float t = 0.0f;
     MatrixComponentToAngle(matrix, 0, &t);
@@ -379,34 +365,34 @@ void CEntity::Unk_1009F250(float* a, float* b, float* c) {
 
 // 0x1009F2C0
 void CEntity::Unk_1009F2C0(int a, int b, int c, int d, int e, int f) {
-    if (uint8_t* g = Gta(this)) samp::Thiscall<void>(0x542A50, g, a, b, c, d, e, f);
+    if (CPhysicalGta* g = m_pGtaEntity) samp::Thiscall<void>(0x542A50, g, a, b, c, d, e, f);
 }
 
 // 0x1009F2F0
 void CEntity::Unk_1009F2F0(int v) {
-    if (uint8_t* g = Gta(this)) samp::Thiscall<void>(0x4F6420, g + 0x138, v, 0);
+    if (CPhysicalGta* g = m_pGtaEntity) samp::Thiscall<void>(0x4F6420, &static_cast<CVehicleGta*>(g)->audio, v, 0);
 }
 
 // 0x1009F320
 int CEntity::Unk_1009F320() {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return -1;
-    void* mi = GetModelInfoChecked(GtaModel(g));
+    void* mi = GetModelInfoChecked(g->modelIndex);
     if (!mi) return -1;
     return Unk_100B0B80(mi);
 }
 
 // 0x1009F350
 void* CEntity::GetRwObject() {
-    uint8_t* g = Gta(this);
-    return g ? GtaRwObject(g) : nullptr;
+    CPhysicalGta* g = m_pGtaEntity;
+    return g ? g->rwObject : nullptr;
 }
 
 // 0x1009F410
 void CEntity::DestroyRwObject() {
-    uint8_t* g = Gta(this);
-    void* rw = g ? GtaRwObject(g) : nullptr;
-    uint16_t model = GtaModel(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    void* rw = g ? g->rwObject : nullptr;
+    uint16_t model = g->modelIndex;
     if (model >= 400 && model <= 611 && rw) samp::Cdecl<void>(0x733160, rw);
     GtaVCall<void, 0x44>(g);
     if (rw) samp::Cdecl<void>(0x553260, g);
@@ -414,38 +400,38 @@ void CEntity::DestroyRwObject() {
 
 // 0x1009F4A0
 void CEntity::CreateRwObject() {
-    uint8_t* g = Gta(this);
-    if (g && GtaRwObject(g)) GtaVCall<void, 0x20>(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (g && g->rwObject) GtaVCall<void, 0x20>(g);
 }
 
 // 0x1009F4D0
-void CEntity::Unk_1009F4D0() { GtaVCall<void, 0x28>(Gta(this)); }
+void CEntity::Unk_1009F4D0() { GtaVCall<void, 0x28>(m_pGtaEntity); }
 
 // 0x1009F4F0: a line segment through the original's global CColLine (0x1014FD04).
 bool CEntity::Unk_1009F4F0(VECTOR* from, VECTOR* to, int v) {
-    uint8_t* g = Gta(this);
-    if (!Valid(g)) return false;
-    if (GetModelColRadius(GtaModel(g)) <= 0.0f) return false;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid()) return false;
+    if (GetModelColRadius(g->modelIndex) <= 0.0f) return false;
     auto* lineStart = reinterpret_cast<uint8_t*>(samp::VA(0x1014FD18));
     auto* lineEnd = reinterpret_cast<uint8_t*>(samp::VA(0x1014FD04));
     std::memcpy(lineStart, from, 0x14);
     std::memcpy(lineEnd, to, 0x14);
-    *reinterpret_cast<void**>(samp::VA(0x1014FD34)) = Gta(this);
+    *reinterpret_cast<void**>(samp::VA(0x1014FD34)) = m_pGtaEntity;
     uint8_t check = static_cast<uint8_t>(v);
-    if (check) return ProcessLineOfSight1(lineStart, lineEnd, Gta(this));
-    return ProcessLineOfSight2(lineStart, lineEnd, Gta(this));
+    if (check) return ProcessLineOfSight1(lineStart, lineEnd, m_pGtaEntity);
+    return ProcessLineOfSight2(lineStart, lineEnd, m_pGtaEntity);
 }
 
 // 0x1009F5D0
 bool CEntity::Unk_1009F5D0() {
-    uint8_t* g = Gta(this);
-    return g && g == *reinterpret_cast<uint8_t**>(0x00B7CD68);
+    CPhysicalGta* g = m_pGtaEntity;
+    return g && g == *reinterpret_cast<CPhysicalGta**>(0x00B7CD68);
 }
 
 // 0x1009F5F0 — Remove, SetMatrix, UpdateRwFrame, Add.
 void CEntity::Unk_1009F5F0(MATRIX4X4 m) {
-    uint8_t* g = Gta(this);
-    if (!g || !GtaMatrix(g)) return;
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!g || !g->matrix) return;
     GtaVCall<void, 0x0C>(g);
     SetMatrix(m);
     UpdateRwFrame();
@@ -454,12 +440,12 @@ void CEntity::Unk_1009F5F0(MATRIX4X4 m) {
 
 // 0x1009F650: moves the entity by one frame's worth of speed.
 void CEntity::ApplyMoveSpeed() {
-    uint8_t* g = Gta(this);
+    CPhysicalGta* g = m_pGtaEntity;
     if (!g) return;
     double step = TimeStep();
     MATRIX4X4 m;
     GetMatrix(&m);
-    const VECTOR& v = GtaMoveSpeed(Gta(this));
+    const VECTOR& v = m_pGtaEntity->moveSpeed;
     m.pos.X = static_cast<float>(step * v.X + m.pos.X);
     m.pos.Y = static_cast<float>(step * v.Y + m.pos.Y);
     m.pos.Z = static_cast<float>(step * v.Z + m.pos.Z);
@@ -468,9 +454,9 @@ void CEntity::ApplyMoveSpeed() {
 
 // 0x1009F6D0
 int CEntity::Unk_1009F6D0() {
-    uint8_t* g = Gta(this);
-    if (!Valid(g) || !GtaInWorld(g)) return 0;
-    const VECTOR& v = GtaMoveSpeed(g);
+    CPhysicalGta* g = m_pGtaEntity;
+    if (!IsGtaEntityValid() || !g->movingListNode) return 0;
+    const VECTOR& v = g->moveSpeed;
     return v.X == 0.0f && v.Y == 0.0f && v.Z == 0.0f ? 1 : 0;
 }
 

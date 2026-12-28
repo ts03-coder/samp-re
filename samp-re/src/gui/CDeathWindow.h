@@ -30,6 +30,7 @@ public:
 
     CDeathWindow* Construct(void* device);                                                  // 0x10069EE0
     void        ReleaseFonts();                                                             // 0x100693D0 (unused)
+    int         IsAuxFontInited();                                                          // 0x1006C570
     void        CreateAuxFonts();                                                           // 0x10069440
     void        PushBack();                                                                 // 0x100694B0 shift the entries up
     void        DrawOutlinedText(const char* text, RECT rect, uint32_t color, uint32_t format); // 0x100694D0

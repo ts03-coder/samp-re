@@ -6,28 +6,26 @@
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
 #include "../raknet/RakClient.h"
+#include "../dxut/DXUT.h"
 #include <cstdio>
 #include <cstring>
 
 namespace {
-inline int& I(void* obj, size_t off) { return *reinterpret_cast<int*>(static_cast<uint8_t*>(obj) + off); }
-inline uint8_t& B(void* obj, size_t off) { return *(static_cast<uint8_t*>(obj) + off); }
-inline char* DialogCaption(void* d) { return static_cast<char*>(d) + 0x16; }
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
 
 inline void SetEnabled(void* c, bool v) { dx::VCall<void, 0x38>(c, v); }
 inline void SetVisible(void* c, bool v) { dx::VCall<void, 0x40>(c, v); }
 inline void UpdateRects(void* c)        { dx::VCall<void, 0x4C>(c); }
 inline void OnInit(void* c)             { dx::VCall<void, 0x04>(c); }
-inline void* ListBoxConstruct(void* mem, void* dialog) { return samp::Thiscall<void*>(0x1008E680, mem, dialog); }
+inline dxut::CDXUTListBox* ListBoxConstruct(void* mem, void* dialog) { return samp::Thiscall<dxut::CDXUTListBox*>(0x1008E680, mem, dialog); }
 inline void RemoveAllItems(void* l) { samp::Thiscall<void>(0x1008C0E0, l); }
 inline void AddItem(void* l, const char* text, void* data, uint32_t color) { samp::Thiscall<void>(0x1008A0E0, l, text, data, color); }
 inline void SetItemColumn(void* l, int row, int col, const char* text) { samp::Thiscall<void>(0x100886F0, l, row, col, text); }
-inline uint8_t* GetItem(void* l, int index) { return samp::Thiscall<uint8_t*>(0x1008A2B0, l, index); }
+inline dxut::DXUTListBoxItem* GetItem(void* l, int index) { return samp::Thiscall<dxut::DXUTListBoxItem*>(0x1008A2B0, l, index); }
 inline void SelectItem(void* l, int index) { samp::Thiscall<void>(0x1008A2E0, l, index); }
 inline void OnRender(void* d, float t) { samp::Thiscall<void>(0x100901D0, d, t); }
 inline void BlendColorInit(void* c, uint32_t a, uint32_t b, uint32_t h) { samp::Thiscall<void>(0x10085D00, c, a, b, h); }
-inline void* Element0Texture(void* control) { return **reinterpret_cast<uint8_t***>(static_cast<uint8_t*>(control) + 0x20) + 0x1C; }
+inline dxut::DXUTBlendColor* Element0Texture(dxut::CDXUTControl* control) { return &control->m_Elements.m_pData[0]->TextureColor; }
 
 void* Fonts() { return samp::Var<void*>(samp::addr::pFonts); }
 SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) { return samp::Thiscall<SIZE*>(0x1006AB40, Fonts(), out, text, format); }
@@ -135,24 +133,24 @@ CDownloadWindow* CDownloadWindow::Construct(void* device) {
 
 // 0x10069FF0
 void CDownloadWindow::Recalc() {
-    I(m_pDialog, 0x11E) = m_width;
-    I(m_pDialog, 0x122) = m_height;
+    m_pDialog->m_width = m_width;
+    m_pDialog->m_height = m_height;
     RECT r;
     GetClientRect(GameWindow(), &r);
     int x = r.right / 2 - m_width / 2;
     int y = r.bottom / 2 - m_height / 2;
     m_x = x;
     m_y = y;
-    I(m_pDialog, 0x116) = x;
-    I(m_pDialog, 0x11A) = y;
-    m_listHeight = m_height - I(m_pDialog, 0x126);
+    m_pDialog->m_x = x;
+    m_pDialog->m_y = y;
+    m_listHeight = m_height - m_pDialog->m_nCaptionHeight;
     SIZE s;
     MeasureText(&s, "Y", 0);
-    I(m_pListBox, 8) = 2;
-    I(m_pListBox, 0xC) = s.cy + 2;
+    m_pListBox->m_x = 2;
+    m_pListBox->m_y = s.cy + 2;
     UpdateRects(m_pListBox);
-    I(m_pListBox, 0x14) = m_listHeight - s.cy - 4;
-    I(m_pListBox, 0x10) = m_width - 4;
+    m_pListBox->m_height = m_listHeight - s.cy - 4;
+    m_pListBox->m_width = m_width - 4;
     UpdateRects(m_pListBox);
 }
 
@@ -170,12 +168,12 @@ void CDownloadWindow::Show(int total) {
     m_nTotal = total;
     SIZE s;
     MeasureCaption(&s, "Y", 0);
-    std::strcpy(DialogCaption(m_pDialog), "Updating models..");
-    B(m_pDialog, 0x14) = 1;              // title
-    I(m_pDialog, 0x126) = s.cy + 4;      // title height
-    B(m_pDialog, 1) = 0;
-    B(m_pDialog, 2) = 0;
-    B(m_pDialog, 0x13) = 1;              // visible
+    std::strcpy(m_pDialog->m_szCaption, "Updating models..");
+    m_pDialog->m_bCaption = true;
+    m_pDialog->m_nCaptionHeight = s.cy + 4;
+    m_pDialog->m_bKeyboardInput = false;
+    m_pDialog->m_bMouseInput = false;
+    m_pDialog->m_bVisible = true;
     if (m_pListBox) {
         SetVisible(m_pListBox, true);
         SetEnabled(m_pListBox, true);
@@ -190,7 +188,7 @@ void CDownloadWindow::Draw() {
     if (m_pDialog) OnRender(m_pDialog, 10.0f);
     RECT r;
     GetRect(&r);
-    int top = r.top + I(m_pDialog, 0x126) + 3;
+    int top = r.top + m_pDialog->m_nCaptionHeight + 3;
     int left = r.left + 16;
     for (int i = 0; i < m_nColumns; ++i) {
         FontsDrawText(m_headers[i], RECT{left, top, r.right, r.bottom}, 0xFFA9C4E4);
@@ -199,25 +197,25 @@ void CDownloadWindow::Draw() {
 }
 
 // 0x1006A350
-void CDownloadWindow::Create(void* dialog) {
+void CDownloadWindow::Create(dxut::CDXUTDialog* dialog) {
     m_pDialog = dialog;
     if (!dialog) return;
-    void* mem = samp::crt::New(0x158);
+    void* mem = samp::crt::New(sizeof(dxut::CDXUTListBox));
     m_pListBox = mem ? ListBoxConstruct(mem, m_pDialog) : nullptr;
     dx::DialogAddControl(m_pDialog, m_pListBox);
-    I(m_pListBox, 8) = 2;
-    I(m_pListBox, 0xC) = 2;
+    m_pListBox->m_x = 2;
+    m_pListBox->m_y = 2;
     UpdateRects(m_pListBox);
-    I(m_pListBox, 0x14) = m_height - 0x23;
-    I(m_pListBox, 0x10) = m_width - 4;
+    m_pListBox->m_height = m_height - 0x23;
+    m_pListBox->m_width = m_width - 4;
     UpdateRects(m_pListBox);
     OnInit(m_pListBox);
     BlendColorInit(Element0Texture(m_pListBox), 0xC8FFFFFF, 0xC8808080, 0);
     SetEnabled(m_pListBox, false);
     SetVisible(m_pListBox, false);
-    I(m_pListBox, 0x4D) = 2;
-    I(m_pListBox, 0x51) = m_columnWidths[0];
-    I(m_pListBox, 0x55) = m_columnWidths[1];
+    m_pListBox->m_nColumns = 2;
+    m_pListBox->m_ColumnWidth[0] = m_columnWidths[0];
+    m_pListBox->m_ColumnWidth[1] = m_columnWidths[1];
 }
 
 // 0x1006A530
@@ -254,7 +252,7 @@ void CDownloadWindow::UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint
         std::snprintf(text, sizeof(text), "0x%X", id);
         SetItemColumn(m_pListBox, e->m_nRow, 0, text);
         SelectItem(m_pListBox, e->m_nRow);
-        GetItem(m_pListBox, e->m_nRow)[0x29D] = 1;
+        GetItem(m_pListBox, e->m_nRow)->bNoHighlight = true;
         delta = done;
     } else {
         e = static_cast<DownloadEntry*>(static_cast<uint32_t>(index) < m_entries.m_nCount ? m_entries.m_pData[index] : nullptr);
@@ -291,13 +289,13 @@ void CDownloadWindow::UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint
     if (m_nTotal > 0) {
         std::snprintf(caption, sizeof(caption), "Updating models.. [%d/%d] (%.2f KB/s)", m_nCompleted, m_nTotal,
                       static_cast<double>(m_fSpeed));
-        std::strcpy(DialogCaption(m_pDialog), caption);
+        std::strcpy(m_pDialog->m_szCaption, caption);
     }
 }
 
 // 0x1006A960
 void CDownloadWindow::Hide() {
-    B(m_pDialog, 0x13) = 0;
+    m_pDialog->m_bVisible = false;
     m_bEnabled = 0;
     Clear();
     m_nCompleted = 0;

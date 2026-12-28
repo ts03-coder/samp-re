@@ -1,10 +1,7 @@
 // The samp.saa archive (samp.dll 0x10060300–0x10060580, 0x10063C80–0x10065490). DllMain opens it
 // (in bin/samp.dll that call is NOPed out, see main/SampInit.cpp). GTA's files are served through FindFile/GetData (archive/FileHooks).
 //   Streams: CAbstractStream 0x100E99E4, CFileStream 0x100E9A24 (FILE* from samp's CRT), CMemoryStream 0x100E9A04.
-//   CArchiveFS 0x100E9A50 (base class CArchiveSAA2 0x100E970C, the old "SAA2" format; its methods are overridden):
-//     +0x13 is open, +0x14 stream, +0x18 index is loaded, +0x19 header (0xF8 bytes; +0x111 version ^ +0x115),
-//     +0x119 half of the header size (0x78), +0x11D entries of 8 bytes, +0x91D tree root (16-byte nodes),
-//     +0x92D mask (0 if the signature is wrong), +0x931 number of entries (0x100).
+//   CArchiveFS 0x100E9A50 (base class CArchiveSAA2 0x100E970C, the old "SAA2" format; its methods are overridden).
 //   Index: the last 0x80 bytes of the file are an RSA signature over a SHA1 (CryptoAPI, container "SAMP"); entries use XTEA.
 //   SHA1 0x10063360–0x10063BB0 is Paul E. Jones' class (sha1.cpp), see archive/Sha1.cpp.
 #include "../Globals.h"
@@ -14,7 +11,6 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename R = long, typename... A> inline R VThis(void* obj, size_t off, A... a) {
     return (*reinterpret_cast<R(__thiscall***)(void*, A...)>(obj))[off / 4](obj, a...);
 }
@@ -38,11 +34,14 @@ inline uint32_t RoundUp800(uint32_t n) { return (n & 0x7FF) ? n + (0x800 - (n & 
 }
 
 // ---------------------------------------------------------------- streams
+#pragma pack(push, 1)
 struct CAbstractStream {
-    CAbstractStream* CAbstractStream_Construct() { F<uintptr_t>(this, 0) = samp::VA(0x100E99E4); return this; }   // 0x10063C80
-    void CAbstractStream_Destruct() { F<uintptr_t>(this, 0) = samp::VA(0x100E99E4); }                               // 0x10063C90
+    uintptr_t m_vtable;   // +0x00
+
+    CAbstractStream* CAbstractStream_Construct() { m_vtable = samp::VA(0x100E99E4); return this; }   // 0x10063C80
+    void CAbstractStream_Destruct() { m_vtable = samp::VA(0x100E99E4); }                               // 0x10063C90
     CAbstractStream* CAbstractStream_ScalarDelete(uint8_t flags) {                                                  // 0x10063CF0
-        F<uintptr_t>(this, 0) = samp::VA(0x100E99E4);
+        m_vtable = samp::VA(0x100E99E4);
         if (flags & 1) samp::crt::Delete(this);
         return this;
     }
@@ -50,11 +49,14 @@ struct CAbstractStream {
     size_t CAbstractStream_WriteElems(const void* buf, size_t size, size_t count) { return VThis<size_t>(this, 0x10, buf, size * count); }   // 0x10063CC0
     int CAbstractStream_SeekSet(long pos) { return VThis<int>(this, 0x18, pos, 0); }                                                         // 0x10063CE0
 };
-// CFileStream: +4 FILE*.
+VALIDATE_SIZE(CAbstractStream, 0x4);
 struct CFileStream {
+    uintptr_t m_vtable;   // +0x00
+    void*     m_pFile;    // +0x04 FILE
+
     // 0x10063D10: open. access: 0 "r", 1 "w", 2 "r+", 3 "a"; type: 0 text, 1 binary.
     bool CFileStream_Open(const char* path, int type, int access) {
-        if (F<void*>(this, 4)) VThis<void>(this, 0x28);   // Close
+        if (m_pFile) VThis<void>(this, 0x28);   // Close
         char mode[4] = {};
         int n = 0;
         switch (access) {
@@ -66,35 +68,35 @@ struct CFileStream {
         }
         if (type == 0) mode[n] = 't';
         else if (type == 1) mode[n] = 'b';
-        F<void*>(this, 4) = crt::fopen(path, mode);
-        return F<void*>(this, 4) != nullptr;
+        m_pFile = crt::fopen(path, mode);
+        return m_pFile != nullptr;
     }
     CFileStream* CFileStream_Construct(const char* path, int type, int access) {   // 0x10064A00
-        F<void*>(this, 4) = nullptr;
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A24);
+        m_pFile = nullptr;
+        m_vtable = samp::VA(0x100E9A24);
         samp::Thiscall<bool>(0x10063D10, this, path, type, access);   // CFileStream::Open
         return this;
     }
-    bool CFileStream_IsOpen() { return F<void*>(this, 4) != nullptr; }                                                   // 0x10064A60
+    bool CFileStream_IsOpen() { return m_pFile != nullptr; }                                                   // 0x10064A60
     void CFileStream_Close() {                                                                                           // 0x10064A70
-        if (F<void*>(this, 4)) {
-            crt::fclose(F<void*>(this, 4));
-            F<void*>(this, 4) = nullptr;
+        if (m_pFile) {
+            crt::fclose(m_pFile);
+            m_pFile = nullptr;
         }
     }
-    size_t CFileStream_Read(void* buf, size_t len) { return crt::fread(buf, 1, len, F<void*>(this, 4)); }                // 0x10064A90
-    size_t CFileStream_ReadElems(void* buf, size_t s, size_t n) { return crt::fread(buf, s, n, F<void*>(this, 4)); }     // 0x10064AB0
-    size_t CFileStream_Write(const void* buf, size_t len) { return crt::fwrite(buf, 1, len, F<void*>(this, 4)); }        // 0x10064AD0
-    size_t CFileStream_WriteElems(const void* b, size_t s, size_t n) { return crt::fwrite(b, s, n, F<void*>(this, 4)); } // 0x10064AF0
-    int CFileStream_Seek(long off, int origin) { return crt::fseek(F<void*>(this, 4), off, origin); }                    // 0x10064B10
-    long CFileStream_Tell() { return crt::ftell(F<void*>(this, 4)); }                                                    // 0x10064B30
+    size_t CFileStream_Read(void* buf, size_t len) { return crt::fread(buf, 1, len, m_pFile); }                // 0x10064A90
+    size_t CFileStream_ReadElems(void* buf, size_t s, size_t n) { return crt::fread(buf, s, n, m_pFile); }     // 0x10064AB0
+    size_t CFileStream_Write(const void* buf, size_t len) { return crt::fwrite(buf, 1, len, m_pFile); }        // 0x10064AD0
+    size_t CFileStream_WriteElems(const void* b, size_t s, size_t n) { return crt::fwrite(b, s, n, m_pFile); } // 0x10064AF0
+    int CFileStream_Seek(long off, int origin) { return crt::fseek(m_pFile, off, origin); }                    // 0x10064B10
+    long CFileStream_Tell() { return crt::ftell(m_pFile); }                                                    // 0x10064B30
     void CFileStream_Destruct() {                                                                                        // 0x10064B60
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A24);
-        if (F<void*>(this, 4)) {
-            crt::fclose(F<void*>(this, 4));
-            F<void*>(this, 4) = nullptr;
+        m_vtable = samp::VA(0x100E9A24);
+        if (m_pFile) {
+            crt::fclose(m_pFile);
+            m_pFile = nullptr;
         }
-        F<uintptr_t>(this, 0) = samp::VA(0x100E99E4);
+        m_vtable = samp::VA(0x100E99E4);
     }
     CFileStream* CFileStream_ScalarDelete(uint8_t flags) {                                                               // 0x10064B40
         samp::Thiscall<void>(0x10064B60, this);   // ~CFileStream
@@ -102,51 +104,56 @@ struct CFileStream {
         return this;
     }
 };
-// CMemoryStream: +4 data, +8 position, +0xC size, +0x10 owns its copy.
+VALIDATE_SIZE(CFileStream, 0x8);
 struct CMemoryStream {
+    uintptr_t m_vtable;     // +0x00
+    uint8_t*  m_pData;      // +0x04
+    size_t    m_nPosition;  // +0x08
+    size_t    m_nSize;      // +0x0C
+    uint8_t   m_bOwnsData;  // +0x10
+
     CMemoryStream* CMemoryStream_Construct(const void* data, size_t size, uint8_t copy) {   // 0x10063DC0
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A04);
-        F<uint8_t>(this, 0x10) = copy;
-        F<size_t>(this, 8) = 0;
-        F<size_t>(this, 0xC) = size;
+        m_vtable = samp::VA(0x100E9A04);
+        m_bOwnsData = copy;
+        m_nPosition = 0;
+        m_nSize = size;
         if (copy) {
-            void* p = crt::malloc(size);
-            F<void*>(this, 4) = p;
-            std::memcpy(p, data, size);
+            m_pData = static_cast<uint8_t*>(crt::malloc(size));
+            std::memcpy(m_pData, data, size);
         } else {
-            F<const void*>(this, 4) = data;
+            m_pData = static_cast<uint8_t*>(const_cast<void*>(data));
         }
         return this;
     }
     size_t CMemoryStream_Read(void* buf, size_t len) {   // 0x10063E20
-        size_t pos = F<size_t>(this, 8), size = F<size_t>(this, 0xC);
+        size_t pos = m_nPosition, size = m_nSize;
         if (pos + len > size) len = size - pos;
-        std::memcpy(buf, F<uint8_t*>(this, 4) + pos, len);
-        F<size_t>(this, 8) += len;
+        std::memcpy(buf, m_pData + pos, len);
+        m_nPosition += len;
         return len;
     }
     size_t CMemoryStream_Write(const void* buf, size_t len) {   // 0x10063E70
-        size_t pos = F<size_t>(this, 8), size = F<size_t>(this, 0xC);
+        size_t pos = m_nPosition, size = m_nSize;
         if (pos + len > size) len = size - pos;
-        std::memcpy(F<uint8_t*>(this, 4) + pos, buf, len);
-        F<size_t>(this, 8) += len;
+        std::memcpy(m_pData + pos, buf, len);
+        m_nPosition += len;
         return len;
     }
     int CMemoryStream_Seek(long off, int origin) {   // 0x10063EC0 (the position never goes past the end)
         switch (origin) {
-        case 0: F<size_t>(this, 8) = off; break;
-        case 1: F<size_t>(this, 8) = F<size_t>(this, 8) + off; break;
-        case 2: F<size_t>(this, 8) = F<size_t>(this, 0xC) + off; break;
+        case 0: m_nPosition = off; break;
+        case 1: m_nPosition = m_nPosition + off; break;
+        case 2: m_nPosition = m_nSize + off; break;
         default: break;
         }
-        if (F<size_t>(this, 8) > F<size_t>(this, 0xC)) F<size_t>(this, 8) = F<size_t>(this, 0xC);
-        return static_cast<int>(F<size_t>(this, 0xC));
+        if (m_nPosition > m_nSize) m_nPosition = m_nSize;
+        return static_cast<int>(m_nSize);
     }
-    long CMemoryStream_Tell() { return static_cast<long>(F<size_t>(this, 8)); }   // 0x10063F00
+    long CMemoryStream_Tell() { return static_cast<long>(m_nPosition); }   // 0x10063F00
     void CMemoryStream_Destruct() {                                               // 0x10063F30
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A04);
-        if (F<uint8_t>(this, 0x10) && F<void*>(this, 4)) crt::free(F<void*>(this, 4));
-        F<uintptr_t>(this, 0) = samp::VA(0x100E99E4);
+        m_vtable = samp::VA(0x100E9A04);
+        if (m_bOwnsData && m_pData) crt::free(m_pData);
+        m_vtable = samp::VA(0x100E99E4);
     }
     CMemoryStream* CMemoryStream_ScalarDelete(uint8_t flags) {   // 0x10063F10
         samp::Thiscall<void>(0x10063F30, this);   // ~CMemoryStream
@@ -154,54 +161,75 @@ struct CMemoryStream {
         return this;
     }
 };
+VALIDATE_SIZE(CMemoryStream, 0x11);
 
 // ---------------------------------------------------------------- header (separate copies of inlined code)
-struct CArchiveHeader {   // +0 0xF8 bytes, +0xF8 version, +0xFC version key, +0x100 half size
-    CArchiveHeader* CArchiveHeader_Construct() { F<uint32_t>(this, 0x100) = 0x78; return this; }                // 0x10063F60
-    uint32_t CArchiveHeader_GetSize() { return F<uint32_t>(this, 0x100) * 2 + 0x10; }                            // 0x10063F70
+struct CArchiveHeader {
+    uint8_t  m_data[0xF8];   // +0x000
+    uint32_t m_version;      // +0x0F8 encoded with m_versionKey
+    uint32_t m_versionKey;   // +0x0FC
+    uint32_t m_halfSize;     // +0x100 the header is 2*m_halfSize + 0x10 bytes
+
+    CArchiveHeader* CArchiveHeader_Construct() { m_halfSize = 0x78; return this; }                // 0x10063F60
+    uint32_t CArchiveHeader_GetSize() { return m_halfSize * 2 + 0x10; }                            // 0x10063F70
     int CArchiveHeader_IsValid() {                                                                               // 0x10063F80
-        uint32_t v = F<uint32_t>(this, 0xF8);
+        uint32_t v = m_version;
         return (v & 0xFFFFF) == 0x83433 && (v & 0x700000) == 0x200000 ? 1 : 0;
     }
-    void CArchiveHeader_Decode() { F<uint32_t>(this, 0xF8) ^= F<uint32_t>(this, 0xFC); }                         // 0x10063FB0
+    void CArchiveHeader_Decode() { m_version ^= m_versionKey; }                         // 0x10063FB0
     void CArchiveHeader_Read(void* stream) {                                                                     // 0x10063FD0
-        VThis<size_t>(stream, 0x08, this, F<uint32_t>(this, 0x100) * 2 + 8);
-        VThis<size_t>(stream, 0x08, &F<uint8_t>(this, 0xF8), 8);
+        VThis<size_t>(stream, 0x08, this, m_halfSize * 2 + 8);
+        VThis<size_t>(stream, 0x08, &m_version, 8);
     }
 };
+VALIDATE_SIZE(CArchiveHeader, 0x104);
 
-// ---------------------------------------------------------------- entry tree (node: +0 entry, +4 less, +8 greater, +0xC data)
+// One file of the archive: hash of its name and an obfuscated descriptor (size << 8 | index of the previous entry).
+struct CArchiveEntry {
+    uint32_t hash;   // +0x00
+    uint32_t desc;   // +0x04
+};
+// ---------------------------------------------------------------- entry tree
 struct CEntryNode {
+    CArchiveEntry* m_pEntry;    // +0x00
+    CEntryNode*    m_pLess;     // +0x04
+    CEntryNode*    m_pGreater;  // +0x08
+    void*          m_pData;     // +0x0C cached file data
+
     CEntryNode* CEntryNode_Construct() { std::memset(this, 0, 16); return this; }                           // 0x10064000
-    CEntryNode* CEntryNode_ConstructWith(uint32_t* entry) {                                                 // 0x10064010
-        F<uint32_t*>(this, 0) = entry;
-        F<void*>(this, 4) = F<void*>(this, 8) = F<void*>(this, 0xC) = nullptr;
+    CEntryNode* CEntryNode_ConstructWith(CArchiveEntry* entry) {                                                 // 0x10064010
+        m_pEntry = entry;
+        m_pData = nullptr;
+        m_pGreater = nullptr;
+        m_pLess = nullptr;
         return this;
     }
     // 0x10064030: insert by the entry's first word (the key is a hash of the name).
-    void CEntryNode_Insert(uint32_t* entry) {
+    void CEntryNode_Insert(CArchiveEntry* entry) {
         CEntryNode* n = this;
-        if (!F<uint32_t*>(n, 0)) {
-            F<uint32_t*>(n, 0) = entry;
+        if (!n->m_pEntry) {
+            n->m_pEntry = entry;
             return;
         }
         for (;;) {
-            size_t side = entry[0] < F<uint32_t*>(n, 0)[0] ? 4 : 8;
-            CEntryNode* child = F<CEntryNode*>(n, side);
+            CEntryNode*& side = entry->hash < n->m_pEntry->hash ? n->m_pLess : n->m_pGreater;
+            CEntryNode* child = side;
             if (!child) {
                 void* mem = samp::crt::New(16);
                 CEntryNode* c = nullptr;
                 if (mem) {
                     c = static_cast<CEntryNode*>(mem);
-                    F<void*>(c, 4) = F<void*>(c, 8) = F<void*>(c, 0xC) = nullptr;
-                    F<uint32_t*>(c, 0) = entry;
+                    c->m_pData = nullptr;
+                    c->m_pGreater = nullptr;
+                    c->m_pLess = nullptr;
+                    c->m_pEntry = entry;
                 }
-                F<CEntryNode*>(n, side) = c;
+                side = c;
                 return;
             }
             n = child;
-            if (!F<uint32_t*>(n, 0)) {
-                F<uint32_t*>(n, 0) = entry;
+            if (!n->m_pEntry) {
+                n->m_pEntry = entry;
                 return;
             }
         }
@@ -210,23 +238,23 @@ struct CEntryNode {
     CEntryNode* CEntryNode_Find(uint32_t key) {
         CEntryNode* n = this;
         for (;;) {
-            uint32_t k = F<uint32_t*>(n, 0)[0];
+            uint32_t k = n->m_pEntry->hash;
             if (key == k) return n;
-            n = key < k ? F<CEntryNode*>(n, 4) : F<CEntryNode*>(n, 8);
+            n = key < k ? n->m_pLess : n->m_pGreater;
             if (!n) return nullptr;
         }
     }
     // 0x10064B90: free the subtrees and the data.
     void CEntryNode_Destruct() {
-        if (CEntryNode* l = F<CEntryNode*>(this, 4)) {
+        if (CEntryNode* l = m_pLess) {
             samp::Thiscall<void>(0x10064B90, l);
             samp::crt::Delete(l);
         }
-        if (CEntryNode* r = F<CEntryNode*>(this, 8)) {
+        if (CEntryNode* r = m_pGreater) {
             samp::Thiscall<void>(0x10064B90, r);
             samp::crt::Delete(r);
         }
-        if (void* d = F<void*>(this, 0xC)) samp::crt::Delete(d);
+        if (void* d = m_pData) samp::crt::Delete(d);
     }
     CEntryNode* CEntryNode_ScalarDelete(uint8_t flags) {   // 0x100640F0
         samp::Thiscall<void>(0x10064B90, this);
@@ -234,6 +262,7 @@ struct CEntryNode {
         return this;
     }
 };
+VALIDATE_SIZE(CEntryNode, 0x10);
 
 // ---------------------------------------------------------------- CryptoAPI (advapi32 functions, their names XORed with 0x55)
 namespace archive {
@@ -389,8 +418,10 @@ __declspec(naked) void VerifySignature() {
 }
 }
 
-// CCryptoContext (+0 HCRYPTPROV). 0x1012E23C counts live contexts; the last one deletes the key container.
+// 0x1012E23C counts live contexts; the last one deletes the key container.
 struct CCryptoContext {
+    uintptr_t m_hProvider;   // +0x00 HCRYPTPROV
+
     CCryptoContext* CCryptoContext_Construct() {   // 0x10064E40 (without a provider it throws the original's C++ exception, type 0x100FB700)
         const char* cont = G<const char*>(0x10102780);
         if (!samp::Stdcall<BOOL>(0x10064F80, this, cont, G<const char*>(0x1012E240), G<DWORD>(0x1010277C), 0) &&
@@ -402,33 +433,40 @@ struct CCryptoContext {
         return this;
     }
     void CCryptoContext_Destruct() {   // 0x10064EB0
-        samp::Stdcall<BOOL>(0x10064FB0, F<uintptr_t>(this, 0), 0u);   // CryptReleaseContext
+        samp::Stdcall<BOOL>(0x10064FB0, m_hProvider, 0u);   // CryptReleaseContext
         if (--G<int>(0x1012E23C) == 0)
             samp::Stdcall<BOOL>(0x10064F80, this, G<const char*>(0x10102780), G<const char*>(0x1012E240), G<DWORD>(0x1010277C), 0x10);   // CRYPT_DELETEKEYSET
     }
-    uintptr_t CCryptoContext_GetProvider() { return F<uintptr_t>(this, 0); }   // 0x10064EF0
+    uintptr_t CCryptoContext_GetProvider() { return m_hProvider; }   // 0x10064EF0
 };
-// CHasher (+0 HCRYPTHASH, +4 context), algorithm 0x10102790 (CALG_SHA1).
+VALIDATE_SIZE(CCryptoContext, 0x4);
+// Hash algorithm: 0x10102790 (CALG_SHA1).
 struct CHasher {
+    uintptr_t       m_hHash;      // +0x00 HCRYPTHASH
+    CCryptoContext* m_pContext;   // +0x04
+
     CHasher* CHasher_Construct(CCryptoContext* ctx) {   // 0x10065100
-        F<CCryptoContext*>(this, 4) = ctx;
+        m_pContext = ctx;
         samp::Stdcall<BOOL>(0x10064FE0, samp::Thiscall<uintptr_t>(0x10064EF0, ctx), G<DWORD>(0x10102790), 0u, 0u, this);
         return this;
     }
-    void CHasher_Destruct() { samp::Stdcall<BOOL>(0x10065010, F<uintptr_t>(this, 0)); }                                   // 0x10065130
-    void CHasher_AddData(size_t len, const void* data) { samp::Stdcall<BOOL>(0x10065040, F<uintptr_t>(this, 0), data, len, 0u); }   // 0x10065140
-    uintptr_t CHasher_GetHandle() { return F<uintptr_t>(this, 0); }                                                       // 0x10065160
+    void CHasher_Destruct() { samp::Stdcall<BOOL>(0x10065010, m_hHash); }                                   // 0x10065130
+    void CHasher_AddData(size_t len, const void* data) { samp::Stdcall<BOOL>(0x10065040, m_hHash, data, len, 0u); }   // 0x10065140
+    uintptr_t CHasher_GetHandle() { return m_hHash; }                                                       // 0x10065160
 };
-// CKey (+0 HCRYPTKEY, +4 context).
+VALIDATE_SIZE(CHasher, 0x8);
 struct CKey {
+    uintptr_t       m_hKey;       // +0x00 HCRYPTKEY
+    CCryptoContext* m_pContext;   // +0x04
+
     CKey* CKey_Construct(CCryptoContext* ctx) {   // 0x10065170
-        F<CCryptoContext*>(this, 4) = ctx;
-        F<uintptr_t>(this, 0) = 0;
+        m_pContext = ctx;
+        m_hKey = 0;
         return this;
     }
     void CKey_Release() {   // 0x10065190
-        samp::Stdcall<BOOL>(0x10065070, F<uintptr_t>(this, 0));
-        F<uintptr_t>(this, 0) = 0;
+        samp::Stdcall<BOOL>(0x10065070, m_hKey);
+        m_hKey = 0;
     }
     // 0x100651B0: import a public key (the blob is XOR-decoded first if xorKey is set).
     void CKey_Import(size_t len, const uint8_t* data, uint8_t xorKey) {
@@ -439,32 +477,38 @@ struct CKey {
             for (size_t i = 0; i < len; ++i) tmp[i] = static_cast<uint8_t>(data[i] ^ xorKey);
             blob = tmp;
         }
-        samp::Stdcall<BOOL>(0x100650A0, samp::Thiscall<uintptr_t>(0x10064EF0, F<CCryptoContext*>(this, 4)), blob, len, 0u, 0u, this);
+        samp::Stdcall<BOOL>(0x100650A0, samp::Thiscall<uintptr_t>(0x10064EF0, m_pContext), blob, len, 0u, 0u, this);
         if (xorKey) samp::crt::Delete(tmp);
     }
-    uintptr_t CKey_GetHandle() { return F<uintptr_t>(this, 0); }   // 0x10065230
+    uintptr_t CKey_GetHandle() { return m_hKey; }   // 0x10065230
     void CKey_Destruct() {                                         // 0x10065240
-        if (F<uintptr_t>(this, 0)) samp::Thiscall<void>(0x10065190, this);
+        if (m_hKey) samp::Thiscall<void>(0x10065190, this);
     }
 };
-// CSignature (+0 data, +4 length).
+VALIDATE_SIZE(CKey, 0x8);
 struct CSignature {
-    CSignature* CSignature_Construct() { F<void*>(this, 4) = nullptr; F<void*>(this, 0) = nullptr; return this; }   // 0x10065250
-    void CSignature_Destruct() { if (F<void*>(this, 0)) samp::crt::Delete(F<void*>(this, 0)); }                       // 0x10065260
+    void*  m_pData;     // +0x00
+    size_t m_nLength;   // +0x04
+
+    CSignature* CSignature_Construct() { m_nLength = 0; m_pData = nullptr; return this; }   // 0x10065250
+    void CSignature_Destruct() { if (m_pData) samp::crt::Delete(m_pData); }                       // 0x10065260
     void CSignature_Set(size_t len, const void* data) {                                                             // 0x10065270
-        if (F<void*>(this, 0)) samp::crt::Delete(F<void*>(this, 0));
-        F<size_t>(this, 4) = len;
-        F<void*>(this, 0) = samp::crt::New(len);
-        std::memcpy(F<void*>(this, 0), data, F<size_t>(this, 4));
+        if (m_pData) samp::crt::Delete(m_pData);
+        m_nLength = len;
+        m_pData = samp::crt::New(len);
+        std::memcpy(m_pData, data, m_nLength);
     }
     BOOL CSignature_Verify(CHasher* h, CKey* k) {   // 0x100652C0 (CRYPT_NOHASHOID)
         uintptr_t hh = samp::Thiscall<uintptr_t>(0x10065160, h);
         uintptr_t hk = samp::Thiscall<uintptr_t>(0x10065230, k);
-        return samp::Stdcall<BOOL>(0x100650D0, hh, F<void*>(this, 0), F<size_t>(this, 4), hk, nullptr, 1u);
+        return samp::Stdcall<BOOL>(0x100650D0, hh, m_pData, m_nLength, hk, nullptr, 1u);
     }
 };
-// CXTEA: +0 key (4 words). Rounds 0x10102798, delta 0x1010279C (decoded once), sum 0x1012E268.
+VALIDATE_SIZE(CSignature, 0x8);
+// XTEA: rounds 0x10102798, delta 0x1010279C (decoded once), sum 0x1012E268.
 struct CXTEA {
+    uint32_t m_key[4];   // +0x00
+
     CXTEA* CXTEA_Construct() {   // 0x100652F0
         if (!G<int>(0x1012E26C)) {
             uint32_t d = Deobf13(G<uint32_t>(0x1010279C));
@@ -476,26 +520,25 @@ struct CXTEA {
     }
     void Destruct() {}   // 0x10065340
     void CXTEA_SetKey(const uint8_t* key, uint8_t xorKey) {   // 0x10065350
-        std::memcpy(this, key, 16);
+        std::memcpy(m_key, key, 16);
         if (xorKey)
-            for (int i = 0; i < 16; ++i) F<uint8_t>(this, i) ^= xorKey;
+            for (int i = 0; i < 16; ++i) reinterpret_cast<uint8_t*>(m_key)[i] ^= xorKey;
     }
     // 0x10065390: XTEA-decrypts a block, then key ^= the encrypted block (y into words 0 and 2, z into 1 and 3).
     void CXTEA_DecryptBlock(uint32_t* v0, uint32_t* v1) {
-        uint32_t* k = reinterpret_cast<uint32_t*>(this);
         uint32_t sum = G<uint32_t>(0x1012E268);
         uint32_t y0 = *v0, z0 = *v1;
         for (uint32_t i = 0; i < Rounds(); ++i) {
             uint32_t y = *v0;
-            *v1 -= (((y >> 5) ^ (y << 4)) + y) ^ (k[(sum >> 11) & 3] + sum);
+            *v1 -= (((y >> 5) ^ (y << 4)) + y) ^ (m_key[(sum >> 11) & 3] + sum);
             sum -= G<uint32_t>(0x1010279C);
             uint32_t z = *v1;
-            *v0 -= (((z >> 5) ^ (z << 4)) + z) ^ (k[sum & 3] + sum);
+            *v0 -= (((z >> 5) ^ (z << 4)) + z) ^ (m_key[sum & 3] + sum);
         }
-        k[1] ^= z0;
-        k[2] ^= y0;
-        k[0] ^= y0;
-        k[3] ^= z0;
+        m_key[1] ^= z0;
+        m_key[2] ^= y0;
+        m_key[0] ^= y0;
+        m_key[3] ^= z0;
     }
     void CXTEA_Decrypt(size_t len, uint8_t* data) {   // 0x10065450
         size_t words = len >> 2;
@@ -504,42 +547,56 @@ struct CXTEA {
             samp::Thiscall<void>(0x10065390, this, data, data + 4);
     }
 };
+VALIDATE_SIZE(CXTEA, 0x10);
 
 // ---------------------------------------------------------------- base class: the "SAA2" format (CArchiveFS overrides its methods)
-// +4 is loaded, +5 number of entries, +9 key, +0xB entries of 0x26 bytes (+8 name, +0x20 size), +0xF data[].
+struct CSAA2Entry {
+    uint8_t  m_unk0[8];     // +0x00
+    char     m_szName[0x18];// +0x08
+    uint32_t m_nSize;       // +0x20
+    uint8_t  m_unk24[2];    // +0x24
+};
+VALIDATE_SIZE(CSAA2Entry, 0x26);
 struct CArchiveSAA2 {
+    uintptr_t   m_vtable;     // +0x00
+    uint8_t     m_bLoaded;    // +0x04
+    uint32_t    m_nEntries;   // +0x05
+    uint16_t    m_key;        // +0x09
+    CSAA2Entry* m_pEntries;   // +0x0B
+    void**      m_pData;      // +0x0F contents of each file
+
     CArchiveSAA2* CArchiveSAA2_Construct() {   // 0x10060300
-        F<uintptr_t>(this, 0) = samp::VA(0x100E970C);
-        F<uint8_t>(this, 4) = 0;
-        F<uint32_t>(this, 5) = 0;
-        F<void*>(this, 0xB) = nullptr;
-        F<void*>(this, 0xF) = nullptr;
+        m_vtable = samp::VA(0x100E970C);
+        m_bLoaded = 0;
+        m_nEntries = 0;
+        m_pEntries = nullptr;
+        m_pData = nullptr;
         return this;
     }
     void CArchiveSAA2_Unload() {   // 0x10060320
-        if (!F<uint8_t>(this, 4)) return;
-        if (F<void*>(this, 0xB)) crt::free(F<void*>(this, 0xB));
-        for (uint32_t i = 0; i < F<uint32_t>(this, 5); ++i) {
-            void** data = F<void**>(this, 0xF);
+        if (!m_bLoaded) return;
+        if (m_pEntries) crt::free(m_pEntries);
+        for (uint32_t i = 0; i < m_nEntries; ++i) {
+            void** data = m_pData;
             if (data[i]) crt::free(data);   // the original frees the array itself instead of the element
         }
-        if (F<void*>(this, 0xF)) crt::free(F<void*>(this, 0xF));
-        F<uint32_t>(this, 5) = 0;
-        F<uint8_t>(this, 4) = 0;
+        if (m_pData) crt::free(m_pData);
+        m_nEntries = 0;
+        m_bLoaded = 0;
     }
     int CArchiveSAA2_FindFile(const char* name) {   // 0x10060380
-        if (!F<uint8_t>(this, 4)) return -1;
-        for (uint32_t i = 0; i < F<uint32_t>(this, 5); ++i)
-            if (!crt::stricmp(F<char*>(this, 0xB) + i * 0x26 + 8, name)) return static_cast<int>(i);
+        if (!m_bLoaded) return -1;
+        for (uint32_t i = 0; i < m_nEntries; ++i)
+            if (!crt::stricmp(m_pEntries[i].m_szName, name)) return static_cast<int>(i);
         return -1;
     }
     uint32_t CArchiveSAA2_GetFileSize(int i) {   // 0x100603E0
-        if (!F<uint8_t>(this, 4) || i == -1 || static_cast<uint32_t>(i) >= F<uint32_t>(this, 5)) return 0;
-        return F<uint32_t>(F<uint8_t*>(this, 0xB) + i * 0x26, 0x20);
+        if (!m_bLoaded || i == -1 || static_cast<uint32_t>(i) >= m_nEntries) return 0;
+        return m_pEntries[i].m_nSize;
     }
     void* CArchiveSAA2_GetFileData(int i) {   // 0x10060410
-        if (!F<uint8_t>(this, 4) || i == -1 || static_cast<uint32_t>(i) >= F<uint32_t>(this, 5)) return nullptr;
-        return F<void**>(this, 0xF)[i];
+        if (!m_bLoaded || i == -1 || static_cast<uint32_t>(i) >= m_nEntries) return nullptr;
+        return m_pData[i];
     }
     // 0x10060440: stream cipher for the table: c ^= key>>8, key = 0x664A − (c + key) × 0x29D7 (16 bits).
     void CArchiveSAA2_Decrypt(uint8_t* data, uint32_t len, uint32_t key) {
@@ -551,72 +608,92 @@ struct CArchiveSAA2 {
         }
     }
     void CArchiveSAA2_Destruct() {   // 0x10060490
-        F<uintptr_t>(this, 0) = samp::VA(0x100E970C);
-        if (F<uint8_t>(this, 4)) samp::Thiscall<void>(0x10060320, this);
+        m_vtable = samp::VA(0x100E970C);
+        if (m_bLoaded) samp::Thiscall<void>(0x10060320, this);
     }
     // 0x100604B0: load an "SAA2" table (the file data itself isn't read).
     bool CArchiveSAA2_Load(const char* path) {
-        if (F<uint8_t>(this, 4)) VThis<void>(this, 0x08);   // Unload
+        if (m_bLoaded) VThis<void>(this, 0x08);   // Unload
         void* f = crt::fopen(path, reinterpret_cast<const char*>(samp::VA(0x100E6D8C)));   // "rb"
-        if (!f) return F<uint8_t>(this, 4) != 0;
+        if (!f) return m_bLoaded != 0;
         struct { uint32_t magic; uint32_t count; uint16_t key; } hdr;
         crt::fread(&hdr, 10, 1, f);
         if (hdr.magic != 0x32414153) {   // "SAA2"
             crt::fclose(f);
             return false;
         }
-        F<uint32_t>(this, 5) = hdr.count;
-        F<uint16_t>(this, 9) = hdr.key;
-        void* table = crt::malloc(hdr.count * 0x26);
-        F<void*>(this, 0xB) = table;
-        crt::fread(table, 1, F<uint32_t>(this, 5) * 0x26, f);
-        samp::Thiscall<void>(0x10060440, this, F<void*>(this, 0xB), F<uint32_t>(this, 5) * 0x26,
-                             static_cast<uint32_t>(F<uint16_t>(this, 9)));
-        F<uint32_t>(this, 5) = 0;
+        m_nEntries = hdr.count;
+        m_key = hdr.key;
+        CSAA2Entry* table = static_cast<CSAA2Entry*>(crt::malloc(hdr.count * sizeof(CSAA2Entry)));
+        m_pEntries = table;
+        crt::fread(table, 1, m_nEntries * sizeof(CSAA2Entry), f);
+        samp::Thiscall<void>(0x10060440, this, m_pEntries, m_nEntries * sizeof(CSAA2Entry),
+                             static_cast<uint32_t>(m_key));
+        m_nEntries = 0;
         crt::fclose(f);
-        F<uint8_t>(this, 4) = 1;
-        return F<uint8_t>(this, 4) != 0;
+        m_bLoaded = 1;
+        return m_bLoaded != 0;
     }
     CArchiveSAA2* CArchiveSAA2_ScalarDelete(uint8_t flags) {   // 0x10060580
-        F<uintptr_t>(this, 0) = samp::VA(0x100E970C);
-        if (F<uint8_t>(this, 4)) samp::Thiscall<void>(0x10060320, this);
+        m_vtable = samp::VA(0x100E970C);
+        if (m_bLoaded) samp::Thiscall<void>(0x10060320, this);
         if (flags & 1) samp::crt::Delete(this);
         return this;
     }
 };
+VALIDATE_SIZE(CArchiveSAA2, 0x13);
 
 // ---------------------------------------------------------------- CArchiveFS
-struct CArchiveFS {
+struct CArchiveFS : CArchiveSAA2 {
+    uint8_t        m_bOpen;            // +0x013
+    void*          m_pStream;          // +0x014 CAbstractStream
+    uint8_t        m_bIndexLoaded;     // +0x018
+    CArchiveHeader m_header;           // +0x019
+    CArchiveEntry  m_entries[0x100];   // +0x11D
+    CEntryNode     m_root;             // +0x91D m_entries sorted by hash
+    uint32_t       m_signatureMask;    // +0x92D 0xFFFFFFFF if the signature is valid, otherwise 0
+    uint32_t       m_nEntryCount;      // +0x931
+
     CArchiveFS* CArchiveFS_Construct() {   // 0x10064BE0
         samp::Thiscall<void*>(0x10060300, this);
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A50);
-        F<uint32_t>(this, 0x119) = 0x78;
-        F<void*>(this, 0x91D) = F<void*>(this, 0x921) = F<void*>(this, 0x925) = F<void*>(this, 0x929) = nullptr;
-        F<uint8_t>(this, 0x13) = 0;
-        F<uint8_t>(this, 0x18) = 0;
-        F<uint32_t>(this, 0x931) = 0x100;
+        m_vtable = samp::VA(0x100E9A50);
+        m_header.m_halfSize = 0x78;
+        m_root.m_pData = nullptr;
+        m_root.m_pGreater = nullptr;
+        m_root.m_pLess = nullptr;
+        m_root.m_pEntry = nullptr;
+        m_bOpen = 0;
+        m_bIndexLoaded = 0;
+        m_nEntryCount = 0x100;
         return this;
     }
     CArchiveFS* CArchiveFS_ConstructEx(uint32_t count, uint32_t halfHeader) {   // 0x10064C30
         samp::Thiscall<void*>(0x10060300, this);
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A50);
-        F<uint32_t>(this, 0x119) = 0x78;
-        F<void*>(this, 0x91D) = F<void*>(this, 0x921) = F<void*>(this, 0x925) = F<void*>(this, 0x929) = nullptr;
-        F<uint8_t>(this, 0x13) = 0;
-        F<uint8_t>(this, 0x18) = 0;
-        F<uint32_t>(this, 0x931) = count;
-        F<uint32_t>(this, 0x119) = halfHeader;
+        m_vtable = samp::VA(0x100E9A50);
+        m_header.m_halfSize = 0x78;
+        m_root.m_pData = nullptr;
+        m_root.m_pGreater = nullptr;
+        m_root.m_pLess = nullptr;
+        m_root.m_pEntry = nullptr;
+        m_bOpen = 0;
+        m_bIndexLoaded = 0;
+        m_nEntryCount = count;
+        m_header.m_halfSize = halfHeader;
         return this;
     }
     void CArchiveFS_Destruct() {   // 0x10064C90
-        F<uintptr_t>(this, 0) = samp::VA(0x100E9A50);
-        for (size_t off : {size_t(0x921), size_t(0x925)}) {
-            if (void* n = F<void*>(this, off)) {
-                samp::Thiscall<void>(0x10064B90, n);   // CEntryNode::Destruct
-                samp::crt::Delete(n);
-            }
+        m_vtable = samp::VA(0x100E9A50);
+        if (m_root.m_pLess) {
+            CEntryNode* n = m_root.m_pLess;
+            samp::Thiscall<void>(0x10064B90, n);   // CEntryNode::Destruct
+            samp::crt::Delete(n);
         }
-        if (void* d = F<void*>(this, 0x929)) samp::crt::Delete(d);
+        if (m_root.m_pGreater) {
+            CEntryNode* n = m_root.m_pGreater;
+            samp::Thiscall<void>(0x10064B90, n);
+            samp::crt::Delete(n);
+        }
+        if (void* d = m_root.m_pData) samp::crt::Delete(d);
         samp::Thiscall<void>(0x10060490, this);   // ~CArchiveSAA2
     }
     CArchiveFS* CArchiveFS_ScalarDelete(uint8_t flags) {   // 0x10064E20
@@ -626,116 +703,116 @@ struct CArchiveFS {
     }
     // Common to Open and OpenMemory: the header, version 0x2?83433.
     bool ReadHeader(void* stream) {
-        F<void*>(this, 0x14) = stream;
-        uint8_t* hdr = &F<uint8_t>(this, 0x19);
-        VThis<size_t>(stream, 0x08, hdr, F<uint32_t>(this, 0x119) * 2 + 8);
-        VThis<size_t>(stream, 0x08, hdr + 0xF8, 8);
-        F<uint32_t>(hdr, 0xF8) ^= F<uint32_t>(hdr, 0xFC);
-        F<uint8_t>(this, 0x13) = 1;
-        uint32_t v = F<uint32_t>(hdr, 0xF8);
+        m_pStream = stream;
+        VThis<size_t>(stream, 0x08, &m_header, m_header.m_halfSize * 2 + 8);
+        VThis<size_t>(stream, 0x08, &m_header.m_version, 8);
+        m_header.m_version ^= m_header.m_versionKey;
+        m_bOpen = 1;
+        uint32_t v = m_header.m_version;
         if ((v & 0xFFFFF) == 0x83433 && (v & 0x700000) == 0x200000) return true;
         VThis<void>(this, 0x08);   // Unload
         return false;
     }
     // 0x10064D30: open a file.
     bool CArchiveFS_Open(const char* path) {
-        if (F<uint8_t>(this, 0x13)) VThis<void>(this, 0x08);
-        void* mem = samp::crt::New(8);
+        if (m_bOpen) VThis<void>(this, 0x08);
+        void* mem = samp::crt::New(sizeof(CFileStream));
         void* s = mem ? samp::Thiscall<void*>(0x10064A00, mem, path, 1, 0) : nullptr;   // CFileStream(path, binary, read)
         return ReadHeader(s);
     }
     // 0x100645C0: open from memory (copies the data).
     bool CArchiveFS_OpenMemory(const void* data, size_t size) {
-        if (F<uint8_t>(this, 0x13)) VThis<void>(this, 0x08);
-        void* mem = samp::crt::New(0x11);
-        void* s = nullptr;
+        if (m_bOpen) VThis<void>(this, 0x08);
+        void* mem = samp::crt::New(sizeof(CMemoryStream));
+        CMemoryStream* s = nullptr;
         if (mem) {
-            F<uintptr_t>(mem, 0) = samp::VA(0x100E9A04);
-            F<uint8_t>(mem, 0x10) = 1;
-            F<size_t>(mem, 8) = 0;
-            F<size_t>(mem, 0xC) = size;
-            void* copy = crt::malloc(size);
-            F<void*>(mem, 4) = copy;
-            std::memcpy(copy, data, size);
-            s = mem;
+            s = static_cast<CMemoryStream*>(mem);
+            s->m_vtable = samp::VA(0x100E9A04);
+            s->m_bOwnsData = 1;
+            s->m_nPosition = 0;
+            s->m_nSize = size;
+            s->m_pData = static_cast<uint8_t*>(crt::malloc(size));
+            std::memcpy(s->m_pData, data, size);
         }
         return ReadHeader(s);
     }
     void CArchiveFS_Unload() {   // 0x100646A0
-        if (!F<uint8_t>(this, 0x13)) return;
-        if (void* s = F<void*>(this, 0x14)) VThis<void*>(s, 0x00, 1);   // scalar deleting dtor
-        F<void*>(this, 0x14) = nullptr;
-        F<uint8_t>(this, 0x13) = 0;
-        F<uint8_t>(this, 0x18) = 0;
+        if (!m_bOpen) return;
+        if (void* s = m_pStream) VThis<void*>(s, 0x00, 1);   // scalar deleting dtor
+        m_pStream = nullptr;
+        m_bOpen = 0;
+        m_bIndexLoaded = 0;
     }
     // 0x10064360: index: checks the signature at the end of the file against the SHA1 of its contents, then puts the entries (XTEA) into the tree.
     void CArchiveFS_LoadEntries() {
-        uint32_t ctx[1];   // CCryptoContext (HCRYPTPROV)
-        samp::Thiscall<void*>(0x10064E40, ctx);
-        uint8_t key[8], hasher[8], sig[8], tea[16];
-        samp::Thiscall<void*>(0x10065170, key, ctx);
-        samp::Thiscall<void*>(0x10065100, hasher, ctx);
-        samp::Thiscall<void*>(0x10065250, sig);
-        samp::Thiscall<void*>(0x100652F0, tea);
-        void* stream = F<void*>(this, 0x14);
+        CCryptoContext ctx;
+        samp::Thiscall<void*>(0x10064E40, &ctx);
+        CKey key;
+        CHasher hasher;
+        CSignature sig;
+        CXTEA tea;
+        samp::Thiscall<void*>(0x10065170, &key, &ctx);
+        samp::Thiscall<void*>(0x10065100, &hasher, &ctx);
+        samp::Thiscall<void*>(0x10065250, &sig);
+        samp::Thiscall<void*>(0x100652F0, &tea);
+        void* stream = m_pStream;
         uint8_t* tail = static_cast<uint8_t*>(samp::crt::New(0x80));
         VThis<int>(stream, 0x18, -0x80L, 2);   // SEEK_END
-        uint32_t end = static_cast<uint32_t>(VThis<long>(F<void*>(this, 0x14), 0x1C));
-        VThis<size_t>(F<void*>(this, 0x14), 0x08, tail, 0x80);
-        VThis<int>(F<void*>(this, 0x14), 0x14, static_cast<long>(F<uint32_t>(this, 0x119) * 2 + 0x10));
+        uint32_t end = static_cast<uint32_t>(VThis<long>(m_pStream, 0x1C));
+        VThis<size_t>(m_pStream, 0x08, tail, 0x80);
+        VThis<int>(m_pStream, 0x14, static_cast<long>(m_header.m_halfSize * 2 + 0x10));
         uint8_t* chunk = static_cast<uint8_t*>(samp::crt::New(0x2800));
-        for (uint32_t pos = F<uint32_t>(this, 0x119) * 2 + 0x10; pos < end;) {
-            uint32_t n = static_cast<uint32_t>(VThis<size_t>(F<void*>(this, 0x14), 0x08, chunk, 0x2800));
+        for (uint32_t pos = m_header.m_halfSize * 2 + 0x10; pos < end;) {
+            uint32_t n = static_cast<uint32_t>(VThis<size_t>(m_pStream, 0x08, chunk, 0x2800));
             uint32_t next = n + pos;
-            samp::Thiscall<void>(0x10065140, hasher, next > end ? end - pos : n, chunk);   // CHasher::AddData
+            samp::Thiscall<void>(0x10065140, &hasher, next > end ? end - pos : n, chunk);   // CHasher::AddData
             pos = next;
         }
         samp::crt::Delete(chunk);
-        samp::Thiscall<void>(0x100651B0, key, 0x94u, reinterpret_cast<const uint8_t*>(samp::VA(0x100E9940)), 0xAA);   // CKey::Import
-        samp::Thiscall<void>(0x10065270, sig, 0x80u, tail);                                                            // CSignature::Set
-        BOOL ok = samp::Thiscall<BOOL>(0x100652C0, sig, hasher, key);                                                  // CSignature::Verify
+        samp::Thiscall<void>(0x100651B0, &key, 0x94u, reinterpret_cast<const uint8_t*>(samp::VA(0x100E9940)), 0xAA);   // CKey::Import
+        samp::Thiscall<void>(0x10065270, &sig, 0x80u, tail);                                                            // CSignature::Set
+        BOOL ok = samp::Thiscall<BOOL>(0x100652C0, &sig, &hasher, &key);                                                  // CSignature::Verify
         samp::crt::Delete(tail);
-        F<uint32_t>(this, 0x92D) = static_cast<uint32_t>(-ok);   // mask: −1 if the signature is valid
-        uint32_t count = F<uint32_t>(this, 0x931);
-        VThis<int>(F<void*>(this, 0x14), 0x14, static_cast<long>(end - count * 8));
-        VThis<long>(F<void*>(this, 0x14), 0x1C);
-        uint8_t* entries = &F<uint8_t>(this, 0x11D);
-        VThis<size_t>(F<void*>(this, 0x14), 0x04, entries, 8u, F<uint32_t>(this, 0x931));
-        VThis<long>(F<void*>(this, 0x14), 0x1C);
-        samp::Thiscall<void>(0x10065350, tea, reinterpret_cast<const uint8_t*>(samp::VA(0x100E99D4)), 0xAA);   // CXTEA::SetKey
-        samp::Thiscall<void>(0x10065450, tea, F<uint32_t>(this, 0x931) * 8, entries);                         // CXTEA::Decrypt
-        for (uint32_t i = 0; i < F<uint32_t>(this, 0x931); ++i)
-            samp::Thiscall<void>(0x10064030, &F<uint8_t>(this, 0x91D), entries + i * 8);   // CEntryNode::Insert
-        F<uint8_t>(this, 0x18) = 1;
-        samp::Thiscall<void>(0x10065340, tea);
-        samp::Thiscall<void>(0x10065260, sig);
-        samp::Thiscall<void>(0x10065130, hasher);
-        samp::Thiscall<void>(0x10065240, key);
-        samp::Thiscall<void>(0x10064EB0, ctx);
+        m_signatureMask = static_cast<uint32_t>(-ok);   // mask: −1 if the signature is valid
+        uint32_t count = m_nEntryCount;
+        VThis<int>(m_pStream, 0x14, static_cast<long>(end - count * 8));
+        VThis<long>(m_pStream, 0x1C);
+        VThis<size_t>(m_pStream, 0x04, m_entries, 8u, m_nEntryCount);
+        VThis<long>(m_pStream, 0x1C);
+        samp::Thiscall<void>(0x10065350, &tea, reinterpret_cast<const uint8_t*>(samp::VA(0x100E99D4)), 0xAA);   // CXTEA::SetKey
+        samp::Thiscall<void>(0x10065450, &tea, m_nEntryCount * 8, m_entries);                         // CXTEA::Decrypt
+        for (uint32_t i = 0; i < m_nEntryCount; ++i)
+            samp::Thiscall<void>(0x10064030, &m_root, &m_entries[i]);   // CEntryNode::Insert
+        m_bIndexLoaded = 1;
+        samp::Thiscall<void>(0x10065340, &tea);
+        samp::Thiscall<void>(0x10065260, &sig);
+        samp::Thiscall<void>(0x10065130, &hasher);
+        samp::Thiscall<void>(0x10065240, &key);
+        samp::Thiscall<void>(0x10064EB0, &ctx);
     }
     // 0x100646D0: finds an entry's node by name hash (this is the file's "index") or returns −1. An obfuscated check from the original: if the entry
     // sits in the slot whose number is computed from its own handle, the result is −1.
     intptr_t CArchiveFS_FindFile(uint32_t hash) {
-        if (!F<uint8_t>(this, 0x18)) samp::Thiscall<void>(0x10064360, this);
-        CEntryNode* root = &F<CEntryNode>(this, 0x91D);
+        if (!m_bIndexLoaded) samp::Thiscall<void>(0x10064360, this);
+        CEntryNode* root = &m_root;
         CEntryNode* n;
-        uint32_t k = F<uint32_t*>(root, 0)[0];
+        uint32_t k = root->m_pEntry->hash;
         if (hash == k) {
             n = root;
         } else {
-            n = hash < k ? F<CEntryNode*>(root, 4) : F<CEntryNode*>(root, 8);
+            n = hash < k ? root->m_pLess : root->m_pGreater;
             if (!n) return -1;
             n = samp::Thiscall<CEntryNode*>(0x100640C0, n, hash);   // CEntryNode::Find
         }
         if (!n) return -1;
-        uint32_t* e = F<uint32_t*>(n, 0);
-        uint32_t slot = ((F<uint32_t>(this, 0x92D) & e[0]) ^ ((e[1] ^ 0x1000000) >> 0x13)) & 0xFF;
-        if (e == reinterpret_cast<uint32_t*>(&F<uint8_t>(this, 0x11D + slot * 8))) return -1;   // same as in the original (jne -> found)
+        CArchiveEntry* e = n->m_pEntry;
+        uint32_t slot = ((m_signatureMask & e->hash) ^ ((e->desc ^ 0x1000000) >> 0x13)) & 0xFF;
+        if (e == &m_entries[slot]) return -1;   // same as in the original (jne -> found)
         return reinterpret_cast<intptr_t>(n);
     }
     // 0x10064750: by name: lowercase (samp's CRT), then hash.
     intptr_t CArchiveFS_FindFileByName(const char* name) {
-        if (!F<uint8_t>(this, 0x18)) samp::Thiscall<void>(0x10064360, this);   // LoadEntries
+        if (!m_bIndexLoaded) samp::Thiscall<void>(0x10064360, this);   // LoadEntries
         char buf[0x104];
         std::strcpy(buf, name);
         crt::strlwr(buf);
@@ -787,55 +864,57 @@ struct CArchiveFS {
     }
     // 0x100647B0: file size, taken from the entry's descriptor.
     uint32_t CArchiveFS_GetFileSize(CEntryNode* node) {
-        uint32_t* e = F<uint32_t*>(node, 0);
-        uint32_t lo = ((e[1] ^ 0x3D3E7) & 0x7FFFF) << 5 | ((e[1] ^ 0xC7FFFFFFu) >> 0x1B);
-        return lo ^ ((F<uint32_t>(this, 0x92D) >> 8) & (e[0] >> 8));
+        CArchiveEntry* e = node->m_pEntry;
+        uint32_t lo = ((e->desc ^ 0x3D3E7) & 0x7FFFF) << 5 | ((e->desc ^ 0xC7FFFFFFu) >> 0x1B);
+        return lo ^ ((m_signatureMask >> 8) & (e->hash >> 8));
     }
-    // 0x100647F0: file data (cached in the node at +0xC). The offset is the sum of the blocks (0x800 each) of the entry chain from the first one;
-    // the XTEA key is 16 bytes of the entry table at offset e[0] % (count×8 − 16).
+    // 0x100647F0: file data (cached in the tree node). The offset is the sum of the blocks (0x800 each) of the entry chain from the first one;
+    // the XTEA key is 16 bytes of the entry table at offset e->hash % (count×8 − 16).
     void* CArchiveFS_GetFileData(CEntryNode* node) {
-        uint8_t tea[16];
-        samp::Thiscall<void*>(0x100652F0, tea);
-        uint32_t* e = F<uint32_t*>(node, 0);
-        uint32_t e0 = e[0];
-        uint32_t desc = Deobf13(e[1]) ^ (e0 & F<uint32_t>(this, 0x92D));
-        if (void* cached = F<void*>(node, 0xC)) {
-            samp::Thiscall<void>(0x10065340, tea);
+        CXTEA tea;
+        samp::Thiscall<void*>(0x100652F0, &tea);
+        CArchiveEntry* e = node->m_pEntry;
+        uint32_t e0 = e->hash;
+        uint32_t desc = Deobf13(e->desc) ^ (e0 & m_signatureMask);
+        if (void* cached = node->m_pData) {
+            samp::Thiscall<void>(0x10065340, &tea);
             return cached;
         }
         uint32_t size = desc >> 8;
-        F<void*>(node, 0xC) = samp::crt::New(RoundUp800(size));
-        uint32_t first = (F<uint32_t>(this, 0x115) >> 5) & 0xFF;
-        uint32_t offset = F<uint32_t>(this, 0x119) * 2 + 0x10;
+        node->m_pData = samp::crt::New(RoundUp800(size));
+        uint32_t first = (m_header.m_versionKey >> 5) & 0xFF;
+        uint32_t offset = m_header.m_halfSize * 2 + 0x10;
         if ((desc & 0xFF) != first) {
             uint32_t d = desc;
             do {
                 uint32_t idx = d & 0xFF;
-                uint32_t* p = &F<uint32_t>(this, 0x11D + idx * 8);
-                d = Deobf13(p[1]) ^ (F<uint32_t>(this, 0x92D) & p[0]);
+                CArchiveEntry* p = &m_entries[idx];
+                d = Deobf13(p->desc) ^ (m_signatureMask & p->hash);
                 offset += RoundUp800(d >> 8);
             } while ((d & 0xFF) != first);
         }
-        VThis<int>(F<void*>(this, 0x14), 0x14, static_cast<long>(offset));
-        uint32_t keyOff = e0 % (F<uint32_t>(this, 0x931) * 8 - 0x10);
-        samp::Thiscall<void>(0x10065350, tea, &F<uint8_t>(this, 0x11D + keyOff), 0);
-        uint8_t* data = F<uint8_t*>(node, 0xC);
+        VThis<int>(m_pStream, 0x14, static_cast<long>(offset));
+        uint32_t keyOff = e0 % (m_nEntryCount * 8 - 0x10);
+        samp::Thiscall<void>(0x10065350, &tea, reinterpret_cast<uint8_t*>(m_entries) + keyOff, 0);
+        uint8_t* data = static_cast<uint8_t*>(node->m_pData);
         for (uint32_t i = 0; i < size; i += 0x800) {
-            VThis<size_t>(F<void*>(this, 0x14), 0x08, data + i, 0x800);
-            samp::Thiscall<void>(0x10065450, tea, 0x800u, data + i);
+            VThis<size_t>(m_pStream, 0x08, data + i, 0x800);
+            samp::Thiscall<void>(0x10065450, &tea, 0x800u, data + i);
         }
-        uint8_t* result = F<uint8_t*>(node, 0xC);
-        samp::Thiscall<void>(0x10065340, tea);
+        void* result = node->m_pData;
+        samp::Thiscall<void>(0x10065340, &tea);
         return result;
     }
     // 0x100649E0: drop a file's cached data.
     void CArchiveFS_FreeFileData(CEntryNode* node) {
-        if (F<void*>(node, 0xC)) {
-            samp::crt::Delete(F<void*>(node, 0xC));
-            F<void*>(node, 0xC) = nullptr;
+        if (node->m_pData) {
+            samp::crt::Delete(node->m_pData);
+            node->m_pData = nullptr;
         }
     }
 };
+VALIDATE_SIZE(CArchiveFS, 0x935);
+#pragma pack(pop)
 
 void InjectArchiveHooks() {
     g_cryptCache[0] = reinterpret_cast<void*>(samp::VA(0x1012E248));   g_cryptName[0] = reinterpret_cast<const char*>(samp::VA(0x100E9A88));

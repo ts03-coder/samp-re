@@ -3,21 +3,10 @@
 #pragma once
 #include "../core/Base.h"
 #include "SyncData.h"
+#include "../game/GtaTypes.h"
 
 class CPlayerPed;
 class CVehicle;
-
-// Bullet hit data that samp.dll's shot hook fills in and passes to SendBulletData.
-#pragma pack(push, 1)
-struct BULLET_HIT_INFO {
-    uint32_t _unk0;
-    VECTOR   vecOrigin;          // +0x04
-    VECTOR   vecHitPos;          // +0x10
-    VECTOR   vecOffsets;         // +0x1C
-    uint8_t* pHitEntity;         // +0x28 GTA CEntity: +0x04 position, +0x14 RwMatrix*
-};
-#pragma pack(pop)
-VALIDATE_OFFSET(BULLET_HIT_INFO, pHitEntity, 0x28);
 
 #pragma pack(push, 1)
 class CLocalPlayer {
@@ -35,7 +24,7 @@ public:
     uint32_t             m_dwAnimation;          // +0x100 [v] goes to ONFOOT_SYNC_DATA::dwAnimation
     int                  m_bUnk104;              // +0x104 [v] = 1 every time onfoot data is built
     int                  m_bIsSpectating;        // +0x108 [v]
-    uint8_t              m_byteUnk10C;           // +0x10C [v] = 0xFF in the ctor
+    uint8_t              m_byteTeam;             // +0x10C [v] = 0xFF in the ctor
     uint16_t             m_wUnk10D;              // +0x10D [v] = 0 in the ctor
     uint32_t             m_lastUpdateTick;       // +0x10F [v] last time Process sent onfoot/incar/passenger
     uint32_t             m_lastSpectatorSync;    // +0x113 [v]
@@ -178,7 +167,7 @@ VALIDATE_OFFSET(CLocalPlayer, m_damageVehicleId, 0x318);
 VALIDATE_SIZE(CLocalPlayer, 0x324);
 VALIDATE_OFFSET(CLocalPlayer, m_lastUpdateTick, 0x10F);
 VALIDATE_OFFSET(CLocalPlayer, m_lastStatsUpdate, 0x11B);
-VALIDATE_OFFSET(CLocalPlayer, m_byteUnk10C, 0x10C);
+VALIDATE_OFFSET(CLocalPlayer, m_byteTeam, 0x10C);
 VALIDATE_OFFSET(CLocalPlayer, m_dwUnk137, 0x137);
 VALIDATE_OFFSET(CLocalPlayer, m_bClassAccepted, 0x143);
 VALIDATE_OFFSET(CLocalPlayer, m_spawnInfo, 0x14F);

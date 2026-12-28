@@ -11,7 +11,6 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 template <typename R = long, typename... A> inline R VThis(void* obj, size_t off, A... a) {
     return (*reinterpret_cast<R(__thiscall***)(void*, A...)>(obj))[off / 4](obj, a...);
@@ -104,7 +103,7 @@ __declspec(naked) void PedSayHook() {
 }
 static void __cdecl DrawGangZonesBody() {
     if (CNetGame* ng = samp::pNetGame())
-        if (void* gz = F<void*>(F<void*>(ng, 0x3DE), 0x18)) samp::Thiscall<void>(0x10002250, gz);   // CGangZonePool::Draw
+        if (void* gz = ng->m_pPools->m_pGangZone) samp::Thiscall<void>(0x10002250, gz);   // CGangZonePool::Draw
 }
 // 0x100A37F0: draws the gang zones (all registers are kept).
 __declspec(naked) void DrawGangZonesHook() {
@@ -117,9 +116,9 @@ __declspec(naked) void DrawGangZonesHook() {
 }
 static int __cdecl Store4D4Allowed() {
     CNetGame* ng = samp::pNetGame();
-    return ng && F<uint8_t>(F<uint8_t*>(ng, 0x3D5), 0) ? 1 : 0;
+    return ng && ng->m_pSettings->m_bUseCJWalk ? 1 : 0;
 }
-// 0x100A3810: writes eax to [esi+0x4D4] only if server setting +0 is on.
+// 0x100A3810: writes eax to [esi+0x4D4] only if m_bUseCJWalk is on.
 __declspec(naked) void Store4D4Hook() {
     __asm {
         pushad
@@ -137,7 +136,7 @@ static void __cdecl PickupBody(uint32_t pickup) {
     G<uint32_t>(0x101506B0) = pickup;
     CNetGame* ng = samp::pNetGame();
     if (!ng) return;
-    if (void* pp = F<void*>(F<void*>(ng, 0x3DE), 0x10))
+    if (void* pp = ng->m_pPools->m_pPickup)
         samp::Thiscall<void>(0x100130F0, pp, (G<uint32_t>(0x101506B0) + 0xFF687740u) >> 5);
 }
 // 0x100A3830: called at 0x4579C0 (continues at 0x4579CB after cmp [esi+0x1C], 6).
@@ -155,10 +154,10 @@ __declspec(naked) void PickupHook() {
     }
 }
 // Body of 0x100A3870: if ebx has no +4, calls 0x739A40(esi); 1 means that was the case.
-static int __cdecl Hook738F30Body(uint32_t esi, uint8_t* ebx) {
+static int __cdecl Hook738F30Body(uint32_t esi, uint32_t* ebx) {
     G<uint32_t>(0x101513F8) = esi;
-    G<uint8_t*>(0x101513FC) = ebx;
-    if (F<void*>(G<uint8_t*>(0x101513FC), 4)) return 0;
+    G<uint32_t*>(0x101513FC) = ebx;
+    if (G<uint32_t*>(0x101513FC)[1]) return 0;
     samp::Cdecl<void>(0x739A40, G<uint32_t>(0x101513F8));
     return 1;
 }

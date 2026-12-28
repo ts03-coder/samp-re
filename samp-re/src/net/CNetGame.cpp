@@ -432,7 +432,7 @@ void CNetGame::ShutdownForRestart() {
     for (uint16_t i = 0; i < MAX_PLAYERS; ++i) {
         CPlayerInfo* info = GetPlayerPool()->m_pObject[i];
         if (info && info->m_pPlayer) {
-            info->m_pPlayer->m_nUnk109 = 0xFF;
+            info->m_pPlayer->m_byteTeam = 0xFF;
             info->m_pPlayer->Unk_10015A50();
         }
     }
@@ -465,8 +465,8 @@ void CNetGame::ShutdownForRestart() {
     s->m_fGravity              = F(0x3C03126F);
     s->m_nDeadDropMoney        = 0;
 
-    pGame()->m_nUnk4D = 0;
-    pGame()->m_nUnk29 = 0;
+    pGame()->m_bCheckpointEnabled = 0;
+    pGame()->m_bRaceCheckpointEnabled = 0;
     pGame()->FindPlayerPed()->Unk_100ACAB0(0, 1);
     pGame()->Unk_100A1990();
     pGame()->FindPlayerPed()->Unk_100AF740();

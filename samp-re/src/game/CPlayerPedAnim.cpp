@@ -9,36 +9,33 @@
 #include <cstring>
 
 namespace {
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline uint8_t*& Ped(CPlayerPed* p) { return F<uint8_t*>(p, 0x2A4); }
-inline uint8_t PlayerNum(CPlayerPed* p) { return F<uint8_t>(p, 0x2B0); }
-inline void* GetPedFromRef(int h) { return samp::Stdcall<void*>(0x100B32E0, h); }
+inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
 inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline int GetTaskType(void* task) { return samp::Cdecl<int>(0x100B3810, task); }
 inline void* GetSubTask(void* task) { return samp::Cdecl<void*>(0x100B37C0, task); }
 
-// The GTA ped is alive (not the "empty" vtable 0x863C40) and has an RwObject (+0x18).
+// The GTA ped is alive (not the "empty" vtable 0x863C40) and has an RwObject.
 inline void* PedClump(CPlayerPed* p) {
-    uint8_t* g = Ped(p);
-    if (!g || *reinterpret_cast<uintptr_t*>(g) == 0x863C40) return nullptr;
-    return F<void*>(g, 0x18);
+    CPedGta* g = p->m_pPed;
+    if (!g || g->vtable == kPlaceableVtable) return nullptr;
+    return g->rwObject;
 }
 inline bool PedAlive(CPlayerPed* p) {
-    uint8_t* g = Ped(p);
-    return g && *reinterpret_cast<uintptr_t*>(g) != 0x863C40;
+    CPedGta* g = p->m_pPed;
+    return g && g->vtable != kPlaceableVtable;
 }
-inline uint8_t* GetAnimHierarchy(void* clump) { return samp::Cdecl<uint8_t*>(0x734A40, clump); }   // GetAnimHierarchyFromSkinClump
-inline int HAnimIDGetIndex(uint8_t* h, int node) {
+inline RpHAnimHierarchy* GetAnimHierarchy(void* clump) { return samp::Cdecl<RpHAnimHierarchy*>(0x734A40, clump); }   // GetAnimHierarchyFromSkinClump
+inline int HAnimIDGetIndex(RpHAnimHierarchy* h, int node) {
     return samp::Cdecl<int>(G<int>(0x1026E870) == 1 ? 0x7C51A0 : 0x7C51E0, h, node);   // RpHAnimIDGetIndex (US/EU)
 }
-// Data of frame i in the hierarchy (+0x20 array, +0x24 stride, +0x4C start).
-inline uint8_t* HAnimFrameData(uint8_t* h, int i) {
-    uint8_t* arr = F<uint8_t*>(h, 0x20);
-    return arr + F<int>(arr, 0x24) * i + 0x4C;
+// Data of frame i in the hierarchy.
+inline RpHAnimFrame* HAnimFrameData(RpHAnimHierarchy* h, int i) {
+    RtAnimInterpolator* interpolator = h->interpolator;
+    return reinterpret_cast<RpHAnimFrame*>(&interpolator->frames[interpolator->frameSize * i]);
 }
 inline void NoTailCall() { volatile int keep = 0; (void)keep; }
-inline void GtaUpdateRpHAnim(uint8_t* g) { samp::Thiscall<void>(0x532B20, g); }   // CPed::UpdateRpHAnim
+inline void GtaUpdateRpHAnim(CPedGta* g) { samp::Thiscall<void>(0x532B20, g); }   // CPed::UpdateRpHAnim
 
 template <typename R, size_t Off, typename... A> R VCall(void* obj, A... a) {
     using Fn = R(__thiscall*)(void*, A...);
@@ -49,20 +46,20 @@ template <typename R, size_t Off, typename... A> R VCall(void* obj, A... a) {
 struct HandBone { int node; float q[4]; };
 }
 
-// 0x100AD9E0: driver: the vehicle's horn flag (+0x514) follows the pad button.
+// 0x100AD9E0: driver: the vehicle's horn flag follows the pad button.
 void CPlayerPed::Unk_100AD9E0() {
-    if (!Ped(this) || !IsPedRefValid(this)) return;
-    uint8_t* pad = PlayerNum(this) ? samp::Cdecl<uint8_t*>(0x100A6C90, static_cast<int>(PlayerNum(this)))
-                                   : reinterpret_cast<uint8_t*>(game::orig::GetPadState());
-    uint8_t* g = Ped(this);
-    uint8_t* veh = F<uint8_t*>(g, 0x58C);
-    if (veh && (F<uint32_t>(g, 0x46C) & 0x100) && F<uint8_t*>(veh, 0x460) == g)
-        F<uint8_t>(veh, 0x514) = F<uint16_t>(pad, 0x24) != 0;
+    if (!m_pPed || !IsPedRefValid(this)) return;
+    CPadGta* pad = m_bytePlayerNumber ? samp::Cdecl<CPadGta*>(0x100A6C90, static_cast<int>(m_bytePlayerNumber))
+                                   : game::orig::GetPadState();
+    CPedGta* g = m_pPed;
+    CVehicleGta* veh = g->vehicle;
+    if (veh && (g->pedFlags & 0x100) && veh->driver == g)
+        veh->horn = pad->now.leftStickButton != 0;
 }
 
 // 0x100ADA50
 const char* CPlayerPed::Unk_100ADA50() {
-    if (!Ped(this)) return nullptr;
+    if (!m_pPed) return nullptr;
     return IsPedRefValid(this) ? reinterpret_cast<const char*>(0xA9A7D8) : nullptr;
 }
 
@@ -71,45 +68,45 @@ void CPlayerPed::Unk_100ADA70(const char* s) {
     if (std::strlen(s) <= 8) samp::Cdecl<void>(0x49BBE0, s);
 }
 
-// 0x100ADAA0: field +0x78C of the GTA ped.
+// 0x100ADAA0: unk78C of the GTA ped.
 int CPlayerPed::Unk_100ADAA0() {
-    if (!Ped(this) || !IsPedRefValid(this)) return 0;
-    return F<int>(Ped(this), 0x78C);
+    if (!m_pPed || !IsPedRefValid(this)) return 0;
+    return reinterpret_cast<int>(m_pPed->unk78C);
 }
 
 // 0x100ADAF0: copies a string (up to 31 characters) into the static buffer 0x1026B138 and points the GTA ped's +0x78C at it.
 void CPlayerPed::Unk_100ADAF0(const char* s) {
-    if (!Ped(this) || !IsPedRefValid(this)) return;
-    uint8_t* g = Ped(this);
+    if (!m_pPed || !IsPedRefValid(this)) return;
+    CPedGta* g = m_pPed;
     if (!s || !std::strlen(s)) {
-        F<uint8_t>(g, 0x78C) = 0;
+        *reinterpret_cast<uint8_t*>(&g->unk78C) = 0;
         return;
     }
     if (std::strlen(s) > 0x1F) return;
     char* buf = reinterpret_cast<char*>(samp::VA(0x1026B138));
     std::memset(buf, 0, 0x20);
     std::strncpy(buf, s, 0x20);
-    F<char*>(g, 0x78C) = buf;
+    g->unk78C = buf;
 }
 
 // 0x100ADBC0: weapon skill (the local player, or a remote one by number).
 void CPlayerPed::SetWeaponSkill(int skill, uint16_t level) {
-    if (!PlayerNum(this))
+    if (!m_bytePlayerNumber)
         samp::Stdcall<void>(0x1009C330, skill, static_cast<uint32_t>(level));
     else
-        samp::Stdcall<void>(0x1009C300, static_cast<int>(PlayerNum(this)), skill, static_cast<uint32_t>(level));
+        samp::Stdcall<void>(0x1009C300, static_cast<int>(m_bytePlayerNumber), skill, static_cast<uint32_t>(level));
 }
 
 // 0x100ADBF0 — CPed::GetBonePosition.
 VECTOR* CPlayerPed::GetBonePosition(int bone, VECTOR* out) {
     if (!PedAlive(this)) return nullptr;
-    return samp::Thiscall<VECTOR*>(0x5E4280, Ped(this), out, bone, 0);
+    return samp::Thiscall<VECTOR*>(0x5E4280, m_pPed, out, bone, 0);
 }
 
 // 0x100ADC40 — CPed::GetTransformedBonePosition.
 VECTOR* CPlayerPed::GetTransformedBonePosition(int bone, VECTOR* out) {
     if (!PedAlive(this)) return nullptr;
-    return samp::Thiscall<VECTOR*>(0x5E01C0, Ped(this), out, bone, 0);
+    return samp::Thiscall<VECTOR*>(0x5E01C0, m_pPed, out, bone, 0);
 }
 
 // 0x100ADC90: clears the word at 0xB7CEDC.
@@ -117,7 +114,7 @@ void CPlayerPed::Unk_100ADC90() { G<uint16_t>(0xB7CEDC) = 0; }
 
 // 0x100ADCA0 — 0x100B1510(clump, a, b) (→ GTA 0x4D34F0).
 void* CPlayerPed::Unk_100ADCA0(int a, int b) {
-    if (!Ped(this)) return nullptr;
+    if (!m_pPed) return nullptr;
     void* rw = GetRwObject();
     if (!rw) return nullptr;
     return samp::Cdecl<void*>(0x100B1510, rw, a, b);
@@ -134,21 +131,22 @@ void* CPlayerPed::Unk_100ADCD0(int type, int group, int anim, float delta) {
 
 // 0x100ADD40
 int CPlayerPed::Unk_100ADD40() {
-    if (!PlayerNum(this)) return 0;
-    return samp::Stdcall<int>(0x100B3B40, static_cast<uint32_t>(PlayerNum(this)));
+    if (!m_bytePlayerNumber) return 0;
+    return samp::Stdcall<int>(0x100B3B40, static_cast<uint32_t>(m_bytePlayerNumber));
 }
 
 // 0x100ADD60: packs a named animation task into a sync dword:
 // [0..15] animation id, [16..23] blend delta, [24] flag 2, [25] flag 0x40, [26] flag 0x80, [27] !flag 8, [28..29] sign of the time.
 uint32_t CPlayerPed::EncodeAnimTask(void* task) {
-    int id = samp::Cdecl<int>(0x1009C6E0, static_cast<uint8_t*>(task) + 0x28, static_cast<uint8_t*>(task) + 0x10);
-    uint8_t delta = static_cast<uint8_t>(static_cast<int>(F<float>(task, 0x38)));
-    uint8_t flags = F<uint8_t>(task, 0x5C);
+    auto* t = static_cast<CTaskNamedAnimGta*>(task);
+    int id = samp::Cdecl<int>(0x1009C6E0, t->library, t->animation);
+    uint8_t delta = static_cast<uint8_t>(static_cast<int>(t->blendDelta));
+    uint8_t flags = t->animFlags;
     uint32_t b24 = (flags & 2) ? 1 : 0;
     uint32_t b25 = (flags & 0x40) ? 1 : 0;
     uint32_t b26 = (flags & 0x80) ? 1 : 0;
     uint32_t b27 = (flags & 8) ? 0 : 1;
-    int time = F<int>(task, 0x40);
+    int time = t->time;
     uint32_t sign = time > 0 ? 2 : (time == 0 ? 0 : 1);
     uint32_t r = ((((sign << 1 | b27) << 1 | b26) << 1 | b25) << 1 | b24);
     r = ((r << 8) | delta) << 16;
@@ -165,7 +163,7 @@ uint32_t CPlayerPed::EncodeDefaultAnim() {
 
 // 0x100ADE50: finds a named animation task (0x191 / 0x3A6) in the chain of subtasks.
 void* CPlayerPed::FindNamedAnimTask() {
-    void* t = F<void*>(F<uint8_t*>(Ped(this), 0x47C), 0x10);
+    void* t = m_pPed->intelligence->tasks[TASK_PRIMARY];
     while (t) {
         if (GetTaskType(t) == 0x191 || GetTaskType(t) == 0x3A6) return t;
         t = GetSubTask(t);
@@ -209,41 +207,41 @@ void CPlayerPed::PlayAnimationById(uint32_t anim) {
     if (!std::memcmp(lib, "PARACHUTE", 10)) ProcessParachuteAnim(animName);
 }
 
-// 0x100AE0D0: RpHAnim node id of a ped bone (+0x488[bone]->+0x14).
-int CPlayerPed::GetBoneNodeId(int bone) { return F<int>(F<uint8_t*>(Ped(this), 0x488 + bone * 4), 0x14); }
+// 0x100AE0D0: RpHAnim node id of a ped bone.
+int CPlayerPed::GetBoneNodeId(int bone) { return m_pPed->bones[bone]->nodeId; }
 
 // 0x100AE100 / 0x100AE150 / 0x100AE1A0: fields of the clump's RpHAnim hierarchy.
 int CPlayerPed::Unk_100AE100() {
     void* c = PedClump(this);
-    return c ? F<int>(GetAnimHierarchy(c), 0) : 0;
+    return c ? GetAnimHierarchy(c)->flags : 0;
 }
 int CPlayerPed::Unk_100AE150() {
     void* c = PedClump(this);
-    return c ? F<int>(GetAnimHierarchy(c), 4) : 0;
+    return c ? GetAnimHierarchy(c)->nodeCount : 0;
 }
 int CPlayerPed::Unk_100AE1A0() {
     void* c = PedClump(this);
-    return c ? F<int>(GetAnimHierarchy(c), 8) : 0;
+    return c ? reinterpret_cast<int>(GetAnimHierarchy(c)->matrices) : 0;
 }
 
 // 0x100AE1F0: matrix of an RpHAnim node.
 void CPlayerPed::GetNodeMatrix(MATRIX4X4* out, int node) {
     void* c = PedClump(this);
     if (!c) return;
-    uint8_t* h = GetAnimHierarchy(c);
+    RpHAnimHierarchy* h = GetAnimHierarchy(c);
     int idx = HAnimIDGetIndex(h, node);
-    std::memcpy(out, F<uint8_t*>(h, 8) + (idx << 6), 0x40);
+    std::memcpy(out, &h->matrices[idx], sizeof(MATRIX4X4));
 }
 
 // 0x100AE280: writes an RpHAnim node's matrix (clears flags 0x20003).
 void CPlayerPed::SetNodeMatrix(MATRIX4X4* in, int node) {
     void* c = PedClump(this);
     if (!c) return;
-    uint8_t* h = GetAnimHierarchy(c);
+    RpHAnimHierarchy* h = GetAnimHierarchy(c);
     int idx = HAnimIDGetIndex(h, node);
-    uint8_t* m = F<uint8_t*>(h, 8) + (idx << 6);
-    std::memcpy(m, in, 0x40);
-    F<uint32_t>(m, 0xC) &= 0xFFFDFFFC;
+    MATRIX4X4* m = &h->matrices[idx];
+    std::memcpy(m, in, sizeof(MATRIX4X4));
+    m->flags &= 0xFFFDFFFC;
 }
 
 // 0x100AE320
@@ -259,7 +257,7 @@ void CPlayerPed::SetBoneMatrix(MATRIX4X4* in, int bone) { SetNodeMatrix(in, GetB
 
 // 0x100AE400
 void CPlayerPed::UpdateRpHAnim() {
-    if (Ped(this)) GtaUpdateRpHAnim(Ped(this));
+    if (m_pPed) GtaUpdateRpHAnim(m_pPed);
 }
 
 // 0x100AE420: applies the hand pose from table 0x10117140.
@@ -268,10 +266,10 @@ void CPlayerPed::ApplyHandPose() {
          reinterpret_cast<uintptr_t>(e) + 4 < samp::VA(0x10117234); ++e) {
         void* c = PedClump(this);
         if (!c) continue;
-        uint8_t* fd = HAnimFrameData(GetAnimHierarchy(c), e->node);
+        RpHAnimFrame* fd = HAnimFrameData(GetAnimHierarchy(c), e->node);
         if (fd) std::memcpy(fd, e->q, 0x10);
     }
-    if (Ped(this)) GtaUpdateRpHAnim(Ped(this));
+    if (m_pPed) GtaUpdateRpHAnim(m_pPed);
 }
 
 // 0x100AE4D0: debug: a line between bones 5 and 6.
@@ -285,26 +283,26 @@ void CPlayerPed::Unk_100AE4D0() {
 // 0x100AE5A0: has at least one attached object.
 int CPlayerPed::Unk_100AE5A0() {
     for (int i = 0; i < 10; ++i)
-        if (F<int>(this, 0x4C + i * 4) == 1) return 1;
+        if (m_bAttachedObjectUsed[i] == 1) return 1;
     return 0;
 }
 
 // 0x100AE5C0: deletes the attached object in a slot.
 void CPlayerPed::RemoveAttachedObject(int slot) {
-    if (slot < 0 || slot >= 10 || F<int>(this, 0x4C + slot * 4) != 1) return;
-    void*& obj = F<void*>(this, 0x27C + slot * 4);
+    if (slot < 0 || slot >= 10 || m_bAttachedObjectUsed[slot] != 1) return;
+    CObject*& obj = m_pAttachedObject[slot];
     if (obj) {
         VCall<void*, 0>(obj, 1);
         obj = nullptr;
     }
-    std::memset(reinterpret_cast<uint8_t*>(this) + 0x74 + slot * 0x34, 0, 0x34);
-    F<int>(this, 0x4C + slot * 4) = 0;
+    std::memset(&m_attachedObjectInfo[slot], 0, sizeof(AttachedObjectInfo));
+    m_bAttachedObjectUsed[slot] = 0;
 }
 
 // 0x100AE620
 int CPlayerPed::IsAttachedSlotUsed(int slot) {
     if (slot < 0 || slot >= 10) return 0;
-    return F<int>(this, 0x4C + slot * 4) == 1;
+    return m_bAttachedObjectUsed[slot] == 1;
 }
 
 // 0x100AE650: matrix of bone 2, moved along the camera direction (×0.04) and up by 0.08.
@@ -319,7 +317,7 @@ void CPlayerPed::Unk_100AE650(MATRIX4X4* out) {
 // 0x100AE6D0
 void* CPlayerPed::GetTargetedEntity() {
     if (!PedClump(this)) return nullptr;
-    return F<void*>(Ped(this), 0x79C);
+    return m_pPed->targetedEntity;
 }
 
 // 0x100AE700: debug: RpHAnim node numbers 0..63.
@@ -363,10 +361,10 @@ void CPlayerPed::DrawFrameIds() {
     for (int i = 0; i < 0x1E; ++i) {
         void* c = PedClump(this);
         if (!c) continue;
-        uint8_t* fd = HAnimFrameData(GetAnimHierarchy(c), i);
+        RpHAnimFrame* fd = HAnimFrameData(GetAnimHierarchy(c), i);
         if (!fd) continue;
         VECTOR out;
-        game::orig::ProjectPoint(&out, &mat, reinterpret_cast<VECTOR*>(fd + 0x10));
+        game::orig::ProjectPoint(&out, &mat, &fd->translation);
         VECTOR pos = out;
         char buf[0x100];
         std::sprintf(buf, "%d", i);
@@ -377,7 +375,7 @@ void CPlayerPed::DrawFrameIds() {
 
 // 0x100AE960
 void CPlayerPed::Unk_100AE960() {
-    if (Ped(this)) GtaUpdateRpHAnim(Ped(this));
+    if (m_pPed) GtaUpdateRpHAnim(m_pPed);
     DrawNodeIds();
     NoTailCall();
 }

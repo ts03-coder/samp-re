@@ -11,7 +11,6 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 // Pointers to GTA variables, stored in samp's data.
 inline uint8_t* LocalAim()   { return G<uint8_t*>(0x101039B0); }   // 0xB6F32C, 0x30 bytes
 inline uint8_t* LocalStats() { return G<uint8_t*>(0x101039B4); }   // 0xB79380, weapon skills at +0x114
@@ -141,13 +140,13 @@ int16_t __cdecl FindAnimByValue(int v) {
         if (t[i] == v) return static_cast<int16_t>(i + 1);
     return -1;
 }
-// 0x1009C8E0 / 0x1009C910: hides a building: 2000 down (CPlacement and matrix), flag +0x2F.
-__declspec(noinline) void __cdecl HideBuilding(uint8_t* e) {
-    F<uint8_t>(e, 0x2F) = 1;
-    F<float>(e, 0xC) = static_cast<float>(static_cast<double>(F<float>(e, 0xC)) - 2000.0f);
-    if (uint8_t* m = F<uint8_t*>(e, 0x14)) F<float>(m, 0x38) = static_cast<float>(static_cast<double>(F<float>(m, 0x38)) - 2000.0f);
+// 0x1009C8E0 / 0x1009C910: hides a building: 2000 down (position and matrix), interior 1.
+__declspec(noinline) void __cdecl HideBuilding(CEntityGta* e) {
+    e->areaCode = 1;
+    e->position.Z = static_cast<float>(static_cast<double>(e->position.Z) - 2000.0f);
+    if (MATRIX4X4* m = e->matrix) m->pos.Z = static_cast<float>(static_cast<double>(m->pos.Z) - 2000.0f);
 }
-__declspec(noinline) void __cdecl HideBuildingChecked(uint8_t* e) {
+__declspec(noinline) void __cdecl HideBuildingChecked(CEntityGta* e) {
     if (e) HideBuilding(e);
 }
 // 0x1009C9B0: clears the entries of 0xC73FA0 (0x12 bytes each, coordinates int16 × 0.25) within a radius of a point.
@@ -161,38 +160,38 @@ void __cdecl ClearNodesNear(float x, float y, float z, float radius) {
 }
 // 0x1009CA70: hides GTA buildings, dummies and objects of the given model (−1 for any) inside a sphere.
 // A live pool entity (vtable isn't 0x863C40) with that model (−1 for any) no farther than r from the point.
-static bool InSphere(uint8_t* e, int model, float x, float y, float z, float r) {
-    uintptr_t vt = *reinterpret_cast<uintptr_t*>(e);
-    if (!vt || vt == 0x863C40) return false;
-    if (F<uint16_t>(e, 0x22) != model && model != -1) return false;
-    uint8_t* m = F<uint8_t*>(e, 0x14);
-    float px = m ? F<float>(m, 0x30) : F<float>(e, 4);
-    float py = m ? F<float>(m, 0x34) : F<float>(e, 8);
-    float pz = m ? F<float>(m, 0x38) : F<float>(e, 0xC);
+static bool InSphere(CEntityGta* e, int model, float x, float y, float z, float r) {
+    uintptr_t vt = e->vtable;
+    if (!vt || vt == kPlaceableVtable) return false;
+    if (e->modelIndex != model && model != -1) return false;
+    MATRIX4X4* m = e->matrix;
+    float px = m ? m->pos.X : e->position.X;
+    float py = m ? m->pos.Y : e->position.Y;
+    float pz = m ? m->pos.Z : e->position.Z;
     return samp::Stdcall<float>(0x100B40E0, px, py, pz, x, y, z) <= r;
 }
 void __cdecl RemoveBuildingsInSphere(int model, float x, float y, float z, float radius) {
-    uint8_t* e = samp::Cdecl<uint8_t*>(0x100B33E0);   // buildings
+    CEntityGta* e = samp::Cdecl<CEntityGta*>(0x100B33E0);   // buildings
     ClearNodesNear(x, y, z, 500.0f);
-    for (int i = 0; i < 20000; ++i, e += 0x38)
+    for (int i = 0; i < 20000; ++i, ++e)
         if (InSphere(e, model, x, y, z, radius)) HideBuildingChecked(e);
-    e = samp::Cdecl<uint8_t*>(0x100B3400);             // dummy
-    for (int i = 0; i < 4000; ++i, e += 0x38)
+    e = samp::Cdecl<CEntityGta*>(0x100B3400);               // dummies
+    for (int i = 0; i < 4000; ++i, ++e)
         if (InSphere(e, model, x, y, z, radius)) HideBuildingChecked(e);
-    e = samp::Cdecl<uint8_t*>(0x100B3420);             // objects
-    for (int i = 0; i < 3000; ++i, e += 0x19C)
-        if (InSphere(e, model, x, y, z, radius)) HideBuilding(e);
+    CObjectGta* object = samp::Cdecl<CObjectGta*>(0x100B3420);   // objects
+    for (int i = 0; i < 3000; ++i, ++object)
+        if (InSphere(object, model, x, y, z, radius)) HideBuilding(object);
 }
-// 0x1009CCC0: RemoveBuildingForPlayer: hides and remembers (entries at 0x1014ACB8, 0x14 bytes each).
+// 0x1009CCC0: RemoveBuildingForPlayer: hides and remembers (0x1014ACB8).
 void __cdecl RemoveBuilding(int model, float x, float y, float z, float radius) {
     RemoveBuildingsInSphere(model, x, y, z, radius);
     int& n = G<int>(0x1014FAD8);
-    uint8_t* r = &G<uint8_t>(0x1014ACB8) + n * 0x14;
-    F<int>(r, 0) = model;
-    F<float>(r, 4) = x;
-    F<float>(r, 8) = y;
-    F<float>(r, 0xC) = z;
-    F<float>(r, 0x10) = radius;
+    RemovedBuilding& r = (&G<RemovedBuilding>(0x1014ACB8))[n];
+    r.model = model;
+    r.pos.X = x;
+    r.pos.Y = y;
+    r.pos.Z = z;
+    r.radius = radius;
     ++n;
 }
 } // namespace game

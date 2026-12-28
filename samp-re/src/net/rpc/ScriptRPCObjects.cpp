@@ -8,10 +8,9 @@ using namespace raknet;
 using namespace rpc;
 
 namespace {
-void* ObjectAt(void* objPool, uint16_t id) {
-    auto* p = reinterpret_cast<uint8_t*>(objPool);
-    if (id >= 0x3E9 || !reinterpret_cast<int*>(p + 4)[id]) return nullptr;
-    return reinterpret_cast<void**>(p + 0xFA4)[id];
+CObject* ObjectAt(CObjectPool* pool, uint16_t id) {
+    if (id > MAX_OBJECTS || !pool->m_bNotEmpty[id]) return nullptr;   // 1000 passes the check, same as in the original
+    return pool->m_pObject[id];
 }
 // A player's ped by ID, local or remote. Returns the address of the m_pPed field (the first field of
 // CLocalPlayer/CRemotePlayer), or nullptr if the player isn't found by the caller's rules.
@@ -50,9 +49,9 @@ void __cdecl CreateObject(RPCParameters* p) {
         bs.ReadBits(&sync, 8);
     }
     bs.ReadBits(&matCount, 8);
-    void* pool = Pools()->m_pObject;
+    CObjectPool* pool = Pools()->m_pObject;
     samp::Thiscall<void>(0x10012580, pool, id, model, pos, rot, drawDist);          // CObjectPool::New (vectors by value)
-    void* obj = ObjectAt(pool, static_cast<uint16_t>(id));
+    CObject* obj = ObjectAt(pool, static_cast<uint16_t>(id));
     if (static_cast<uint16_t>(attObj) != 0xFFFF) {
         if (obj) samp::Thiscall<void>(0x100A7880, obj, attObj, &attOff, &attRot);  // AttachToObject
     } else if (static_cast<uint16_t>(attVeh) != 0xFFFF && obj) {
@@ -60,7 +59,7 @@ void __cdecl CreateObject(RPCParameters* p) {
     }
     if (static_cast<uint8_t>(matCount) > 0)
         samp::Cdecl<void>(0x1001A980, matCount, obj, &bs);                        // materials from the same stream
-    if (obj && noCamCol) reinterpret_cast<uint8_t*>(obj)[0x53] = 1;
+    if (obj && noCamCol) obj->m_byteUnk53 = 1;
 }
 
 // 75 AttachObjectToPlayer
@@ -71,24 +70,22 @@ void __cdecl AttachObjectToPlayer(RPCParameters* p) {
     bs.ReadBits(&objectId, 16);
     bs.ReadBits(&pid, 16);
     for (float& v : f) bs.ReadBits(&v, 32);
-    void* pool = Pools()->m_pObject;
-    auto* pp = reinterpret_cast<uint8_t*>(pool);
-    if (objectId > 1000 || !reinterpret_cast<int*>(pp + 4)[objectId]) return;
-    auto* obj = reinterpret_cast<uint8_t*>(reinterpret_cast<void**>(pp + 0xFA4)[objectId]);
+    CObjectPool* pool = Pools()->m_pObject;
+    if (objectId > 1000 || !pool->m_bNotEmpty[objectId]) return;
+    CObject* obj = pool->m_pObject[objectId];
     if (!obj) return;
     CPlayerPool* players = Pools()->m_pPlayer;
-    uint8_t* holder;                         // CLocalPlayer* or CRemotePlayer*, the first field is the ped
+    CPlayerPed* ped;
     if (pid == players->m_localPlayerId) {
-        holder = reinterpret_cast<uint8_t*>(players->m_pLocalPlayer);
+        ped = players->m_pLocalPlayer->m_pPed;
     } else {
         if (pid > 0x3EC) return;             // 1004 passes the check, same as in the original
-        CPlayerInfo* info = reinterpret_cast<CPlayerInfo**>(players->m_pObject)[pid];
+        CPlayerInfo* info = players->m_pObject[pid];
         if (!info || !info->m_pPlayer) return;
-        holder = reinterpret_cast<uint8_t*>(info->m_pPlayer);
+        ped = info->m_pPlayer->m_pPed;
     }
-    auto* ped = *reinterpret_cast<uint8_t**>(holder);
     game::orig::ScriptCommand(kCmd_AttachObjectToChar,
-                              *reinterpret_cast<int*>(obj + 0x44), *reinterpret_cast<int*>(ped + 0x44),
+                              obj->m_nGtaHandle, ped->m_nGtaHandle,
                               static_cast<double>(f[0]), static_cast<double>(f[1]), static_cast<double>(f[2]),
                               static_cast<double>(f[3]), static_cast<double>(f[4]), static_cast<double>(f[5]));
 }
@@ -96,10 +93,10 @@ void __cdecl AttachObjectToPlayer(RPCParameters* p) {
 // 84 SetObjectMaterial
 void __cdecl SetObjectMaterial(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* pool = Pools()->m_pObject;
+    CObjectPool* pool = Pools()->m_pObject;
     uint16_t id;
     bs.ReadBits(&id, 16);
-    void* obj = ObjectAt(pool, id);
+    CObject* obj = ObjectAt(pool, id);
     char txd[257] = {}, texture[257] = {}, font[257] = {}, text[0x801] = {};
     uint8_t len = 0, type;
     uint32_t color = 0;
@@ -169,7 +166,7 @@ void __cdecl ApplyAnimation(RPCParameters* p) {
     } else {
         if (a.id >= MAX_PLAYERS || !pool->m_bNotEmpty[a.id] || !pool->m_pObject[a.id] || !pool->m_pObject[a.id]->m_pPlayer) return;
         CRemotePlayer* rp = pool->m_pObject[a.id]->m_pPlayer;
-        *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(rp) + 0x1CD) = 1;   // the animation was set by the server
+        rp->m_nUnk1CD = 1;   // the animation was set by the server
         slot = &rp->m_pPed;
     }
     if (*slot)
@@ -180,12 +177,12 @@ void __cdecl ApplyAnimation(RPCParameters* p) {
 
 void __cdecl ApplyActorAnimation(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    auto* pool = reinterpret_cast<uint8_t*>(Pools()->m_pActor);
+    CActorPool* pool = Pools()->m_pActor;
     if (!pool) return;
     AnimParams a;
     a.Read(bs);
-    if (a.id < 1000 && reinterpret_cast<int*>(pool + 0xFA4)[a.id] && reinterpret_cast<void**>(pool + 4)[a.id])
-        samp::Thiscall<void>(0x1009BD50, reinterpret_cast<void**>(pool + 4)[a.id], a.name, a.lib, a.delta,
+    if (a.id < 1000 && pool->m_bNotEmpty[a.id] && pool->m_pObject[a.id])
+        samp::Thiscall<void>(0x1009BD50, pool->m_pObject[a.id], a.name, a.lib, a.delta,
                              static_cast<uint32_t>(a.loop), static_cast<uint32_t>(a.lockX),
                              static_cast<uint32_t>(a.lockY), static_cast<uint32_t>(a.freeze), a.time);
 }
@@ -203,7 +200,7 @@ void __cdecl ClearAnimations(RPCParameters* p) {
     } else {
         if (pid >= MAX_PLAYERS || !pool->m_bNotEmpty[pid] || !pool->m_pObject[pid] || !pool->m_pObject[pid]->m_pPlayer) return;
         CRemotePlayer* rp = pool->m_pObject[pid]->m_pPlayer;
-        *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(rp) + 0x1CD) = 0;
+        rp->m_nUnk1CD = 0;
         ped = rp->m_pPed;
     }
     if (!ped) return;
@@ -257,10 +254,10 @@ void __cdecl MoveObject(RPCParameters* p) {
     for (float& v : to) bs.ReadBits(&v, 32);
     bs.ReadBits(&speed, 32);
     for (float& v : rot) bs.ReadBits(&v, 32);
-    uint8_t* edit = ObjEditA();
-    if (edit && *reinterpret_cast<int*>(edit + 0x80) && *reinterpret_cast<uint16_t*>(edit + 0x88) == id)
+    CObjectEdit* edit = ObjEditA();
+    if (edit && edit->m_bEnabled && edit->m_nObjectId == id)
         return;                                              // the object is being edited right now
-    if (void* obj = ObjectAt(Pools()->m_pObject, id))
+    if (CObject* obj = ObjectAt(Pools()->m_pObject, id))
         samp::Thiscall<void>(0x100A9340, obj, to[0], to[1], to[2], speed, rot[0], rot[1], rot[2]);
 }
 
@@ -268,7 +265,7 @@ void __cdecl MoveObject(RPCParameters* p) {
 void __cdecl TextDrawSetString(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint32_t len = 0;
-    auto* pool = reinterpret_cast<uint8_t*>(Pools()->m_pTextDraw);
+    CTextDrawPool* pool = Pools()->m_pTextDraw;
     if (!pool) return;
     uint16_t id;
     char text[0x321];
@@ -277,8 +274,8 @@ void __cdecl TextDrawSetString(RPCParameters* p) {
     if (static_cast<uint16_t>(len) >= 0x321) return;
     bs.Read(text, static_cast<uint16_t>(len));
     text[static_cast<uint16_t>(len)] = '\0';
-    if (id < 0x900 && reinterpret_cast<int*>(pool)[id] && reinterpret_cast<void**>(pool + 0x2400)[id])
-        reinterpret_cast<CTextDraw**>(pool + 0x2400)[id]->SetText(text);
+    if (id < 0x900 && pool->m_bNotEmpty[id] && pool->m_pObject[id])
+        pool->m_pObject[id]->SetText(text);
 }
 void __cdecl ShowTextDraw(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -388,10 +385,10 @@ void __cdecl ClientCheck(RPCParameters* p) {
         CGame* game = samp::pGame();
         if (game->FindPlayerPed()) {
             if (game->FindPlayerPed()->Unk_100AB5E0() && !game->FindPlayerPed()->IsAPassenger()) {
-                auto* gveh = *reinterpret_cast<uint8_t**>(reinterpret_cast<uint8_t*>(game->FindPlayerPed()->m_pPed) + 0x58C);
-                if (gveh) { arg = *reinterpret_cast<uint32_t*>(gveh + 0x40); result = 2; }
-            } else if (auto* gped = reinterpret_cast<uint8_t*>(game->FindPlayerPed()->m_pPed)) {
-                arg = *reinterpret_cast<uint32_t*>(gped + 0x40);
+                CVehicleGta* gveh = game->FindPlayerPed()->m_pPed->vehicle;
+                if (gveh) { arg = gveh->physicalFlags; result = 2; }
+            } else if (CPedGta* gped = game->FindPlayerPed()->m_pPed) {
+                arg = gped->physicalFlags;
                 result = 1;
             }
         }

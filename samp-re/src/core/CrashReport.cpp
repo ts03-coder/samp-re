@@ -14,14 +14,13 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline char* Report() { return &G<char>(0x10121930); }
-inline uint8_t* Context() { return G<uint8_t*>(0x10121928); }   // CONTEXT x86
+inline CONTEXT* Context() { return G<CONTEXT*>(0x10121928); }
 inline HWND GtaWindow() { return *reinterpret_cast<HWND*>(0xC97C1C); }
 }
 
 namespace crash {
-// 0x1005FA20: game state: the ped context number and, for every used player slot, "P<i> (<+0x10A>,<+0xA>)"
+// 0x1005FA20: game state: the ped context number and, for every used player slot, "P<i> (<m_byteUnk10A>,<vehicle id>)"
 // taken from CRemotePlayer, 4 per line.
 void __cdecl AppendGameState(char* out) {
     CPlayerPool* pool = samp::pNetGame()->m_pPools->m_pPlayer;
@@ -30,8 +29,8 @@ void __cdecl AppendGameState(char* out) {
     char line[0x4000];
     for (int i = 0; i < 0x3EC; ++i) {
         if (!pool->m_bNotEmpty[i]) continue;
-        uint8_t* player = pool->m_pObject[i] ? reinterpret_cast<uint8_t*>(pool->m_pObject[i]->m_pPlayer) : nullptr;
-        std::sprintf(line, "P%u (%u,%u) ", i, F<uint8_t>(player, 0x10A), F<uint16_t>(player, 0xA));
+        CRemotePlayer* player = pool->m_pObject[i] ? pool->m_pObject[i]->m_pPlayer : nullptr;
+        std::sprintf(line, "P%u (%u,%u) ", i, player->m_byteUnk10A, player->m_VehicleID);
         std::strcat(out, line);
         if (i > 0 && (i + 1) % 4 == 0) std::strcat(out, "\r\n");
     }
@@ -86,15 +85,15 @@ void __cdecl AppendModules(char* out) {
 
 // 0x1005FE70: builds the report at 0x10121930: registers, 0x280 bytes of stack, SCM, GTA version, game state, modules.
 void __cdecl BuildReport(int withModules) {
-    uint8_t* c = Context();
+    CONTEXT* c = Context();
     std::sprintf(Report(),
                  "SA-MP %s\r\nException At Address: 0x%08X\r\nBase: 0x%08X\r\n\r\nRegisters:\r\n"
                  "EAX: 0x%08X\tEBX: 0x%08X\tECX: 0x%08X\tEDX: 0x%08X\r\n"
                  "ESI: 0x%08X\tEDI: 0x%08X\tEBP: 0x%08X\tESP: 0x%08X\r\nEFLAGS: 0x%08X\r\n\r\nStack:\r\n",
-                 "0.3.7-R3", F<uint32_t>(c, 0xB8), G<uint32_t>(0x1026E880), F<uint32_t>(c, 0xB0), F<uint32_t>(c, 0xA4),
-                 F<uint32_t>(c, 0xAC), F<uint32_t>(c, 0xA8), F<uint32_t>(c, 0xA0), F<uint32_t>(c, 0x9C),
-                 F<uint32_t>(c, 0xB4), F<uint32_t>(c, 0xC4), F<uint32_t>(c, 0xC0));
-    samp::Cdecl<void>(0x1005FB50, F<uint32_t>(Context(), 0xC4), 0x280, Report(), 1);   // crash::AppendHexDump
+                 "0.3.7-R3", c->Eip, G<uint32_t>(0x1026E880), c->Eax, c->Ebx,
+                 c->Ecx, c->Edx, c->Esi, c->Edi,
+                 c->Ebp, c->Esp, c->EFlags);
+    samp::Cdecl<void>(0x1005FB50, Context()->Esp, 0x280, Report(), 1);   // crash::AppendHexDump
     char buf[0x4000];
     std::sprintf(buf, "\r\nSCM Op: 0x%X, lDbg: %d LastRendObj: %u\r\n", G<uint32_t>(0x1026B2AC), G<int>(0x1026B2B0),
                  G<uint16_t>(0x1015143C));
@@ -121,7 +120,7 @@ void __cdecl SendReport() {
     char post[0x4000];
     std::memcpy(post, "data=", 6);
     samp::Cdecl<void>(0x100174B0, Report(), post + 5);   // encodes the report for the POST
-    std::sprintf(path, "team.sa-mp.com/report_037.php?addr=0x%X&gta=sa", F<uint32_t>(Context(), 0xB8));
+    std::sprintf(path, "team.sa-mp.com/report_037.php?addr=0x%X&gta=sa", Context()->Eip);
     samp::Thiscall<int>(0x10002C20, http, 2, path, post, "www.sa-mp.com");   // POST request
     samp::Thiscall<void>(0x10002320, http);   // dtor
 }

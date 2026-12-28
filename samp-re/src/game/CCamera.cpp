@@ -85,7 +85,7 @@ void CCamera::AttachToEntity(CEntity* e) {
 // 0x1009CFA0
 void CCamera::UpdateAttached() {
     CEntity* e = m_pAttachedTo;
-    if (!e || !e->GtaEntity()) return;
+    if (!e || !e->m_pGtaEntity) return;
     MATRIX4X4 m;
     e->GetMatrix(&m);
     if (IsValidPosition(&m.pos)) InterpolatePosition(&m.pos, &m.pos, 100, 1);

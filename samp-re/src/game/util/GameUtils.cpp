@@ -12,22 +12,21 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 inline uintptr_t V(uintptr_t us, uintptr_t d) { return G<int>(0x1026E870) == 1 ? us : us + d; }
-inline uint8_t* GetModelInfo(int model) { return samp::Stdcall<uint8_t*>(0x100A71B0, model); }
+inline CModelInfoGta* GetModelInfo(int model) { return samp::Stdcall<CModelInfoGta*>(0x100A71B0, model); }
 inline void* Chat() { return G<void*>(0x1026E8C8); }
-inline uint8_t* ModelCol(int model) {
+inline CColModelGta* ModelCol(int model) {
     if (!GetModelInfo(model)) return nullptr;
-    return F<uint8_t*>(GetModelInfo(model), 0x14);
+    return GetModelInfo(model)->colModel;
 }
 constexpr float kPi = 3.14159274f, kInv180 = 0.00555555569f;
 // Rasters for 0x100B5490 (0x1026DD00 / 0x1026DD04) and the size of the current raster.
-inline void*& Raster1() { return G<void*>(0x1026DD00); }
-inline void*& Raster2() { return G<void*>(0x1026DD04); }
-inline void LoadRasterDims(uint8_t* r) {
-    G<uint32_t>(0x1026BC50) = F<uint32_t>(r, 0x14);   // depth
-    G<uint32_t>(0x1026B8F8) = F<uint32_t>(r, 0x10);   // height
-    G<uint32_t>(0x1026BC54) = F<uint32_t>(r, 0xC);    // width
+inline RwRaster*& Raster1() { return G<RwRaster*>(0x1026DD00); }
+inline RwRaster*& Raster2() { return G<RwRaster*>(0x1026DD04); }
+inline void LoadRasterDims(const RwRaster* r) {
+    G<uint32_t>(0x1026BC50) = r->depth;
+    G<uint32_t>(0x1026B8F8) = r->height;
+    G<uint32_t>(0x1026BC54) = r->width;
 }
 }
 
@@ -96,15 +95,15 @@ void* __cdecl SaveRasterBmp(void* raster, const char* name) {
 }
 // 0x100B5330: debug: writes the camera raster and Raster1 to Raster1.bmp / Raster2.bmp and prints their sizes to the chat.
 void __cdecl DumpRasters() {
-    G<void*>(0x1026DCF8) = Abs<void*>(0xC402D8);
-    LoadRasterDims(G<uint8_t*>(0x1026DCF8));
+    G<RwRaster*>(0x1026DCF8) = Abs<RwRaster*>(0xC402D8);
+    LoadRasterDims(G<RwRaster*>(0x1026DCF8));
     if (G<void*>(0x1026DCF8)) {
         SaveRasterBmp(G<void*>(0x1026DCF8), "Raster1.bmp");
         samp::Cdecl<void>(0x10067970, Chat(), "Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54),
                           G<uint32_t>(0x1026B8F8), G<uint32_t>(0x1026BC50));
     }
     if (!Raster1()) return;
-    LoadRasterDims(static_cast<uint8_t*>(Raster1()));
+    LoadRasterDims(Raster1());
     if (!Raster1()) return;
     SaveRasterBmp(Raster1(), "Raster2.bmp");
     samp::Cdecl<void>(0x10067970, Chat(), "Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54),
@@ -113,25 +112,25 @@ void __cdecl DumpRasters() {
 // 0x100B5400: creates two 2048×1024 rasters (type 5 camera, type 1 z-buffer) with the depth of the camera raster.
 void __cdecl CreateRasters() {
     if (Raster1() || Raster2()) return;
-    G<void*>(0x1026DCF8) = Abs<void*>(0xC402D8);
-    LoadRasterDims(G<uint8_t*>(0x1026DCF8));
-    Raster1() = samp::Cdecl<void*>(0x7FB230, 0x800, 0x400, G<uint32_t>(0x1026BC50), 5);
-    Raster2() = samp::Cdecl<void*>(0x7FB230, 0x800, 0x400, G<uint32_t>(0x1026BC50), 1);
+    G<RwRaster*>(0x1026DCF8) = Abs<RwRaster*>(0xC402D8);
+    LoadRasterDims(G<RwRaster*>(0x1026DCF8));
+    Raster1() = samp::Cdecl<RwRaster*>(0x7FB230, 0x800, 0x400, G<uint32_t>(0x1026BC50), 5);
+    Raster2() = samp::Cdecl<RwRaster*>(0x7FB230, 0x800, 0x400, G<uint32_t>(0x1026BC50), 1);
 }
-// 0x100B5490: renders the GTA world into our rasters: swaps the camera's rasters (+0x60/+0x64) and calls the renderer.
+// 0x100B5490: renders the GTA world into our rasters: swaps the camera's rasters and calls the renderer.
 void __cdecl RenderToRasters() {
     CreateRasters();
-    uint8_t* cam = *G<uint8_t**>(0x10117410);
-    Abs<void*>(0xC9BCC0) = cam;
-    G<void*>(0x1026DD08) = F<void*>(cam, 0x60);
-    G<void*>(0x1026DD0C) = F<void*>(cam, 0x64);
-    F<void*>(cam, 0x60) = Raster1();
-    F<void*>(cam, 0x64) = Raster2();
+    RwCamera* cam = *G<RwCamera**>(0x10117410);
+    Abs<RwCamera*>(0xC9BCC0) = cam;
+    G<RwRaster*>(0x1026DD08) = cam->frameBuffer;
+    G<RwRaster*>(0x1026DD0C) = cam->zBuffer;
+    cam->frameBuffer = Raster1();
+    cam->zBuffer = Raster2();
     samp::Cdecl<void>(0x734650);
     samp::Cdecl<void>(0x53DF40);
     samp::Cdecl<void>(0x732F30);
-    F<void*>(cam, 0x60) = G<void*>(0x1026DD08);
-    F<void*>(cam, 0x64) = G<void*>(0x1026DD0C);
+    cam->frameBuffer = G<RwRaster*>(0x1026DD08);
+    cam->zBuffer = G<RwRaster*>(0x1026DD0C);
 }
 // 0x100B5510: thiscall 0x541A70(a, b) on the object 0x53FB70(0).
 void* __cdecl Unk_100B5510(void* a, void* b) {
@@ -219,52 +218,52 @@ int __cdecl GetVehicleType(void* veh) {
 // 0x100B59C0: a model method (vtable +0x2C), if CGame exists.
 int __cdecl Unk_100B59C0(int model) {
     if (!G<void*>(0x1026E8F4) || !GetModelInfo(model)) return 0;
-    uint8_t* mi = GetModelInfo(model);
+    CModelInfoGta* mi = GetModelInfo(model);
     if (!mi) return 0;
     return (*reinterpret_cast<int(__thiscall***)(void*)>(mi))[0x2C / 4](mi);
 }
 // 0x100B5A20: destroys an RwObject: an atomic (with its frame) or a clump.
-void __cdecl DestroyRwObject(uint8_t* o) {
+void __cdecl DestroyRwObject(RwObject* o) {
     if (!o) return;
-    if (o[0] == 1) {
-        void* frame = F<void*>(o, 4);
+    if (o->type == 1) {
+        RwFrame* frame = o->frame;
         samp::Cdecl<void>(0x100B0F70, o);
         if (frame) samp::Cdecl<void>(0x100B0F40, frame);
-    } else if (o[0] == 2) {
+    } else if (o->type == 2) {
         samp::Cdecl<void>(0x100B13F0, o);
     }
 }
 // 0x100B5A60: draws an atomic through its render callback.
-int __stdcall RenderAtomic(uint8_t* o) {
-    if (!o || o[0] != 1) return 0;
+int __stdcall RenderAtomic(RwObject* o) {
+    if (!o || o->type != 1) return 0;
     using RenderFn = void(__cdecl*)(void*);
     RenderFn render = samp::Cdecl<RenderFn>(0x100B0BA0, o);
     render(o);
     return 1;
 }
 // 0x100B5AA0: draws an atomic or a clump.
-int __stdcall RenderRwObject(uint8_t* o) {
+int __stdcall RenderRwObject(RwObject* o) {
     if (!o) return 0;
-    if (o[0] == 1) return RenderAtomic(o);
-    if (o[0] == 2) return samp::Cdecl<int>(0x100B1140, o);
+    if (o->type == 1) return RenderAtomic(o);
+    if (o->type == 2) return samp::Cdecl<int>(0x100B1140, o);
     return 0;
 }
-// 0x100B5AD0 / 0x100B5B20: radius of the model's collision sphere (+0x24): get / set.
+// 0x100B5AD0 / 0x100B5B20: radius of the model's collision sphere: get / set.
 float __cdecl GetModelColRadius(int model) {
-    uint8_t* col = ModelCol(model);
-    return col ? F<float>(col, 0x24) : 0.0f;
+    CColModelGta* col = ModelCol(model);
+    return col ? col->radius : 0.0f;
 }
 float __cdecl SetModelColRadius(int model, float r) {
-    uint8_t* col = ModelCol(model);
+    CColModelGta* col = ModelCol(model);
     if (!col) return 0.0f;
-    F<float>(col, 0x24) = r;
+    col->radius = r;
     return r;
 }
-// 0x100B5B80: center of the model's collision sphere (+0x18).
+// 0x100B5B80: center of the model's collision sphere.
 int __cdecl GetModelBoundCenter(int model, VECTOR* out) {
-    uint8_t* col = ModelCol(model);
+    CColModelGta* col = ModelCol(model);
     if (!col) return 0;
-    *out = F<VECTOR>(col, 0x18);
+    *out = col->center;
     return 1;
 }
 // 0x100B5BE0: same as in the original, reads the stack word 0x12 bytes above its argument (a bug in their source).
@@ -273,14 +272,14 @@ uint16_t __cdecl Unk_100B5BE0(void* p) {
     volatile uint8_t* a = reinterpret_cast<volatile uint8_t*>(&p);
     return *reinterpret_cast<volatile uint16_t*>(a + 0x12);
 }
-// 0x100B5C10 / 0x100B5C30: model flags (+0x12) as a byte / a word.
+// 0x100B5C10 / 0x100B5C30: model flags as a byte / a word.
 uint8_t __stdcall GetModelFlags(int model) {
-    uint8_t* mi = GetModelInfo(model);
-    return mi ? mi[0x12] : 0;
+    CModelInfoGta* mi = GetModelInfo(model);
+    return mi ? static_cast<uint8_t>(mi->flags) : 0;
 }
 uint16_t __stdcall GetModelFlags16(int model) {
-    uint8_t* mi = GetModelInfo(model);
-    return mi ? F<uint16_t>(mi, 0x12) : 0;
+    CModelInfoGta* mi = GetModelInfo(model);
+    return mi ? mi->flags : 0;
 }
 // 0x100B5C50: CWeapon 0x73FB10 (this + 8 arguments).
 int __stdcall WeaponFire(void* weapon, void* a1, void* a2, void* a3, void* a4, int a5, int a6, int a7, int a8) {
@@ -305,14 +304,14 @@ bool __stdcall ProcessLineOfSight2(void* a, void* b, void* c) {
 void* __cdecl Unk_100B5D10(void* a, void* b) { return samp::Cdecl<void*>(0x411E70, a, b); }
 // 0x100B5D40: the segment from->to misses the entity's collision sphere (radius limited to 0.75…, × radius);
 // with flag set, first checks that the entity is in the camera's view.
-bool __stdcall IsLineOfSightClear(const VECTOR* from, const VECTOR* to, uint8_t* ent, const VECTOR* point, float radius,
+bool __stdcall IsLineOfSightClear(const VECTOR* from, const VECTOR* to, CEntityGta* ent, const VECTOR* point, float radius,
                                   uint8_t flag) {
-    if (!ent || !F<void*>(ent, 0x14)) return false;
+    if (!ent || !ent->matrix) return false;
     float line[8] = {};   // CColLine: start, pad, end, pad
-    uint8_t* col = F<uint8_t*>(GetModelInfo(F<uint16_t>(ent, 0x22)), 0x14);
+    CColModelGta* col = GetModelInfo(ent->modelIndex)->colModel;
     if (!col) return false;
     if (flag) {
-        float sphere[4] = {point->X, point->Y, point->Z, F<float>(col, 0x24)};
+        float sphere[4] = {point->X, point->Y, point->Z, col->radius};
         if (!samp::Cdecl<void*>(0x100B3960, sphere)) return false;
     }
     float sph[4] = {0.0f, 0.0f, 0.0f, 0.0f};   // CColSphere centered at point
@@ -322,7 +321,7 @@ bool __stdcall IsLineOfSightClear(const VECTOR* from, const VECTOR* to, uint8_t*
     line[4] = to->X - point->X;
     line[5] = to->Y - point->Y;
     line[6] = to->Z - point->Z;
-    double r = F<float>(col, 0x24);
+    double r = col->radius;
     if (r < 0.5f) r = 0.5f * 1.5f;
     else if (r < 1.0f) r *= 1.5f;
     sph[3] = static_cast<float>(r * radius);
@@ -330,25 +329,25 @@ bool __stdcall IsLineOfSightClear(const VECTOR* from, const VECTOR* to, uint8_t*
     return G<uint8_t>(0x1026DD10);
 }
 // 0x100B5E90: position and heading (degrees 0..360) of an entity; without a matrix they come from CPlacement.
-void __cdecl GetEntityPosHeading(uint8_t* e, VECTOR* pos, float* heading) {
-    uint8_t* m = F<uint8_t*>(e, 0x14);
+void __cdecl GetEntityPosHeading(CEntityGta* e, VECTOR* pos, float* heading) {
+    MATRIX4X4* m = e->matrix;
     if (!m) {
-        *pos = F<VECTOR>(e, 4);
-        *heading = F<float>(e, 0x10);
+        *pos = e->position;
+        *heading = e->heading;
         return;
     }
-    *pos = F<VECTOR>(m, 0x30);
-    double h = std::atan2(-static_cast<double>(F<float>(m, 0x10)), static_cast<double>(F<float>(m, 0x14))) * 57.2957764f;
+    *pos = m->pos;
+    double h = std::atan2(-static_cast<double>(m->up.X), static_cast<double>(m->up.Y)) * 57.2957764f;
     if (h < 0.0) h += 360.0f;
     else if (!(h < 360.0f)) h -= 360.0f;
     *heading = static_cast<float>(h);
 }
-// 0x100B5F20: matrix of a ped's bone (RpHAnimHierarchy +8, 0x40 bytes each).
-int __cdecl GetBoneMatrix(uint8_t* e, MATRIX4X4* out, int bone) {
-    if (!e || *reinterpret_cast<uintptr_t*>(e) == 0x863C40 || !F<void*>(e, 0x18)) return 0;
-    void* hier = samp::Cdecl<void*>(0x734A40, F<void*>(e, 0x18));
+// 0x100B5F20: matrix of a ped's bone.
+int __cdecl GetBoneMatrix(CEntityGta* e, MATRIX4X4* out, int bone) {
+    if (!e || e->vtable == kPlaceableVtable || !e->rwObject) return 0;
+    auto* hier = samp::Cdecl<RpHAnimHierarchy*>(0x734A40, e->rwObject);
     int idx = samp::Cdecl<int>(G<int>(0x1026E870) == 1 ? 0x7C51A0 : 0x7C51E0, hier, bone);
-    std::memcpy(out, F<uint8_t*>(hier, 8) + (idx << 6), 0x40);
+    std::memcpy(out, &hier->matrices[idx], sizeof(MATRIX4X4));
     return 1;
 }
 // 0x100B5FC0: a new GTA object of 0x30 bytes (0x40FC30) built with constructor 0x40FB60.
@@ -357,11 +356,11 @@ void* __cdecl Unk_100B5FC0() {
     samp::Thiscall<void>(0x40FB60, p);
     return p;
 }
-// 0x100B5FF0: if field +4 isn't above limit, calls 0x537CE0(p + 0x20, field − 0x18, a, 0) and returns 1.
-int __cdecl Unk_100B5FF0(uint8_t* p, uint32_t limit, void* a) {
-    uint32_t v = F<uint32_t>(p, 4);
+// 0x100B5FF0: if p[1] isn't above limit, calls 0x537CE0(p + 8, p[1] − 0x18, a, 0) and returns 1.
+int __cdecl Unk_100B5FF0(uint32_t* p, uint32_t limit, void* a) {
+    uint32_t v = p[1];
     if (v > limit) return 0;
-    samp::Cdecl<void*>(0x537CE0, p + 0x20, v - 0x18, a, 0);
+    samp::Cdecl<void*>(0x537CE0, p + 8, v - 0x18, a, 0);
     return 1;
 }
 } // namespace game

@@ -4,14 +4,15 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../gui/CChat.h"
+#include "../net/CNetGame.h"
+#include "../net/Pools.h"
 #include <cstdio>
 #include <cstring>
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
-inline uint8_t* NetGame() { return G<uint8_t*>(0x1026E8DC); }
-inline uint8_t* Pools() { return F<uint8_t*>(NetGame(), 0x3DE); }
+inline CNetGame* NetGame() { return G<CNetGame*>(0x1026E8DC); }
+inline NetGamePools* Pools() { return NetGame()->m_pPools; }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
 inline char* UserDir() { return &G<char>(0x1026E660); }
 inline char* CacheDir() { return &G<char>(0x1026E768); }
@@ -25,22 +26,22 @@ void Nop(uintptr_t at, size_t n) {
 }
 
 namespace game {
-// 0x100A33B0: remote player number by GTA ped. For a vehicle, the player whose field +0xA (of the first member of
-// CRemotePlayer) equals the vehicle's number. 0xFFFF means not found.
+// 0x100A33B0: remote player number by GTA ped. For a vehicle, the player whose m_VehicleID
+// is the vehicle's number. 0xFFFF means not found.
 uint16_t __cdecl FindPlayerIdByGtaEntity(void* gta) {
     if (!gta) return 0xFFFF;
-    uint8_t* pp = F<uint8_t*>(Pools(), 8);
+    CPlayerPool* pp = Pools()->m_pPlayer;
     uint16_t id = samp::Thiscall<uint16_t>(0x10013570, pp, gta);   // CPlayerPool::FindRemotePlayerIDFromGtaPtr
     if (id != 0xFFFF) return id;
-    uint16_t vid = samp::Thiscall<uint16_t>(0x1001E440, F<void*>(Pools(), 0xC), gta);   // CVehiclePool::FindIDFromGtaPtr
+    uint16_t vid = samp::Thiscall<uint16_t>(0x1001E440, Pools()->m_pVehicle, gta);   // CVehiclePool::FindIDFromGtaPtr
     if (vid == 0xFFFF) return 0xFFFF;
-    int last = F<int>(pp, 0);
+    int last = pp->m_nLastIndex;
     for (int i = 0; i <= last; ++i) {
         uint16_t slot = static_cast<uint16_t>(i);
-        if (slot >= 1004 || !F<int>(pp, 0xFB4 + slot * 4)) continue;
-        uint8_t* rp = F<uint8_t*>(pp, 4 + slot * 4);
-        uint8_t* first = rp ? F<uint8_t*>(rp, 0) : nullptr;
-        if (F<uint16_t>(first, 0xA) == vid) return slot;
+        if (slot >= 1004 || !pp->m_bNotEmpty[slot]) continue;
+        CPlayerInfo* info = pp->m_pObject[slot];
+        CRemotePlayer* rp = info ? info->m_pPlayer : nullptr;
+        if (rp->m_VehicleID == vid) return slot;
     }
     return 0xFFFF;
 }
@@ -53,15 +54,14 @@ int __cdecl IsTeammateShootingMyVehicle(void* veh, void* shooter) {
     uint16_t id = FindPlayerIdByGtaEntity(shooter);
     G<uint16_t>(0x10113B04) = id;
     if (id == 0xFFFF) return 0;
-    uint8_t* pp = F<uint8_t*>(Pools(), 8);
-    G<uint8_t*>(0x101514DC) = pp;
+    CPlayerPool* pp = Pools()->m_pPlayer;
+    G<CPlayerPool*>(0x101514DC) = pp;
     if (!pp) return 0;
-    uint8_t* settings = F<uint8_t*>(NetGame(), 0x3D5);
-    if (!F<uint8_t>(settings, 0x22)) return 0;
-    uint8_t team = F<uint8_t>(F<uint8_t*>(pp, 0x2F3A), 0x10C);   // the local player's team
+    if (!NetGame()->m_pSettings->m_bFriendlyFire) return 0;
+    uint8_t team = pp->m_pLocalPlayer->m_byteTeam;
     if (team == 0xFF) return 0;
-    uint8_t* rp = samp::Thiscall<uint8_t*>(0x100010F0, F<void*>(Pools(), 8), static_cast<uint32_t>(id));   // CPlayerPool::GetAt
-    return F<uint8_t>(rp, 0x109) == team ? 1 : 0;
+    CRemotePlayer* rp = samp::Thiscall<CRemotePlayer*>(0x100010F0, Pools()->m_pPlayer, static_cast<uint32_t>(id));   // CPlayerPool::GetAt
+    return rp->m_byteTeam == team ? 1 : 0;
 }
 // 0x100A51E0: calls 0x736010 with arguments 5–7 multiplied by 50, then 0x7360D0 (patched call at 0x73AC4B).
 int __cdecl ScaledGtaCall(int a1, int a2, int a3, int a4, int a5, float a6, float a7, float a8) {
@@ -133,16 +133,16 @@ void __cdecl SetFogEnabled(int on) {
     dx::ComCall<long, 0xE4>(G<void*>(0x1026E888), 0x23, 0); // D3DRS_FOGTABLEMODE
     dx::ComCall<long, 0xE4>(G<void*>(0x1026E888), 0x8C, 3); // D3DRS_FOGVERTEXMODE = D3DFOG_LINEAR
 }
-// 0x100C46A0: RwRenderStateSet through RwEngineInstance (0xC97B24) +0x20.
+// 0x100C46A0: RwRenderStateSet through RwEngineInstance (0xC97B24).
 int __cdecl RwRenderStateSet(int state, int value) {
-    void* engine = *reinterpret_cast<void**>(0xC97B24);
-    return (*reinterpret_cast<int(__cdecl**)(int, int)>(static_cast<uint8_t*>(engine) + 0x20))(state, value);
+    RwGlobals* engine = *reinterpret_cast<RwGlobals**>(0xC97B24);
+    return reinterpret_cast<int(__cdecl*)(int, int)>(engine->renderStateSet)(state, value);
 }
 // 0x100C4700: /quit: disconnects from the server (RakClient::Disconnect(500, 0)) and marks that we are exiting.
 void __cdecl QuitGame() {
-    uint8_t* ng = NetGame();
-    if (ng && F<int>(ng, 0x3CD) == 5) {
-        void* rak = F<void*>(ng, 0x2C);
+    CNetGame* ng = NetGame();
+    if (ng && ng->m_nGameState == 5) {
+        void* rak = ng->m_pRakClient;
         (*reinterpret_cast<void(__thiscall***)(void*, int, int)>(rak))[2](rak, 500, 0);
     }
     G<int>(0x1026E878) = 1;

@@ -6,15 +6,13 @@ using namespace rpc;
 
 namespace {
 CLocalPlayer* LocalPlayer() { return Pools()->m_pPlayer->m_pLocalPlayer; }
-void* ObjectAt(void* objPool, uint16_t id) {                         // object pool: +4 flags, +0xFA4 pointers
-    auto* p = reinterpret_cast<uint8_t*>(objPool);
-    if (id >= 0x3E9 || !reinterpret_cast<int*>(p + 4)[id]) return nullptr;
-    return reinterpret_cast<void**>(p + 0xFA4)[id];
+CObject* ObjectAt(CObjectPool* pool, uint16_t id) {
+    if (id > MAX_OBJECTS || !pool->m_bNotEmpty[id]) return nullptr;   // 1000 passes the check, same as in the original
+    return pool->m_pObject[id];
 }
-void* ActorAt(void* actorPool, uint16_t id) {                        // actor pool: +4 pointers, +0xFA4 flags
-    auto* p = reinterpret_cast<uint8_t*>(actorPool);
-    if (!actorPool || id >= 1000 || !reinterpret_cast<int*>(p + 0xFA4)[id]) return nullptr;
-    return reinterpret_cast<void**>(p + 4)[id];
+CActorPed* ActorAt(CActorPool* pool, uint16_t id) {
+    if (!pool || id >= MAX_ACTORS || !pool->m_bNotEmpty[id]) return nullptr;
+    return pool->m_pObject[id];
 }
 CVehicle* VehicleAt(CVehiclePool* vp, uint16_t id) {
     return (vp && id < MAX_VEHICLES && vp->m_bNotEmpty[id]) ? vp->m_pObject[id] : nullptr;
@@ -143,13 +141,13 @@ void __cdecl StopObject(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    if (void* obj = ObjectAt(Pools()->m_pObject, id)) samp::Thiscall<void>(0x100A77A0, obj);
+    if (CObject* obj = ObjectAt(Pools()->m_pObject, id)) samp::Thiscall<void>(0x100A77A0, obj);
 }
 void __cdecl Unk169(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    if (void* obj = ObjectAt(Pools()->m_pObject, id)) reinterpret_cast<uint8_t*>(obj)[0x53] = 1;
+    if (CObject* obj = ObjectAt(Pools()->m_pObject, id)) obj->m_byteUnk53 = 1;
 }
 
 // 123 SetNumberPlate
@@ -354,7 +352,7 @@ void __cdecl ClearActorAnimation(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    if (void* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE40, a);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE40, a);
 }
 void __cdecl SetActorFacingAngle(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -362,7 +360,7 @@ void __cdecl SetActorFacingAngle(RPCParameters* p) {
     float angle;
     bs.ReadBits(&id, 16);
     bs.ReadBits(&angle, 32);
-    if (void* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE60, a, angle);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE60, a, angle);
 }
 void __cdecl SetActorPos(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -372,7 +370,7 @@ void __cdecl SetActorPos(RPCParameters* p) {
     bs.ReadBits(&x, 32);
     bs.ReadBits(&y, 32);
     bs.ReadBits(&z, 32);
-    if (void* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009E930, a, x, y, z);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009E930, a, x, y, z);
 }
 void __cdecl SetActorHealth(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -380,7 +378,7 @@ void __cdecl SetActorHealth(RPCParameters* p) {
     float health;
     bs.ReadBits(&id, 16);
     bs.ReadBits(&health, 32);
-    if (void* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BEC0, a, health);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BEC0, a, health);
 }
 
 } // namespace rpc

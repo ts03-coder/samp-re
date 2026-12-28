@@ -102,14 +102,14 @@ void __cdecl ExitVehicle(RPCParameters* p) {
 void __cdecl SelectObject(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     if (int* sel = TextDrawSelection(); sel && *sel) samp::Thiscall<void>(0x10070E30, sel);
-    if (uint8_t* a = ObjEditA(); a && *reinterpret_cast<int*>(a + 0x80)) samp::Thiscall<void>(0x100724D0, a, 0);
+    if (CObjectEdit* a = ObjEditA(); a && a->m_bEnabled) samp::Thiscall<void>(0x100724D0, a, 0);
     if (int* b = ObjectSelection()) samp::Thiscall<void>(0x1006D410, b, 1);
 }
 
 // 28 CancelEdit
 void __cdecl CancelEdit(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    if (uint8_t* a = ObjEditA(); a && *reinterpret_cast<int*>(a + 0x80)) samp::Thiscall<void>(0x100724D0, a, 0);
+    if (CObjectEdit* a = ObjEditA(); a && a->m_bEnabled) samp::Thiscall<void>(0x100724D0, a, 0);
     if (int* b = ObjectSelection(); b && *b) samp::Thiscall<void>(0x1006D410, b, 0);
 }
 
@@ -206,7 +206,7 @@ void __cdecl WorldPlayerAdd(RPCParameters* p) {
     }
     if (CPlayerPed* ped = rp->m_pPed)
         for (int i = 0; i < 11; ++i) samp::Thiscall<void>(0x100ADBC0, ped, i, static_cast<uint32_t>(skills[i])); // SetSkillLevel
-    if (static_cast<uint8_t>(team) != 0xFF) rp->m_nUnk109 = static_cast<uint8_t>(team);
+    if (static_cast<uint8_t>(team) != 0xFF) rp->m_byteTeam = static_cast<uint8_t>(team);
     if (samp::Thiscall<int>(0x1000E130, pool, static_cast<uint32_t>(pid)) && rp->m_pPed)
         samp::Thiscall<void>(0x100AB470, rp->m_pPed, 0, 1, 1, 0, 0);
 }
@@ -282,16 +282,16 @@ void __cdecl Create3DTextLabel(RPCParameters* p) {
 // 58 Delete3DTextLabel
 void __cdecl Delete3DTextLabel(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    uint8_t* labels = reinterpret_cast<uint8_t*>(Pools()->m_pLabel);
+    CLabelPool* labels = Pools()->m_pLabel;
     uint32_t id = 0;
     if (labels && (bs.ReadBits(&id, 16), static_cast<uint16_t>(id) < 0x800) &&
-        reinterpret_cast<int*>(labels + 0xE800)[static_cast<uint16_t>(id)])
+        labels->m_bNotEmpty[static_cast<uint16_t>(id)])
         samp::Thiscall<void>(0x100012D0, labels, id);
 }
 
 // 37/39 DisableCheckpoint / DisableRaceCheckpoint
-void __cdecl DisableCheckpoint(RPCParameters*)     { samp::pGame()->m_nUnk4D = 0; }
-void __cdecl DisableRaceCheckpoint(RPCParameters*) { samp::pGame()->m_nUnk29 = 0; }
+void __cdecl DisableCheckpoint(RPCParameters*)     { samp::pGame()->m_bCheckpointEnabled = 0; }
+void __cdecl DisableRaceCheckpoint(RPCParameters*) { samp::pGame()->m_bRaceCheckpointEnabled = 0; }
 
 // 107 SetCheckpoint
 void __cdecl SetCheckpoint(RPCParameters* p) {
@@ -303,7 +303,7 @@ void __cdecl SetCheckpoint(RPCParameters* p) {
     bs.ReadBits(&size, 32);
     VECTOR pos{x, y, z}, extent{size, size, size};
     samp::Thiscall<void>(0x100A16B0, samp::pGame(), &pos, &extent);
-    samp::pGame()->m_nUnk4D = 1;
+    samp::pGame()->m_bCheckpointEnabled = 1;
 }
 
 // 38 SetRaceCheckpoint
@@ -318,7 +318,7 @@ void __cdecl SetRaceCheckpoint(RPCParameters* p) {
     VECTOR next{v[0], v[1], v[2]};
     bs.ReadBits(&size, 32);
     samp::Thiscall<void>(0x100A19D0, samp::pGame(), type, &pos, &next, size);
-    samp::pGame()->m_nUnk29 = 1;
+    samp::pGame()->m_bRaceCheckpointEnabled = 1;
 }
 
 // 40 GameModeRestart
@@ -707,7 +707,7 @@ void __cdecl WorldVehicleRemove(RPCParameters* p) {
     for (uint16_t i = 1; i < MAX_VEHICLES; ++i) {
         if (!vp->m_bNotEmpty[i] || i == vid) continue;
         CVehicle* other = vp->m_pObject[i];
-        if (*reinterpret_cast<CVehicle**>(reinterpret_cast<uint8_t*>(other) + 0x48) == veh) { // the trailer is the vehicle being removed
+        if (other->m_pTrailer == veh) { // the trailer is the vehicle being removed
             samp::Thiscall<void>(0x100B73A0, other);
             other->SetTrailer(nullptr);
         }

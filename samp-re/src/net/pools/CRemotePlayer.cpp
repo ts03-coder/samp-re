@@ -28,7 +28,7 @@ CRemotePlayer* CRemotePlayer::Construct() {
     m_nID = 0xFFFF;
     m_pPed = nullptr;
     m_byteUnk1C4 = 0;
-    m_nUnk109 = 0xFF;
+    m_byteTeam = 0xFF;
     m_nUnk10 = 1;
     m_nUnk0C = 0;
     m_bJetpack = 0;
@@ -417,7 +417,7 @@ void CRemotePlayer::StoreUnoccupiedSyncData(UNOCCUPIED_SYNC_DATA* d) {
         if (FloatDifference(d->vecPos.Y, m.pos.Y) > 0.05) v.Y = Approach(d->vecPos.Y, m.pos.Y, InCarLerp(), v.Y);
         if (FloatDifference(d->vecPos.Z, m.pos.Z) > 0.05) v.Z = Approach(d->vecPos.Z, m.pos.Z, InCarLerp(), v.Z);
         veh->SetMoveSpeedVector(v);
-        *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(veh) + 0x83) = 1;   // [~] moves according to unoccupied sync
+        veh->m_nUnk83 = 1;   // [~] moves according to unoccupied sync
         return;
     }
     m.pos = d->vecPos;
@@ -478,19 +478,19 @@ void CRemotePlayer::StoreBulletSyncData(BULLET_SYNC_DATA* d) {
             if (CPlayerPool* pp = samp::pNetGame()->m_pPools->m_pPlayer) {
                 uint16_t hit = d->wHitID;
                 if (hit == pp->m_localPlayerId) {
-                    info.pHitEntity = reinterpret_cast<uint8_t*>(samp::pGame()->FindPlayerPed()->m_pPed);
+                    info.pHitEntity = samp::pGame()->FindPlayerPed()->m_pPed;
                 } else {
                     if (hit == m_nID) return;
                     if (pp->GetSlotState(hit)) {
                         CRemotePlayer* rp = pp->GetAt(hit);
-                        if (rp->m_pPed) info.pHitEntity = reinterpret_cast<uint8_t*>(rp->m_pPed->m_pPed);
+                        if (rp->m_pPed) info.pHitEntity = rp->m_pPed->m_pPed;
                     }
                 }
             }
         } else if (d->byteHitType == BULLET_HIT_VEHICLE) {
             if (CVehiclePool* vp = samp::pNetGame()->m_pPools->m_pVehicle) {
                 uint16_t hit = d->wHitID;
-                if (vp->GetSlotState(hit)) info.pHitEntity = static_cast<uint8_t*>(vp->GetAt(hit)->m_pVehicle);
+                if (vp->GetSlotState(hit)) info.pHitEntity = vp->GetAt(hit)->m_pVehicle;
             }
         }
     }
@@ -502,7 +502,7 @@ void CRemotePlayer::StoreBulletSyncData(BULLET_SYNC_DATA* d) {
 // 0x10013FD0: the ped looks where the remote player's camera looks ("FollowPedSA" task).
 void CRemotePlayer::ProcessHeadTracking() {
     if (!m_pPed || !m_pPed->Unk_1009ECC0() || m_bIsNPC) return;
-    if (CGame* g = samp::pGame(); g && !*reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x59)) return;
+    if (CGame* g = samp::pGame(); g && !g->m_bHeadMove) return;
     if (m_pPed->GetStuffType()) return;
     MATRIX4X4 m;
     m_pPed->GetMatrix(&m);

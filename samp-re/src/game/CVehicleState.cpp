@@ -12,13 +12,13 @@ using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
-inline void* GetVehicleFromRef(int h) { return samp::Stdcall<void*>(0x100B3340, h); }
+inline CVehicleGta* GetVehicleFromRef(int h) { return samp::Stdcall<CVehicleGta*>(0x100B3340, h); }
 inline int VehicleType(void* v) { return samp::Cdecl<int>(0x100B5950, v); }
-inline int Handle(void* v) { return F<int>(v, 0x44); }
-inline uint8_t* Gta(void* v) { return F<uint8_t*>(v, 0x4C); }
-inline bool InWorld(CVehicle* v) { return Gta(v) && GetVehicleFromRef(Handle(v)); }
-inline int ModelOf(CVehicle* v) { return F<uint16_t>(Gta(v), 0x22); }
+inline bool InWorld(CVehicle* v) { return v->m_pVehicle && GetVehicleFromRef(v->m_nGtaHandle); }
+inline CAutomobileGta* Automobile(CVehicle* v) { return static_cast<CAutomobileGta*>(v->m_pVehicle); }
+inline CBikeGta* Bike(CVehicle* v) { return static_cast<CBikeGta*>(v->m_pVehicle); }
+inline CTrainGta* Train(CVehicle* v) { return static_cast<CTrainGta*>(v->m_pVehicle); }
+inline int ModelOf(CVehicle* v) { return v->m_pVehicle->modelIndex; }
 // Finds samp's CVehicle for a GTA vehicle through the vehicle pool.
 CVehicle* FromGta(void* gta) {
     CNetGame* ng = samp::pNetGame();
@@ -30,28 +30,28 @@ CVehicle* FromGta(void* gta) {
 }
 }
 
-// 0x100B6C40: bytes +0x1F6 and +0x514 of the GTA vehicle (not for helicopters, planes and trains).
+// 0x100B6C40: horn (not for helicopters, planes and trains).
 void CVehicle::SetHornFlags(uint8_t v) {
     if (!InWorld(this)) return;
-    if (Gta(this) && VehicleType(Gta(this)) == 4) return;
-    if (Gta(this) && VehicleType(Gta(this)) == 5) return;
-    if (Gta(this) && VehicleType(Gta(this)) == 3) return;
-    F<uint8_t>(Gta(this), 0x1F6) = v;
-    F<uint8_t>(Gta(this), 0x514) = v;
+    if (m_pVehicle && VehicleType(m_pVehicle) == 4) return;
+    if (m_pVehicle && VehicleType(m_pVehicle) == 5) return;
+    if (m_pVehicle && VehicleType(m_pVehicle) == 3) return;
+    m_pVehicle->hornSound = v;
+    m_pVehicle->horn = v;
 }
-// 0x100B6CB0 / 0x100B6CD0: siren: bit 7 of byte +0x42D.
+// 0x100B6CB0 / 0x100B6CD0: siren.
 void CVehicle::SetSirenOn(uint8_t v) {
-    uint8_t& f = F<uint8_t>(Gta(this), 0x42D);
+    uint8_t& f = m_pVehicle->flags6;
     f = static_cast<uint8_t>((f & 0x7F) | (v << 7));
 }
-int CVehicle::IsSirenOn() { return (F<uint8_t>(Gta(this), 0x42D) & 0x80) ? 1 : 0; }
+int CVehicle::IsSirenOn() { return (m_pVehicle->flags6 & 0x80) ? 1 : 0; }
 // 0x100B6CF0
-void CVehicle::SetField45C(uint16_t v) { F<uint16_t>(Gta(this), 0x45C) = v; }
-// 0x100B6D10: plane landing gear (+0x9CC: 0 down, 1 up): 1 lowers it (0x6CAC20), 0 raises it (0x6CAC70).
+void CVehicle::SetField45C(uint16_t v) { m_pVehicle->alarmState = v; }
+// 0x100B6D10: plane landing gear (0 down, 1 up): 1 lowers it (0x6CAC20), 0 raises it (0x6CAC70).
 void CVehicle::SetLandingGearState(int v) {
-    if (!Gta(this) || VehicleType(Gta(this)) != 5) return;
-    uint8_t* p = Gta(this);
-    float gear = F<float>(p, 0x9CC);
+    if (!m_pVehicle || VehicleType(m_pVehicle) != 5) return;
+    CAutomobileGta* p = Automobile(this);
+    float gear = p->landingGear;
     if (v == 1) {
         if (gear == 0.0f) samp::Thiscall<void>(0x6CAC20, p);
     } else if (v == 0) {
@@ -60,29 +60,29 @@ void CVehicle::SetLandingGearState(int v) {
 }
 // 0x100B6DA0: the landing gear isn't at position 0.
 int CVehicle::GetLandingGearState() {
-    if (!Gta(this) || VehicleType(Gta(this)) != 5) return 0;
-    return !(F<float>(Gta(this), 0x9CC) == 0.0f) ? 1 : 0;
+    if (!m_pVehicle || VehicleType(m_pVehicle) != 5) return 0;
+    return !(Automobile(this)->landingGear == 0.0f) ? 1 : 0;
 }
 // 0x100B6E00
 int CVehicle::Unk_100B6E00() { return 0; }
-// 0x100B6E10 / 0x100B6E30: Hydra nozzle angle (+0x86C).
+// 0x100B6E10 / 0x100B6E30: Hydra nozzle angle.
 void CVehicle::SetHydraThrusters(uint32_t v) {
-    if (Gta(this)) F<uint32_t>(Gta(this), 0x86C) = v;
+    if (m_pVehicle) Automobile(this)->thrusterAngle = v;
 }
-uint32_t CVehicle::GetHydraThrusterAngle() { return Gta(this) ? F<uint32_t>(Gta(this), 0x86C) : 0; }
-// 0x100B6E50: marker above the vehicle. If the server asked for it (+0x64), a red one (0x0161 / 0x0165 color 0x3EE / 0x0168
+uint32_t CVehicle::GetHydraThrusterAngle() { return m_pVehicle ? Automobile(this)->thrusterAngle : 0; }
+// 0x100B6E50: marker above the vehicle. If the server asked for it, a red one (0x0161 / 0x0165 color 0x3EE / 0x0168
 // size 3); otherwise an empty vehicle within 200 m of the camera gets marker 0x3EC of size 2.
 void CVehicle::Unk_100B6E50() {
-    if (!Gta(this)) return;
-    int& shown = F<int>(this, 0x65);
-    int& marker = F<int>(this, 0xB4);
-    if (F<uint8_t>(this, 0x64)) {
+    if (!m_pVehicle) return;
+    int& shown = m_bMarkerShown;
+    int& marker = m_nMarker;
+    if (m_bShowMarker) {
         if (shown) return;
         if (marker) {
             ScriptCommand(0x100ED4F8, marker);
             marker = 0;
         }
-        ScriptCommand(0x100ED4E4, Handle(this), 1, 3, &marker);
+        ScriptCommand(0x100ED4E4, m_nGtaHandle, 1, 3, &marker);
         ScriptCommand(0x100ED50C, marker, 0x3EE);
         ScriptCommand(0x100ED520, marker, 3);
         shown = 1;
@@ -95,7 +95,7 @@ void CVehicle::Unk_100B6E50() {
     }
     if (GetDistanceFromCamera() < 200.0f && !HasOccupants()) {
         if (marker) return;
-        ScriptCommand(0x100ED4E4, Handle(this), 1, 2, &marker);
+        ScriptCommand(0x100ED4E4, m_nGtaHandle, 1, 2, &marker);
         ScriptCommand(0x100ED50C, marker, 0x3EC);
         return;
     }
@@ -105,115 +105,115 @@ void CVehicle::Unk_100B6E50() {
         marker = 0;
     }
 }
-// 0x100B6FB0: door locks (+0x4F8: 2 is locked).
+// 0x100B6FB0: door locks.
 void CVehicle::SetDoorsLocked(int locked) {
     if (locked) {
-        F<int>(Gta(this), 0x4F8) = 2;
-        F<int>(this, 0x60) = 1;
+        m_pVehicle->doorLock = 2;
+        m_bDoorsLocked = 1;
     } else {
-        F<int>(Gta(this), 0x4F8) = 0;
-        F<int>(this, 0x60) = 0;
+        m_pVehicle->doorLock = 0;
+        m_bDoorsLocked = 0;
     }
 }
-// 0x100B6FE0: has a driver: remember the time (GetTickCount) in +0x69.
+// 0x100B6FE0: has a driver: remember the time (GetTickCount).
 int CVehicle::StartDriverTimer() {
-    if (!Gta(this) || !F<void*>(Gta(this), 0x460)) return 0;
-    F<int>(this, 0x6D) = 1;
-    F<uint32_t>(this, 0x69) = GetTickCount();
+    if (!m_pVehicle || !m_pVehicle->driver) return 0;
+    m_bDriverTimerStarted = 1;
+    m_dwDriverTimer = GetTickCount();
     return 1;
 }
-// 0x100B7010 / 0x100B7030 / 0x100B7040: fields +0x94C / +0x950 of the GTA vehicle.
+// 0x100B7010 / 0x100B7030 / 0x100B7040: turret angles.
 void CVehicle::SetField94C(float a, float b) {
-    F<float>(Gta(this), 0x94C) = a;
-    F<float>(Gta(this), 0x950) = b;
+    Automobile(this)->turretRotation = a;
+    Automobile(this)->turretPitch = b;
 }
-float CVehicle::GetField94C() { return F<float>(Gta(this), 0x94C); }
-float CVehicle::GetField950() { return F<float>(Gta(this), 0x950); }
-// 0x100B7050 / 0x100B7070: train speed (+0x5A4), allowed range −100…100.
-float CVehicle::GetTrainSpeed() { return Gta(this) ? F<float>(Gta(this), 0x5A4) : 0.0f; }
+float CVehicle::GetField94C() { return Automobile(this)->turretRotation; }
+float CVehicle::GetField950() { return Automobile(this)->turretPitch; }
+// 0x100B7050 / 0x100B7070: train speed, allowed range −100…100.
+float CVehicle::GetTrainSpeed() { return m_pVehicle ? Train(this)->speed : 0.0f; }
 void CVehicle::SetTrainSpeed(float v) {
     if (v > 100.0f || v < -100.0f) return;
-    if (Gta(this)) F<float>(Gta(this), 0x5A4) = v;
+    if (m_pVehicle) Train(this)->speed = v;
 }
-// 0x100B70B0: tires: 4 bits for a car (+0x5A8, +0x5A7, +0x5A6, +0x5A5), 2 for a bike (+0x65D, +0x65C).
+// 0x100B70B0: tires: 4 bits for a car, 2 for a bike, the last wheel first.
 void CVehicle::SetTireDamageStatus(uint8_t t) {
-    if (Gta(this) && VehicleType(Gta(this)) == 1) {
-        uint8_t* v = Gta(this);
-        F<uint8_t>(v, 0x5A8) = (t & 1) ? 1 : 0;
-        F<uint8_t>(v, 0x5A7) = (t & 2) ? 1 : 0;
-        F<uint8_t>(v, 0x5A6) = (t & 4) ? 1 : 0;
-        F<uint8_t>(v, 0x5A5) = (t & 8) ? 1 : 0;
+    if (m_pVehicle && VehicleType(m_pVehicle) == 1) {
+        CAutomobileGta* v = Automobile(this);
+        v->wheelDamage[3] = (t & 1) ? 1 : 0;
+        v->wheelDamage[2] = (t & 2) ? 1 : 0;
+        v->wheelDamage[1] = (t & 4) ? 1 : 0;
+        v->wheelDamage[0] = (t & 8) ? 1 : 0;
         return;
     }
-    if (Gta(this) && VehicleType(Gta(this)) == 2) {
-        F<uint8_t>(Gta(this), 0x65D) = (t & 1) ? 1 : 0;
-        F<uint8_t>(Gta(this), 0x65C) = (t & 2) ? 1 : 0;
+    if (m_pVehicle && VehicleType(m_pVehicle) == 2) {
+        Bike(this)->wheelDamage[1] = (t & 1) ? 1 : 0;
+        Bike(this)->wheelDamage[0] = (t & 2) ? 1 : 0;
     }
 }
 uint8_t CVehicle::GetTireDamageStatus() {
     uint8_t r = 0;
-    if (!Gta(this)) return 0;
-    if (VehicleType(Gta(this)) == 1) {
-        uint8_t* v = Gta(this);
-        if (F<uint8_t>(v, 0x5A5)) r = 1;
+    if (!m_pVehicle) return 0;
+    if (VehicleType(m_pVehicle) == 1) {
+        CAutomobileGta* v = Automobile(this);
+        if (v->wheelDamage[0]) r = 1;
         r = static_cast<uint8_t>(r << 1);
-        if (F<uint8_t>(v, 0x5A6)) r |= 1;
+        if (v->wheelDamage[1]) r |= 1;
         r = static_cast<uint8_t>(r << 1);
-        if (F<uint8_t>(v, 0x5A7)) r |= 1;
+        if (v->wheelDamage[2]) r |= 1;
         r = static_cast<uint8_t>(r << 1);
-        if (F<uint8_t>(v, 0x5A8)) r |= 1;
-    } else if (Gta(this) && VehicleType(Gta(this)) == 2) {
-        uint8_t* v = Gta(this);
-        if (F<uint8_t>(v, 0x65C)) r = 1;
+        if (v->wheelDamage[3]) r |= 1;
+    } else if (m_pVehicle && VehicleType(m_pVehicle) == 2) {
+        CBikeGta* v = Bike(this);
+        if (v->wheelDamage[0]) r = 1;
         r = static_cast<uint8_t>(r << 1);
-        if (F<uint8_t>(v, 0x65D)) r |= 1;
+        if (v->wheelDamage[1]) r |= 1;
     }
     return r;
 }
 // 0x100B7230: damage (car/plane): all zeros on a damaged vehicle means repair it (0x6A3440);
-// otherwise store the panels (+0x5B4), doors (+0x5A9) and lights (+0x5B0) and apply them (0x6B3E90).
+// otherwise store the panels, doors and lights and apply them (0x6B3E90).
 void CVehicle::UpdateDamageStatus(uint32_t panels, uint32_t doors, uint8_t lights) {
-    if (!Gta(this)) return;
-    if (VehicleType(Gta(this)) != 1 && !(Gta(this) && VehicleType(Gta(this)) == 5)) return;
-    uint8_t* v = Gta(this);
-    if (!panels && !doors && !lights && (F<int>(v, 0x5B4) || F<int>(v, 0x5A9) || F<int>(v, 0x5B0))) {
+    if (!m_pVehicle) return;
+    if (VehicleType(m_pVehicle) != 1 && !(m_pVehicle && VehicleType(m_pVehicle) == 5)) return;
+    CAutomobileGta* v = Automobile(this);
+    if (!panels && !doors && !lights && (v->panelDamage || v->doorDamage || v->lightDamage)) {
         samp::Thiscall<void>(0x6A3440, v);
         return;
     }
-    F<uint32_t>(Gta(this), 0x5B4) = panels;
-    F<uint32_t>(Gta(this), 0x5A9) = doors;
-    F<uint32_t>(Gta(this), 0x5B0) = lights;
-    samp::Thiscall<void>(0x6B3E90, Gta(this));
+    Automobile(this)->panelDamage = panels;
+    Automobile(this)->doorDamage = doors;
+    Automobile(this)->lightDamage = lights;
+    samp::Thiscall<void>(0x6B3E90, m_pVehicle);
 }
 // 0x100B72F0 / 0x100B7320 / 0x100B7350: damage state of a car.
-uint32_t CVehicle::GetPanelDamageStatus() { return Gta(this) && VehicleType(Gta(this)) == 1 ? F<uint32_t>(Gta(this), 0x5B4) : 0; }
-uint32_t CVehicle::GetDoorDamageStatus() { return Gta(this) && VehicleType(Gta(this)) == 1 ? F<uint32_t>(Gta(this), 0x5A9) : 0; }
-uint8_t CVehicle::GetLightDamageStatus() { return Gta(this) && VehicleType(Gta(this)) == 1 ? F<uint8_t>(Gta(this), 0x5B0) : 0; }
-// 0x100B7380: attaches the trailer in +0x48 (opcode 0x0893 attach_trailer_to_cab).
+uint32_t CVehicle::GetPanelDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? Automobile(this)->panelDamage : 0; }
+uint32_t CVehicle::GetDoorDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? Automobile(this)->doorDamage : 0; }
+uint8_t CVehicle::GetLightDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? static_cast<uint8_t>(Automobile(this)->lightDamage) : 0; }
+// 0x100B7380: attaches m_pTrailer (opcode 0x0893 attach_trailer_to_cab).
 void CVehicle::Unk_100B7380() {
-    void* t = F<void*>(this, 0x48);
-    if (t) ScriptCommand(0x100ED674, Handle(t), Handle(this));
+    CVehicle* t = m_pTrailer;
+    if (t) ScriptCommand(0x100ED674, t->m_nGtaHandle, m_nGtaHandle);
 }
 // 0x100B73A0: detaches the trailer (opcode 0x07AC detach_trailer_from_cab); 0x10151494 is 1 during the call.
 void CVehicle::Unk_100B73A0() {
     G<int>(0x10151494) = 1;
-    void* t = F<void*>(this, 0x48);
-    if (t && Handle(t) && GetVehicleFromRef(Handle(t)) && Gta(t)) ScriptCommand(0x100ED688, Handle(t), Handle(this));
+    CVehicle* t = m_pTrailer;
+    if (t && t->m_nGtaHandle && GetVehicleFromRef(t->m_nGtaHandle) && t->m_pVehicle) ScriptCommand(0x100ED688, t->m_nGtaHandle, m_nGtaHandle);
     G<int>(0x10151494) = 0;
 }
 // 0x100B73F0
-void CVehicle::SetTrailer(CVehicle* t) { F<CVehicle*>(this, 0x48) = t; }
-// 0x100B7400: the GTA vehicle's trailer (+0x4C8) as samp's CVehicle.
+void CVehicle::SetTrailer(CVehicle* t) { m_pTrailer = t; }
+// 0x100B7400: the GTA vehicle's trailer as samp's CVehicle.
 CVehicle* CVehicle::GetTrailer() {
-    if (!Gta(this)) return nullptr;
-    return FromGta(F<void*>(Gta(this), 0x4C8));
+    if (!m_pVehicle) return nullptr;
+    return FromGta(m_pVehicle->trailer);
 }
-// 0x100B7460: towing vehicle (+0x4C4); not for boats, helicopters, bicycles and type 7.
+// 0x100B7460: towing vehicle; not for boats, helicopters, bicycles and type 7.
 CVehicle* CVehicle::GetTractor() {
-    if (!Gta(this)) return nullptr;
-    int t = VehicleType(Gta(this));
+    if (!m_pVehicle) return nullptr;
+    int t = VehicleType(m_pVehicle);
     if (t == 2 || t == 4 || t == 7 || t == 6) return nullptr;
-    return FromGta(F<void*>(Gta(this), 0x4C4));
+    return FromGta(m_pVehicle->tractor);
 }
 // 0x100B74E0: trailer models (435, 450, 584, 591, 606, 607, 608, 610, 611).
 int CVehicle::Unk_100B74E0() {

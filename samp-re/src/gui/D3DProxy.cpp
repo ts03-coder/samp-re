@@ -15,13 +15,14 @@
 #include "CDeathWindow.h"
 #include "CFonts.h"
 #include "CInput.h"
+#include "CLicensePlate.h"
 #include "CObjectEdit.h"
 #include "CSampLogo.h"
 #include "CScoreboard.h"
+#include "../dxut/DXUT.h"
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename R = long, typename... A> inline R VCall(void* obj, size_t off, A... a) {
     return (*reinterpret_cast<R(__stdcall***)(void*, A...)>(obj))[off / 4](obj, a...);
 }
@@ -1180,15 +1181,17 @@ __declspec(naked) void CreateDepthStencilSurface() {
 }
 }
 
-class CLabelRendererDev {
-public:
-    // 0x1006B480 / 0x1006B490: CLabelRenderer: sprite OnLostDevice / OnResetDevice.
-    void OnLostDevice() { if (void* s = F<void*>(this, 4)) VCall(s, 0x30); }
-    void OnResetDevice() { if (void* s = F<void*>(this, 4)) VCall(s, 0x34); }
-};
-// CMaterialTextGenerator (0x1026E8EC): +0 device, +4/+8 D3DX sprites.
+// 0x1006B480 / 0x1006B490: sprite OnLostDevice / OnResetDevice.
+void CLabelRenderer::OnLostDevice() { if (void* s = m_pSprite) VCall(s, 0x30); }
+void CLabelRenderer::OnResetDevice() { if (void* s = m_pSprite) VCall(s, 0x34); }
+
+// CMaterialTextGenerator (0x1026E8EC)
 class CMaterialTextGenerator {
 public:
+    void* m_pDevice;    // +0x0 IDirect3DDevice9
+    void* m_pSprite;    // +0x4 ID3DXSprite
+    void* m_pSprite2;   // +0x8 ID3DXSprite (never used for drawing)
+
     CMaterialTextGenerator* Construct(void* device);   // 0x10070190
     void OnLostDevice();                                // 0x10070140
     void OnResetDevice();                               // 0x10070170
@@ -1200,7 +1203,7 @@ public:
 // Same as in the original, the font proxy (8 bytes) is never freed, and neither is the texture if the font fails.
 void* CMaterialTextGenerator::Generate(const char* text, const char* face, int fontSize, int width, int height,
                                        uint32_t fontColor, uint32_t bgColor, int bold, uint8_t align) {
-    void* device = F<void*>(this, 0);
+    void* device = m_pDevice;
     if (!device || !G<void*>(0x1026E8E4)) return nullptr;   // g_pFonts
     uint8_t mode[0x10];
     VCall(device, 0x20, 0, mode);   // GetDisplayMode
@@ -1226,15 +1229,15 @@ void* CMaterialTextGenerator::Generate(const char* text, const char* face, int f
     proxy[1] = font;
     VCall(rts, 0x14, surface, nullptr);   // BeginScene
     VCall(device, 0xAC, 0, nullptr, 3, bgColor, 0.0f, 0);   // Clear(TARGET | ZBUFFER)
-    VCall(F<void*>(this, 4), 0x20, 0x10);   // Sprite::Begin(D3DXSPRITE_ALPHABLEND)
+    VCall(m_pSprite, 0x20, 0x10);   // Sprite::Begin(D3DXSPRITE_ALPHABLEND)
     if (!bgColor) VCall(device, 0xE4, 0x14, 0xE);   // SetRenderState(D3DRS_DESTBLEND, …)
     RECT rect;
     rect.bottom = height;
     rect.right = width;
     rect.left = 0;
     rect.top = 0;
-    VCall<int>(proxy, 0x38, F<void*>(this, 4), text, -1, &rect, format | 0x100, fontColor);   // DrawTextA, DT_NOCLIP
-    VCall(F<void*>(this, 4), 0x2C);   // Sprite::End
+    VCall<int>(proxy, 0x38, m_pSprite, text, -1, &rect, format | 0x100, fontColor);   // DrawTextA, DT_NOCLIP
+    VCall(m_pSprite, 0x2C);   // Sprite::End
     VCall(rts, 0x18, 0);              // EndScene
     VCall(proxy, 0x08);               // Release
     if (surface) {
@@ -1245,47 +1248,46 @@ void* CMaterialTextGenerator::Generate(const char* text, const char* face, int f
     return texture;
 }
 void CMaterialTextGenerator::OnLostDevice() {
-    for (size_t off : {size_t(8), size_t(4)}) {
-        if (void*& s = F<void*>(this, off)) {
-            VCall(s, 0x08);
-            s = nullptr;
+    for (void** s : {&m_pSprite2, &m_pSprite}) {
+        if (*s) {
+            VCall(*s, 0x08);
+            *s = nullptr;
         }
     }
 }
 void CMaterialTextGenerator::OnResetDevice() {
-    dx::CreateSprite(F<void*>(this, 0), &F<void*>(this, 4));
-    dx::CreateSprite(F<void*>(this, 0), &F<void*>(this, 8));
+    dx::CreateSprite(m_pDevice, &m_pSprite);
+    dx::CreateSprite(m_pDevice, &m_pSprite2);
 }
 CMaterialTextGenerator* CMaterialTextGenerator::Construct(void* device) {
-    F<void*>(this, 0) = device;
-    F<void*>(this, 4) = nullptr;
-    F<void*>(this, 8) = nullptr;
+    m_pDevice = device;
+    m_pSprite = nullptr;
+    m_pSprite2 = nullptr;
     OnResetDevice();
     return this;
 }
-// 0x1006E270: CScoreboard: closes the scoreboard (restore gives control back to the player).
-class CScoreboardClose {
-public:
-    void Close(uint8_t restore) {
-        if (!F<int>(this, 0) || !F<void*>(this, 0x34)) return;
-        F<uint8_t>(F<void*>(this, 0x34), 0x13) = 0;
-        VThis(F<void*>(this, 0x38), 0x38, 0);   // player list: virtual methods of a DXUT control
-        VThis(F<void*>(this, 0x38), 0x40, 0);
-        if (restore) samp::pGame()->Unk_1009FFE0(0, 0);
-        F<int>(this, 0) = 0;
-    }
-};
+// 0x1006E270: closes the scoreboard (restore gives control back to the player).
+void CScoreboard::Close(uint8_t restore) {
+    if (!m_bIsToggled || !m_pDialog) return;
+    m_pDialog->m_bVisible = false;
+    VThis(m_pListBox, 0x38, 0);   // SetEnabled(false)
+    VThis(m_pListBox, 0x40, 0);   // SetVisible(false)
+    if (restore) samp::pGame()->Unk_1009FFE0(0, 0);
+    m_bIsToggled = 0;
+}
 
 namespace game {
-// 0x100A3D60: texture of the vehicle material GTA is drawing now (material 0x10151418, texture at +0x34).
+// 0x100A3D60: texture of the vehicle material GTA is drawing now (its raster is in 0x10151418).
 void* __cdecl GetRenderedMaterialTexture() {
     if (!G<void*>(0x10151418)) return nullptr;
-    G<void*>(0x1015141C) = F<void*>(G<void*>(0x10151418), 0x34);
+    G<void*>(0x1015141C) = G<RwRaster*>(0x10151418)->d3dTexture;
     return G<void*>(0x1015141C);
 }
 }
 
 namespace d3dproxy {
+static constexpr void* CDeathWindow::*kDeathWindowFonts[5] = {&CDeathWindow::m_pFont, &CDeathWindow::m_pWeaponFont1, &CDeathWindow::m_pWeaponFont2,
+                                                              &CDeathWindow::m_pAuxFont1, &CDeathWindow::m_pAuxFont2};
 // 0x100C47D0: device lost: releases the D3D resources of all samp objects, closes the input and scoreboard.
 void __cdecl OnDeviceLost() {
     if (void* t = G<void*>(0x1026E890)) samp::Thiscall<void>(0x1006CEE0, t);   // CPlayerTags::OnLostDevice
@@ -1296,11 +1298,10 @@ void __cdecl OnDeviceLost() {
     if (void* m = G<void*>(0x1026E8EC)) samp::Thiscall<void>(0x10070140, m);   // CMaterialTextGenerator::OnLostDevice
     if (CNetGame* ng = samp::pNetGame())
         if (CObjectPool* op = ng->m_pPools->m_pObject) op->Unk_10012800();
-    static const size_t dwFonts[5] = {0x137, 0x13B, 0x13F, 0x14F, 0x153};
-    for (size_t off : dwFonts) {
+    for (auto font : kDeathWindowFonts) {
         CDeathWindow* dw = samp::pDeathWindow();
         if (!dw) break;
-        if (void* f = F<void*>(dw, off)) VCall(f, 0x40);   // ID3DXFont::OnLostDevice
+        if (void* f = dw->*font) VCall(f, 0x40);   // ID3DXFont::OnLostDevice
     }
     if (CDeathWindow* dw = samp::pDeathWindow())
         if (void* s = dw->m_pSprite) VCall(s, 0x30);
@@ -1316,8 +1317,8 @@ void __cdecl OnDeviceLost() {
     }
     if (CInput* in = samp::pInput())
         if (in->m_bEnabled) in->Close();
-    if (void* sb = samp::pScoreboard())
-        if (F<int>(sb, 0)) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
+    if (CScoreboard* sb = samp::pScoreboard())
+        if (sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
     if (void* rm = G<void*>(0x1026E968)) samp::Thiscall<void>(0x100868D0, rm);   // CDXUTDialogResourceManager::OnD3D9LostDevice
     if (void*& cur = G<void*>(0x1026E984)) {   // surface of the mouse.png cursor
         VCall(cur, 0x08);
@@ -1344,11 +1345,10 @@ void __cdecl OnDeviceReset() {
     if (void* r = G<void*>(0x1026E8A4)) samp::Thiscall<void>(0x1006B490, r);     // CLabelRenderer::OnResetDevice
     if (void* p = G<void*>(0x1026E8E8)) samp::Thiscall<void>(0x1006D090, p);     // CLicensePlate::Init
     if (void* m = G<void*>(0x1026E8EC)) samp::Thiscall<void>(0x10070170, m);     // CMaterialTextGenerator::OnResetDevice
-    static const size_t dwFonts[5] = {0x137, 0x13B, 0x13F, 0x14F, 0x153};
-    for (size_t off : dwFonts) {
+    for (auto font : kDeathWindowFonts) {
         CDeathWindow* dw = samp::pDeathWindow();
         if (!dw) break;
-        if (void* f = F<void*>(dw, off)) VCall(f, 0x44);   // ID3DXFont::OnResetDevice
+        if (void* f = dw->*font) VCall(f, 0x44);   // ID3DXFont::OnResetDevice
     }
     if (CDeathWindow* dw = samp::pDeathWindow())
         if (void* s = dw->m_pSprite) VCall(s, 0x34);
@@ -1405,28 +1405,28 @@ long __stdcall SetTransform(void* /*proxy*/, int state, const float* m) {
     return VCall(Device(), 0xB0, state, m);
 }
 // 0x10074450: SetTexture: for an object with replaced materials (0x101A2348/0x101A234C, original textures
-// +0x110B[16] -> replacements +0x114B[16]) sets the replacement. For a vehicle's license plate texture, sets samp's plate
-// for that vehicle (CVehicle +0x8F) or the default one (CLicensePlate +0x20), with filtering.
+// m_pD3DTexture -> replacements m_pTextTexture) sets the replacement. For a vehicle's license plate texture, sets samp's plate
+// for that vehicle or the default one, with filtering.
 long __stdcall SetTexture(void* /*proxy*/, uint32_t stage, void* tex) {
     if (G<int>(0x101A2348)) {
-        if (void* obj = G<void*>(0x101A234C)) {
+        if (CObject* obj = G<CObject*>(0x101A234C)) {
             int& i = G<int>(0x10140AB0);
             for (i = 0; i < 16; ++i)
-                if (F<void*>(obj, 0x110B + i * 4) == tex && F<void*>(obj, 0x114B + i * 4))
-                    return VCall(Device(), 0x104, stage, F<void*>(obj, 0x114B + i * 4));
+                if (obj->m_pD3DTexture[i] == tex && obj->m_pTextTexture[i])
+                    return VCall(Device(), 0x104, stage, obj->m_pTextTexture[i]);
         }
     }
     void* cur = samp::Cdecl<void*>(0x100A3D60);   // game::GetRenderedMaterialTexture
     if (cur && cur == tex && samp::pNetGame()) {
         if (CVehiclePool* vp = samp::pNetGame()->m_pPools->m_pVehicle) {
             CVehicle* v = vp->GetAt(vp->FindIDFromGtaPtr(G<void*>(0x10151428)));
-            if (v && F<void*>(v, 0x8F)) {
+            if (v && v->m_pPlateTexture) {
                 samp::Cdecl<void>(0x100C46A0, 9, 2);   // game::RwRenderStateSet(TEXTUREFILTER, LINEAR)
-                return VCall(Device(), 0x104, stage, F<void*>(v, 0x8F));
+                return VCall(Device(), 0x104, stage, v->m_pPlateTexture);
             }
-            if (F<void*>(G<void*>(0x1026E8E8), 0x20)) {
+            if (G<CLicensePlate*>(0x1026E8E8)->m_pDefaultTexture) {
                 samp::Cdecl<void>(0x100C46A0, 9, 2);
-                return VCall(Device(), 0x104, stage, F<void*>(G<void*>(0x1026E8E8), 0x20));
+                return VCall(Device(), 0x104, stage, G<CLicensePlate*>(0x1026E8E8)->m_pDefaultTexture);
             }
         }
     }
@@ -1557,11 +1557,11 @@ void InjectD3DProxyHooks() {
     RH_FN("d3dproxy::OnDeviceLost",               0x100C47D0, &d3dproxy::OnDeviceLost);
     RH_FN("d3dproxy::OnDeviceReset",             0x100C4A30, &d3dproxy::OnDeviceReset);
     RH_FN("game::GetRenderedMaterialTexture",    0x100A3D60, &game::GetRenderedMaterialTexture);
-    RH_METHOD("CLabelRenderer::OnLostDevice",    0x1006B480, &CLabelRendererDev::OnLostDevice);
-    RH_METHOD("CLabelRenderer::OnResetDevice",   0x1006B490, &CLabelRendererDev::OnResetDevice);
+    RH_METHOD("CLabelRenderer::OnLostDevice",    0x1006B480, &CLabelRenderer::OnLostDevice);
+    RH_METHOD("CLabelRenderer::OnResetDevice",   0x1006B490, &CLabelRenderer::OnResetDevice);
     RH_METHOD("CMaterialTextGenerator::OnLostDevice",  0x10070140, &CMaterialTextGenerator::OnLostDevice);
     RH_METHOD("CMaterialTextGenerator::OnResetDevice", 0x10070170, &CMaterialTextGenerator::OnResetDevice);
     RH_METHOD("CMaterialTextGenerator::CMaterialTextGenerator", 0x10070190, &CMaterialTextGenerator::Construct);
     RH_METHOD("CMaterialTextGenerator::Generate", 0x100701C0, &CMaterialTextGenerator::Generate);
-    RH_METHOD("CScoreboard::Close",              0x1006E270, &CScoreboardClose::Close);
+    RH_METHOD("CScoreboard::Close",              0x1006E270, &CScoreboard::Close);
 }

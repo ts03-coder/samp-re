@@ -18,22 +18,22 @@ inline CChat* Chat() { return samp::Var<CChat*>(samp::addr::pChat); }
 namespace rw {
 using P = void*;
 
-// 0x100B0B60: a function from RwEngineInstance (+0x20)(a, b); the result is overwritten (eax = a).
+// 0x100B0B60: RwRenderStateSet(a, b); the result is overwritten (eax = a).
 P __cdecl Unk_100B0B60(P a, P b) {
-    auto* eng = G<uint8_t*>(0xC97B24);
-    reinterpret_cast<void(__cdecl*)(P, P)>(*reinterpret_cast<uintptr_t*>(eng + 0x20))(a, b);
+    RwGlobals* engine = G<RwGlobals*>(0xC97B24);
+    reinterpret_cast<void(__cdecl*)(P, P)>(engine->renderStateSet)(a, b);
     return a;
 }
 // 0x100B0B80
 P __cdecl Unk_100B0B80(P a) { return samp::Cdecl<P>(0x7498E0, a); }
-// 0x100B0BA0: field +0x48 of an atomic (type 1).
-P __cdecl Unk_100B0BA0(uint8_t* o) { return o && o[0] == 1 ? *reinterpret_cast<P*>(o + 0x48) : nullptr; }
-// 0x100B0BC0: address of +0x7C in an atomic (type 1).
-P __cdecl Unk_100B0BC0(uint8_t* o) { return o && o[0] == 1 ? o + 0x7C : nullptr; }
-// 0x100B0BE0: clears field +0x14 of the model info.
+// 0x100B0BA0: render callback of an atomic (type 1).
+P __cdecl Unk_100B0BA0(RpAtomic* o) { return o && o->type == 1 ? o->renderCallback : nullptr; }
+// 0x100B0BC0: address of a field in an atomic (type 1).
+P __cdecl Unk_100B0BC0(RpAtomic* o) { return o && o->type == 1 ? &o->unk7C : nullptr; }
+// 0x100B0BE0: clears the collision model pointer of the model info.
 P __cdecl Unk_100B0BE0(int model) {
-    auto* mi = static_cast<uint8_t*>(GetModelInfo(model));
-    if (mi) *reinterpret_cast<int*>(mi + 0x14) = 0;
+    auto* mi = static_cast<CModelInfoGta*>(GetModelInfo(model));
+    if (mi) mi->colModel = nullptr;
     return mi;
 }
 // 0x100B0C00
@@ -44,44 +44,44 @@ P __cdecl ClumpForAllAtomics(P clump, P cb, P data) { return samp::Cdecl<P>(V(0x
 P __cdecl Unk_100B0C70(P a) { samp::Cdecl<void>(0x74C800, a); return a; }
 // 0x100B0C80: 0x74C7D0(a, 0xFFF); the result is overwritten (eax = a).
 P __cdecl Unk_100B0C80(P a) { samp::Cdecl<void>(0x74C7D0, a, 0xFFF); return a; }
-// 0x100B0CA0: D3D texture of a raster (+0x34).
-P __stdcall RasterToD3DTexture(uint8_t* r) { return r ? *reinterpret_cast<P*>(r + 0x34) : nullptr; }
+// 0x100B0CA0: D3D texture of a raster.
+P __stdcall RasterToD3DTexture(RwRaster* r) { return r ? r->d3dTexture : nullptr; }
 // 0x100B0CE0: replaces a raster's D3D texture and Release()s the old one. Does nothing if there was no old one.
-void __stdcall Unk_100B0CE0(uint8_t* r, P tex) {
+void __stdcall Unk_100B0CE0(RwRaster* r, P tex) {
     if (!r) return;
-    P& slot = *reinterpret_cast<P*>(r + 0x34);
+    P& slot = r->d3dTexture;
     if (!slot) return;
     (*reinterpret_cast<unsigned long(__stdcall***)(P)>(slot))[2](slot);   // IUnknown::Release
     slot = tex;
 }
 // 0x100B0D30: callback: prints an atomic's materials and textures to the chat.
-P __cdecl DumpAtomicMaterials(uint8_t* atomic) {
-    if (atomic[0] != 1) return atomic;
-    uint8_t* geom = *reinterpret_cast<uint8_t**>(atomic + 0x18);
+P __cdecl DumpAtomicMaterials(RpAtomic* atomic) {
+    if (atomic->type != 1) return atomic;
+    RpGeometry* geom = atomic->geometry;
     if (!geom) return atomic;
-    int n = *reinterpret_cast<int*>(geom + 0x24);
+    int n = geom->materialCount;
     if (Chat()) Chat()->AddInfoMessage("NumMaterials = %d", n);
     for (int i = 0; i < n; ++i) {
-        auto* mat = (*reinterpret_cast<uint8_t***>((*reinterpret_cast<uint8_t**>(atomic + 0x18)) + 0x20))[i];
+        RpMaterial* mat = atomic->geometry->materials[i];
         if (!mat) continue;
-        uint8_t* tex = *reinterpret_cast<uint8_t**>(mat);
+        RwTexture* tex = mat->texture;
         if (!Chat()) continue;
-        if (tex) Chat()->AddInfoMessage("Material Index: %d TextureName: %s", i, reinterpret_cast<const char*>(tex + 0x10));
+        if (tex) Chat()->AddInfoMessage("Material Index: %d TextureName: %s", i, static_cast<const char*>(tex->name));
         else Chat()->AddInfoMessage("Material Index: %d Texture: NULL", i);
     }
     return atomic;
 }
-// 0x100B0DD0: prints the materials of all atomics in the entity's clump (+4).
-P __stdcall DumpEntityMaterials(uint8_t* e) {
-    P clump = *reinterpret_cast<P*>(e + 4);
+// 0x100B0DD0: prints the materials of all atomics in the entity's clump.
+P __stdcall DumpEntityMaterials(P* e) {
+    P clump = e[1];
     if (!clump) return nullptr;
     return ClumpForAllAtomics(clump, reinterpret_cast<P>(samp::VA(0x100B0D30)), nullptr);
 }
 // 0x100B0DF0: callback: an atomic (type 1) or 0.
 P __cdecl AtomicOrNull(uint8_t* o) { return o[0] == 1 ? o : nullptr; }
 // 0x100B0E10
-P __stdcall Unk_100B0E10(uint8_t* e) {
-    P clump = *reinterpret_cast<P*>(e + 4);
+P __stdcall Unk_100B0E10(P* e) {
+    P clump = e[1];
     if (!clump) return nullptr;
     return ClumpForAllAtomics(clump, reinterpret_cast<P>(samp::VA(0x100B0DF0)), nullptr);
 }
@@ -117,10 +117,10 @@ P __cdecl Unk_100B1090(P a) { return samp::Cdecl<P>(V(0x7EE190, 0x40), a); }
 P __cdecl Unk_100B10C0(P a) { return samp::Cdecl<P>(V(0x7EE180, 0x40), a); }
 // 0x100B10F0
 P __cdecl Unk_100B10F0(P a, P b) { return samp::Cdecl<P>(V(0x804EF0, 0x40), a, b); }
-// 0x100B1120: two fields, +0x60/+0x64.
-void __cdecl Unk_100B1120(uint8_t* p, int a, int b) {
-    *reinterpret_cast<int*>(p + 0x60) = a;
-    *reinterpret_cast<int*>(p + 0x64) = b;
+// 0x100B1120: rasters of a camera.
+void __cdecl Unk_100B1120(RwCamera* camera, RwRaster* frameBuffer, RwRaster* zBuffer) {
+    camera->frameBuffer = frameBuffer;
+    camera->zBuffer = zBuffer;
 }
 // 0x100B1140
 P __cdecl Unk_100B1140(P a) { return samp::Cdecl<P>(V(0x749B20, 0x50), a); }
@@ -180,8 +180,8 @@ P __cdecl Unk_100B1460(P a, P b, P c) { return samp::Cdecl<P>(V(0x7F0E30, 0x40),
 P __cdecl Unk_100B1490(P a, int idx, P c) {
     return samp::Cdecl<P>(V(0x7F1010, 0x40), a, reinterpret_cast<P>(samp::VA(0x1011736C) + idx * 12), c, 1);
 }
-// 0x100B14E0: field +4.
-P __cdecl Unk_100B14E0(uint8_t* p) { return p ? *reinterpret_cast<P*>(p + 4) : nullptr; }
+// 0x100B14E0: frame of an atomic, a clump or a camera.
+P __cdecl Unk_100B14E0(RwObject* p) { return p ? p->frame : nullptr; }
 // 0x100B14F0 — RpHAnimHierarchyUpdateMatrices(GetAnimHierarchyFromSkinClump(clump)).
 P __cdecl UpdateHierarchyMatrices(P clump) { return samp::Cdecl<P>(0x7C51D0, samp::Cdecl<P>(0x734A40, clump)); }
 // 0x100B1510
@@ -258,7 +258,7 @@ P __cdecl Unk_100B1810(P a) { return samp::Cdecl<P>(V(0x734820, 0x60), a); }
 // 0x100B1850
 P __cdecl Unk_100B1850(P a) { return samp::Cdecl<P>(V(0x7C7550, 0x40), a); }
 // 0x100B1890
-P __cdecl Unk_100B1890(P a) { return Unk_100B1850(*reinterpret_cast<P*>(static_cast<uint8_t*>(Unk_100B1810(a)) + 0x18)); }
+P __cdecl Unk_100B1890(P a) { return Unk_100B1850(static_cast<RpAtomic*>(Unk_100B1810(a))->geometry); }
 // 0x100B18B0
 P __cdecl Unk_100B18B0(P a) { return samp::Cdecl<P>(0x734B10, a); }
 // 0x100B18E0
@@ -282,18 +282,18 @@ P __cdecl Unk_100B1970(P a, P b) {
 // 0x100B19D0
 P __cdecl Unk_100B19D0() { return samp::Cdecl<P>(V(0x7F3560, 0x40), 1); }
 // 0x100B1A00
-P __cdecl Unk_100B1A00(uint8_t* p, int n) {
+P __cdecl Unk_100B1A00(RpClump* p, int n) {
     int count = reinterpret_cast<int>(Unk_100B0B80(p));
     if (!count || n > count) return nullptr;
-    return *reinterpret_cast<uint8_t**>(p + 8) - 0x40;
+    return p->firstAtomicLink - offsetof(RpAtomic, clumpLink);
 }
 // 0x100B1A40: calls the pointer at 0x101173A0 with flag 0x1026B2B0 and buffer 0x1026B1A8 in object 0x1026B2A8.
 int __cdecl Unk_100B1A40() {
     G<int>(0x1026B2B0) = 1;
-    uint8_t* obj = G<uint8_t*>(0x1026B2A8);
-    *reinterpret_cast<uintptr_t*>(obj + 0x14) = samp::VA(0x1026B1A8);
-    reinterpret_cast<void(__thiscall*)(void*)>(G<uintptr_t>(0x101173A0))(obj);
-    int r = *reinterpret_cast<int*>(G<uint8_t*>(0x1026B2A8) + 0xC5);
+    CRunningScriptGta* script = G<CRunningScriptGta*>(0x1026B2A8);
+    script->currentIP = samp::VA(0x1026B1A8);
+    reinterpret_cast<void(__thiscall*)(void*)>(G<uintptr_t>(0x101173A0))(script);
+    int r = G<CRunningScriptGta*>(0x1026B2A8)->conditionResult;
     G<int>(0x1026B2B0) = 0;
     return r;
 }

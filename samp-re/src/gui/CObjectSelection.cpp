@@ -20,8 +20,6 @@ int g_rpcSelectObject = 27;     // 0x100E5E9C
 int g_rpcClickTextDraw = 83;    // 0x100E6268
 
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
-inline int GameCursorShown(CGame* g) { return *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x61); }
-inline int& GameUnk65(CGame* g)      { return *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x65); }
 inline void GameUnk_1009FEC0(CGame* g) { samp::Thiscall<void>(0x1009FEC0, g); }
 // 0x10073850: a ray from the camera through the cursor, dist long.
 inline void GetCursorRay(float dist, VECTOR* from, VECTOR* to) { samp::Cdecl<void>(0x10073850, dist, from, to); }
@@ -36,13 +34,9 @@ CObject* FindObject(uint16_t id) {
 }
 inline bool InRange(CEntity* e) { return !(e->GetDistanceFromLocalPlayerPed() > kMaxDistance); }
 
-// CTextDraw: "selectable" flag, screen rectangle, hover highlight.
-inline uint8_t TdSelectable(CTextDraw* t) { return reinterpret_cast<uint8_t*>(t)[0x9A7]; }
-inline uint8_t TdHasRect(CTextDraw* t)    { return reinterpret_cast<uint8_t*>(t)[0x9BF]; }
-inline RECT* TdRect(CTextDraw* t)         { return reinterpret_cast<RECT*>(reinterpret_cast<uint8_t*>(t) + 0x9C1); }
-inline void TdSetHover(CTextDraw* t, uint8_t on, uint32_t color) {
-    reinterpret_cast<uint8_t*>(t)[0x9D1] = on;
-    *reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(t) + 0x9D2) = color;
+inline void SetHover(CTextDraw* t, uint8_t on, uint32_t color) {
+    t->m_bHovered = on;
+    t->m_hoverColor = color;
 }
 }
 
@@ -90,7 +84,7 @@ void CObjectSelection::Enable(int enable) {
     }
     if (!m_bEnabled && enable) {
         samp::pGame()->Unk_1009FFE0(0, 1);
-        GameUnk65(samp::pGame()) = 0;
+        samp::pGame()->m_nControlDelay = 0;
         GameUnk_1009FEC0(samp::pGame());
     }
     m_bEnabled = enable;
@@ -108,7 +102,7 @@ void CObjectSelection::Render() {
         samp::pGame()->Unk_1009FFE0(3, 0);
     }
     m_nHoveredId = 0xFFFF;
-    if (!GameCursorShown(samp::pGame())) return;
+    if (!samp::pGame()->m_nCursorMode) return;
     uint16_t id = GetObjectUnderCursor();
     if (id == 0xFFFF || id > MAX_OBJECTS - 1) return;
     CObjectPool* op = samp::pNetGame()->m_pPools->m_pObject;
@@ -154,7 +148,7 @@ void CTextDrawSelection::ResetHover() {
     if (!tp) return;
     for (uint32_t i = 0; i < MAX_TEXT_DRAWS; ++i) {
         uint16_t id = static_cast<uint16_t>(i);
-        if (tp->m_bNotEmpty[id] && tp->m_pObject[id]) TdSetHover(tp->m_pObject[id], 0, 0);
+        if (tp->m_bNotEmpty[id] && tp->m_pObject[id]) SetHover(tp->m_pObject[id], 0, 0);
     }
 }
 
@@ -171,11 +165,11 @@ void CTextDrawSelection::ProcessHover() {
         uint16_t id = static_cast<uint16_t>(i);
         if (!tp->m_bNotEmpty[id] || !tp->m_pObject[id]) continue;
         CTextDraw* t = tp->m_pObject[id];
-        TdSetHover(t, 0, 0);
-        if (!TdSelectable(t) || !TdHasRect(t)) continue;
-        if (PtInRect(TdRect(t), pt)) {
+        SetHover(t, 0, 0);
+        if (!t->m_bSelectable || !t->m_bRectValid) continue;
+        if (PtInRect(reinterpret_cast<RECT*>(&t->m_nLeft), pt)) {
             m_nHoveredId = id;
-            TdSetHover(t, 1, m_hoverColor);
+            SetHover(t, 1, m_hoverColor);
         }
     }
 }

@@ -32,7 +32,7 @@ public:
     AIM_SYNC_DATA       m_aimData;       // +0x08E [v]
     PASSENGER_SYNC_DATA m_passengerData; // +0x0AD [v]
     ONFOOT_SYNC_DATA    m_onfootData;    // +0x0C5 [v] wSurfID (+0x103): vehicle (<2000) or object (2000..3000)
-    uint8_t m_nUnk109;        // +0x109 [v] team: WorldPlayerAdd writes team, ShutdownForRestart = 0xFF
+    uint8_t m_byteTeam;       // +0x109 [v] team: WorldPlayerAdd writes team, ShutdownForRestart = 0xFF
     uint8_t m_byteUnk10A;     // +0x10A [v] != 0: the player is in the world (required by SetPlayerSkillLevel and others)
     uint8_t m_byteSeatID;     // +0x10B [v]
     int     m_bIsNPC;         // +0x10C [v] CPlayerPool::New(isNPC)
@@ -108,7 +108,7 @@ public:
 #pragma pack(pop)
 VALIDATE_OFFSET(CRemotePlayer, m_nID, 0x8);
 VALIDATE_OFFSET(CRemotePlayer, m_nUnk10, 0x10);
-VALIDATE_OFFSET(CRemotePlayer, m_nUnk109, 0x109);
+VALIDATE_OFFSET(CRemotePlayer, m_byteTeam, 0x109);
 VALIDATE_OFFSET(CRemotePlayer, m_bIsNPC, 0x10C);
 VALIDATE_OFFSET(CRemotePlayer, m_incarData, 0x19);
 VALIDATE_OFFSET(CRemotePlayer, m_trailerData, 0x58);

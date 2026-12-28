@@ -5,8 +5,10 @@
 #include "../../core/Hook.h"
 #include "../../raknet/BitStream.h"
 #include "../../game/CGame.h"
+#include "../../game/GameObjects.h"
 #include "../../gui/CChat.h"
 #include "../../gui/CDialog.h"
+#include "../../gui/CObjectEdit.h"
 #include <cstring>
 
 namespace rpc {
@@ -20,7 +22,7 @@ inline NetGamePools*    Pools()    { return samp::pNetGame()->m_pPools; }
 inline NetGameSettings* Settings() { return samp::pNetGame()->m_pSettings; }
 
 // Singletons for the object editor/selection and chat bubbles.
-inline uint8_t* ObjEditA()      { return samp::Var<uint8_t*>(samp::addr::pObjEditA); }
+inline CObjectEdit* ObjEditA()  { return samp::Var<CObjectEdit*>(samp::addr::pObjEditA); }
 inline int*     ObjectSelection()      { return samp::Var<int*>(samp::addr::pObjectSelection); }
 inline int*     TextDrawSelection()  { return samp::Var<int*>(samp::addr::pTextDrawSelection); }
 inline void*    ChatBubbleObj() { return samp::Var<void*>(samp::addr::pChatBubble); }

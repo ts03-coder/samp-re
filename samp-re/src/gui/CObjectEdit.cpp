@@ -23,8 +23,6 @@ int g_rpcEditObject = 117;           // 0x100E5EA0
 
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
 inline int (__stdcall* GameShowCursor())(int) { return *reinterpret_cast<int(__stdcall**)(int)>(samp::VA(0x1012E228)); }
-inline int GameCursorShown(CGame* g) { return *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x61); }
-inline int& GameUnk65(CGame* g)      { return *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x65); }
 inline void GameUnk_1009FEC0(CGame* g) { samp::Thiscall<void>(0x1009FEC0, g); }   // [~] switches the control/cursor mode
 
 inline float NormalizeAngle(float a) { return samp::Cdecl<float>(0x100B4050, a); }   // into the range 0..360
@@ -63,9 +61,8 @@ inline bool OnScreen(float z) { return !(z > 1.0f); }
 
 // 0x10071440
 AttachedObjectInfo* __fastcall GetAttachedObjectInfo(CPlayerPed* ped, void*, int slot) {
-    auto* p = reinterpret_cast<uint8_t*>(ped);
-    if (slot < 0 || slot >= 10 || !*reinterpret_cast<int*>(p + 0x4C + slot * 4)) return nullptr;
-    return reinterpret_cast<AttachedObjectInfo*>(p + 0x74 + slot * 0x34);
+    if (slot < 0 || slot >= 10 || !ped->m_bAttachedObjectUsed[slot]) return nullptr;
+    return &ped->m_attachedObjectInfo[slot];
 }
 
 // 0x10071470
@@ -152,7 +149,7 @@ void CObjectEdit::UpdateHover() {
     POINT pt;
     GetCursorPos(&pt);
     ScreenToClient(GameWindow(), &pt);
-    if (!m_bGizmoVisible || !GameCursorShown(samp::pGame())) {
+    if (!m_bGizmoVisible || !samp::pGame()->m_nCursorMode) {
         m_nHoveredButton = -1;
         return;
     }
@@ -211,12 +208,11 @@ void CObjectEdit::EditObject(uint16_t objectId, int playerObject) {
     m_bPlayerObject = playerObject;
     m_bCanScale = 0;
     samp::pGame()->Unk_1009FFE0(0, 1);
-    GameUnk65(samp::pGame()) = 0;
+    samp::pGame()->m_nControlDelay = 0;
     GameUnk_1009FEC0(samp::pGame());
     if (samp::pNetGame()) {
         if (CObject* o = FindObject(objectId)) {
-            const float* rot = reinterpret_cast<const float*>(reinterpret_cast<uint8_t*>(o) + 0xAD);   // CObject: rotation
-            m_rotation = {rot[0], rot[1], rot[2]};
+            m_rotation = o->m_rotation;
         }
     }
 }
@@ -230,7 +226,7 @@ void CObjectEdit::EditAttachedObject(int slot) {
     m_nObjectId = 0xFFFF;
     m_bCanScale = 1;
     samp::pGame()->Unk_1009FFE0(0, 1);
-    GameUnk65(samp::pGame()) = 0;
+    samp::pGame()->m_nControlDelay = 0;
     GameUnk_1009FEC0(samp::pGame());
 }
 

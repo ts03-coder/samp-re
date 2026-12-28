@@ -1,5 +1,6 @@
 // CInput: the chat input (a DXUT edit box with IME), a history of 10 lines, client commands.
 #include "CInput.h"
+#include "../dxut/DXUT.h"
 #include "CChat.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
@@ -19,7 +20,6 @@ CMDPROC Orig(uintptr_t a) { return reinterpret_cast<CMDPROC>(samp::VA(a)); }
 
 // the original's CDXUTEditBox / CDXUTDialog
 namespace eb {
-inline int* Field(void* e, size_t off) { return reinterpret_cast<int*>(static_cast<uint8_t*>(e) + off); }
 inline void SetEnabled(void* e, bool v) { dx::VCall<void, 0x38>(e, v); }
 inline void SetVisible(void* e, bool v) { dx::VCall<void, 0x40>(e, v); }
 inline void UpdateRects(void* e)        { dx::VCall<void, 0x4C>(e); }
@@ -31,9 +31,9 @@ inline void SetText(void* e, const char* t, bool selected) { samp::Thiscall<void
 inline bool Unk_10085CD0(void* e)       { return samp::Thiscall<bool>(0x10085CD0, e); }
 }
 namespace dialog {
-inline void* GetFont(void* d, int index) { return samp::Thiscall<void*>(0x100869B0, d, index); }
+inline dxut::DXUTFontNode* GetFont(void* d, int index) { return samp::Thiscall<dxut::DXUTFontNode*>(0x100869B0, d, index); }
 inline void  RequestFocus(void* d, void* control) { samp::Thiscall<void>(0x10084320, d, control); }
-inline long  AddEditBox(void* d, int id, const char* text, int x, int y, int w, int h, int isDefault, void** out) {
+inline long  AddEditBox(void* d, int id, const char* text, int x, int y, int w, int h, int isDefault, dxut::CDXUTEditBox** out) {
     return samp::Thiscall<long>(0x100909A0, d, id, text, x, y, w, h, isDefault, out);
 }
 }
@@ -68,19 +68,19 @@ void CInput::Open() {
         eb::SetEnabled(m_pEditBox, true);
         eb::SetVisible(m_pEditBox, true);
         int chatBottom = samp::pChat()->m_nWindowBottom;
-        *eb::Field(m_pEditBox, 0x8) = 40;
-        *eb::Field(m_pEditBox, 0xC) = chatBottom;
+        m_pEditBox->m_x = 40;
+        m_pEditBox->m_y = chatBottom;
         eb::UpdateRects(m_pEditBox);
-        uint8_t* font = static_cast<uint8_t*>(dialog::GetFont(m_pDialog, 0));
-        int h = static_cast<int>(static_cast<double>(*reinterpret_cast<int*>(font + 0x108)) * -1.5f);
-        *eb::Field(m_pEditBox, 0x10) = width;
-        *eb::Field(m_pEditBox, 0x14) = 14 - h;
+        dxut::DXUTFontNode* font = dialog::GetFont(m_pDialog, 0);
+        int h = static_cast<int>(static_cast<double>(font->nHeight) * -1.5f);
+        m_pEditBox->m_width = width;
+        m_pEditBox->m_height = 14 - h;
         eb::UpdateRects(m_pEditBox);
         dialog::RequestFocus(m_pDialog, m_pEditBox);
         eb::OnFocusIn(m_pEditBox);
         int bottom = samp::pChat()->m_nWindowBottom;
-        *reinterpret_cast<int*>(static_cast<uint8_t*>(m_pDialog) + 0x11E) = width + 100;
-        *reinterpret_cast<int*>(static_cast<uint8_t*>(m_pDialog) + 0x122) = bottom + 50;
+        m_pDialog->m_width = width + 100;
+        m_pDialog->m_height = bottom + 50;
     }
     m_bEnabled = 1;
 }
@@ -156,7 +156,7 @@ bool CInput::Unk_100690A0() {
 }
 
 // 0x100690D0: edit box id 1 (10, 175, 570×40); with IME if sa-mp.cfg has "ime".
-void CInput::CreateEditBox(void* dlg) {
+void CInput::CreateEditBox(dxut::CDXUTDialog* dlg) {
     m_pDialog = dlg;
     if (!dlg) return;
     dialog::AddEditBox(dlg, 1, "", 10, 0xAF, 0x23A, 0x28, 1, &m_pEditBox);
@@ -164,12 +164,12 @@ void CInput::CreateEditBox(void* dlg) {
         EnableImeSystem(1);
         ImeStaticInit();
     }
-    uint8_t* element0 = **reinterpret_cast<uint8_t***>(static_cast<uint8_t*>(m_pEditBox) + 0x20);
-    samp::Thiscall<void>(0x10085D00, element0 + 0x1C, 0xF0050505u, 0xC8808080u, 0u);   // TextureColor.Init
+    dxut::CDXUTElement* element0 = m_pEditBox->m_Elements.m_pData[0];
+    samp::Thiscall<void>(0x10085D00, &element0->TextureColor, 0xF0050505u, 0xC8808080u, 0u);   // TextureColor.Init
     eb::SetTextColor(m_pEditBox, 0xFFFFFFFF);
-    *eb::Field(m_pEditBox, 0x133) = static_cast<int>(0xFF969696);
-    *eb::Field(m_pEditBox, 0x12F) = static_cast<int>(0xFFB92228);
-    *eb::Field(m_pEditBox, 0x12B) = static_cast<int>(0xFF0A0A0F);
+    m_pEditBox->m_CaretColor = 0xFF969696;
+    m_pEditBox->m_SelBkColor = 0xFFB92228;
+    m_pEditBox->m_SelTextColor = 0xFF0A0A0F;
     eb::SetEnabled(m_pEditBox, false);
     eb::SetVisible(m_pEditBox, false);
 }
@@ -238,8 +238,6 @@ const char* UserFilesDir() { return samp::Cdecl<const char*>(0x100C4350); }
 inline constexpr uintptr_t kCmd_GetCarHeading  = 0x100E9D40; // { 0x0174, "iv" }
 inline constexpr uintptr_t kCmd_GetCharHeading = 0x100E9D68; // { 0x0172, "iv" }
 inline constexpr uintptr_t kCmd_GetActiveInterior = 0x100E9D54; // { 0x077E, "v" }
-uint8_t* GtaMatrix(void* gtaEntity) { return *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(gtaEntity) + 0x14); }
-float MatrixF(uint8_t* m, size_t off) { return *reinterpret_cast<float*>(m + off); }
 }
 
 // 0x10067D60: text without "/" is sent to the chat.
@@ -376,7 +374,7 @@ void __cdecl FpsLimit(const char* params) {
 void __cdecl HeadMove(const char*) {
     CGame* g = samp::pGame();
     if (!g) return;
-    int& enabled = *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x59);
+    int& enabled = g->m_bHeadMove;
     if (enabled) {
         enabled = 0;
         if (Config()) Config()->SetIntValue("disableheadmove", 1, 0);
@@ -403,21 +401,21 @@ void __cdecl Save(const char* comment) {
     }
     float heading;
     if (ped->Unk_100AB5E0()) {
-        uint8_t* veh = static_cast<uint8_t*>(ped->GetGtaVehicle());
+        CVehicleGta* veh = ped->GetGtaVehicle();
         game::orig::ScriptCommand(kCmd_GetCarHeading, game::orig::GetVehicleRef(veh), &heading);
-        uint8_t* m = GtaMatrix(veh);
+        const VECTOR& pos = veh->matrix->pos;
         std::fprintf(f, "AddStaticVehicle(%u,%.4f,%.4f,%.4f,%.4f,%u,%u); // %s\n",
-                     static_cast<unsigned>(*reinterpret_cast<uint16_t*>(veh + 0x22)), MatrixF(m, 0x30), MatrixF(m, 0x34),
-                     MatrixF(m, 0x38), heading, static_cast<unsigned>(veh[0x434]), static_cast<unsigned>(veh[0x435]), comment);
+                     static_cast<unsigned>(veh->modelIndex), pos.X, pos.Y,
+                     pos.Z, heading, static_cast<unsigned>(veh->primaryColor), static_cast<unsigned>(veh->secondaryColor), comment);
         std::fclose(f);
         Chat()->AddDebugMessage("-> InCar position saved");
         return;
     }
-    void* gtaPed = ped->m_pPed;
+    CPedGta* gtaPed = ped->m_pPed;
     game::orig::ScriptCommand(kCmd_GetCharHeading, ped->GtaHandle(), &heading);
-    uint8_t* m = GtaMatrix(gtaPed);
+    const VECTOR& pos = gtaPed->matrix->pos;
     std::fprintf(f, "AddPlayerClass(%u,%.4f,%.4f,%.4f,%.4f,0,0,0,0,0,0); // %s\n",
-                 static_cast<unsigned>(ped->GetModelIndex()), MatrixF(m, 0x30), MatrixF(m, 0x34), MatrixF(m, 0x38), heading, comment);
+                 static_cast<unsigned>(ped->GetModelIndex()), pos.X, pos.Y, pos.Z, heading, comment);
     std::fclose(f);
     Chat()->AddDebugMessage("-> OnFoot position saved");
 }
@@ -428,24 +426,24 @@ void __cdecl RawSave(const char* comment) {
     float heading;
     if (ped->Unk_100AB5E0()) {
         if (FILE* f = std::fopen("rawvehicles.txt", "a")) {
-            uint8_t* veh = static_cast<uint8_t*>(ped->GetGtaVehicle());
+            CVehicleGta* veh = ped->GetGtaVehicle();
             game::orig::ScriptCommand(kCmd_GetCarHeading, game::orig::GetVehicleRef(veh), &heading);
-            uint8_t* m = GtaMatrix(veh);
-            std::fprintf(f, "%u,%.4f,%.4f,%.4f,%.4f,%u,%u ; %s\n", static_cast<unsigned>(*reinterpret_cast<uint16_t*>(veh + 0x22)),
-                         MatrixF(m, 0x30), MatrixF(m, 0x34), MatrixF(m, 0x38), heading,
-                         static_cast<unsigned>(veh[0x434]), static_cast<unsigned>(veh[0x435]), comment);
+            const VECTOR& pos = veh->matrix->pos;
+            std::fprintf(f, "%u,%.4f,%.4f,%.4f,%.4f,%u,%u ; %s\n", static_cast<unsigned>(veh->modelIndex),
+                         pos.X, pos.Y, pos.Z, heading,
+                         static_cast<unsigned>(veh->primaryColor), static_cast<unsigned>(veh->secondaryColor), comment);
             std::fclose(f);
             Chat()->AddInfoMessage("-> InCar pos saved");
             return;
         }
     } else {
-        void* gtaPed = ped->m_pPed;
+        CPedGta* gtaPed = ped->m_pPed;
         game::orig::ScriptCommand(kCmd_GetCharHeading, ped->GtaHandle(), &heading);
         char path[0x104];
         std::sprintf(path, "%s\\rawpositions.txt", UserFilesDir());
         if (FILE* f = std::fopen(path, "a")) {
-            uint8_t* m = GtaMatrix(gtaPed);
-            std::fprintf(f, "%.4f,%.4f,%.4f,%.4f ; %s\n", MatrixF(m, 0x30), MatrixF(m, 0x34), MatrixF(m, 0x38), heading, comment);
+            const VECTOR& pos = gtaPed->matrix->pos;
+            std::fprintf(f, "%.4f,%.4f,%.4f,%.4f ; %s\n", pos.X, pos.Y, pos.Z, heading, comment);
             std::fclose(f);
             Chat()->AddInfoMessage("-> OnFoot pos saved");
             return;

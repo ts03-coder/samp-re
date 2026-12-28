@@ -11,12 +11,10 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 // gta_sa.exe variables (samp::VA leaves them alone, but this makes it clear they belong to GTA).
 template <typename T> inline T& A(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-inline uint8_t* LocalGtaPed() { return samp::Cdecl<uint8_t*>(0x100B33D0); }   // game::FindPlayerPedGta
-// CNetGame flag +0x232 (the original reads it as a byte).
-inline bool NetFlag232() { return samp::pNetGame() && F<uint8_t>(samp::pNetGame(), 0x232); }
+inline CPedGta* LocalGtaPed() { return samp::Cdecl<CPedGta*>(0x100B33D0); }   // game::FindPlayerPedGta
+inline bool CollisionDisabled() { return samp::pNetGame() && samp::pNetGame()->m_bDisableCollision; }
 } // namespace
 
 namespace gamehooks {
@@ -31,16 +29,16 @@ static uint32_t __cdecl ProcessLineOfSightHook(float* origin, float* target, uin
         int buildings, int vehicles, int peds, int objects, int dummies, int seeThrough, int camera, int shootThrough) {
     if (G<int>(0x10118970) != 2 && G<CPlayerPed*>(0x1015151C)
             && G<CPlayerPed*>(0x1015151C) != samp::pGame()->FindPlayerPed()) {
-        uint8_t* bi = G<uint8_t*>(0x10151520);
-        if (bi && F<uint8_t*>(bi, 0x28) && F<uint32_t>(F<uint8_t*>(bi, 0x28), 0) != 0x863C40
-                && F<float*>(F<uint8_t*>(bi, 0x28), 0x14)) {
+        BULLET_HIT_INFO* bi = G<BULLET_HIT_INFO*>(0x10151520);
+        if (bi && bi->pHitEntity && bi->pHitEntity->vtable != kPlaceableVtable && bi->pHitEntity->matrix) {
             float* c = &G<float>(0x10150A34);
             if (G<int>(0x10118970) == 0) {
-                samp::Cdecl<void>(0x100B4480, c, F<float*>(F<uint8_t*>(bi, 0x28), 0x14), bi + 0x1C);   // game::ProjectPoint
+                samp::Cdecl<void>(0x100B4480, c, bi->pHitEntity->matrix, &bi->vecOffsets);   // game::ProjectPoint
             } else {
                 // The original rereads bi->hitEntity->matrix for every component.
-                for (int i = 0; i < 3; ++i)
-                    c[i] = F<float*>(F<uint8_t*>(bi, 0x28), 0x14)[12 + i] + F<float>(bi, 0x1C + 4 * i);
+                c[0] = bi->pHitEntity->matrix->pos.X + bi->vecOffsets.X;
+                c[1] = bi->pHitEntity->matrix->pos.Y + bi->vecOffsets.Y;
+                c[2] = bi->pHitEntity->matrix->pos.Z + bi->vecOffsets.Z;
             }
             for (int i = 0; i < 3; ++i) target[i] = (c[i] - origin[i]) + c[i];
         }
@@ -50,12 +48,12 @@ static uint32_t __cdecl ProcessLineOfSightHook(float* origin, float* target, uin
     if (G<int>(0x10118970) != 2) {
         if (!G<CPlayerPed*>(0x1015151C)) return G<uint32_t>(0x10151500);
         if (G<CPlayerPed*>(0x1015151C) != samp::pGame()->FindPlayerPed()) {
-            uint8_t* bi = G<uint8_t*>(0x10151520);
-            if (bi && !F<uint8_t*>(bi, 0x28)) {
+            BULLET_HIT_INFO* bi = G<BULLET_HIT_INFO*>(0x10151520);
+            if (bi && !bi->pHitEntity) {
                 // A hit on the local player or their vehicle (ped flag 0x100 = in a vehicle) is cancelled.
                 bool cancel = *outEntity == LocalGtaPed();
-                if (!cancel && (F<uint32_t>(LocalGtaPed(), 0x46C) & 0x100))
-                    cancel = *outEntity == F<void*>(LocalGtaPed(), 0x58C);
+                if (!cancel && (LocalGtaPed()->pedFlags & 0x100))
+                    cancel = *outEntity == LocalGtaPed()->vehicle;
                 if (cancel) {
                     *outEntity = nullptr;
                     colPoint[0] = colPoint[1] = colPoint[2] = 0;
@@ -136,7 +134,7 @@ __declspec(naked) int FireSniperHook() {
 // 0x100A5240: replaces the call to 0x41AC40 inside 0x41B02E (line of sight check).
 // Copies 5 dwords of both arguments to 0x10150978/0x10150424 and calls the original. Then, only if the target
 // is outside [-3000, 3000] on x or y, asks the object pools (ours and 0x1014FCFC) and the vehicle pool
-// (unless flag +0x232 is set) and returns 1 if something is in the way. The pools aren't checked for null.
+// (unless m_bDisableCollision is set) and returns 1 if something is in the way. The pools aren't checked for null.
 static uint8_t __cdecl ObjectLineOfSightHook(float* origin, float* target) {
     std::memcpy(&G<uint8_t>(0x10150978), origin, 0x14);
     std::memcpy(&G<uint8_t>(0x10150424), target, 0x14);
@@ -152,14 +150,14 @@ static uint8_t __cdecl ObjectLineOfSightHook(float* origin, float* target) {
     if (G<CObjectPool*>(0x1014FCFC) && !G<uint8_t>(0x10151544)
             && G<CObjectPool*>(0x1014FCFC)->IsLineBlocked(from, to))
         G<uint8_t>(0x10151544) = 1;
-    if (samp::pNetGame() && !F<uint8_t>(samp::pNetGame(), 0x232) && !G<uint8_t>(0x10151544)
+    if (samp::pNetGame() && !samp::pNetGame()->m_bDisableCollision && !G<uint8_t>(0x10151544)
             && samp::pNetGame()->m_pPools->m_pVehicle->IsLineBlocked(from, to))   // CVehiclePool::IsLineBlocked 0x1001E6D0
         G<uint8_t>(0x10151544) = 1;
     return G<uint8_t>(0x10151544);
 }
-// 0x100A53B0: replaces the call to 0x41A990 at 0x41AF80: with CNetGame flag +0x232 the physics
+// 0x100A53B0: replaces the call to 0x41A990 at 0x41AF80: with m_bDisableCollision the physics
 // is skipped (eax = 0), otherwise the original runs with its registers untouched.
-static int __cdecl SkipPhysicalProcessingBody() { return NetFlag232(); }
+static int __cdecl SkipPhysicalProcessingBody() { return CollisionDisabled(); }
 __declspec(naked) int SkipPhysicalProcessingHook() {
     __asm {
         pushad
@@ -193,16 +191,16 @@ __declspec(naked) int CameraIgnoreEntityHook() {
 }
 // 0x100A5400/0x100A54A0/0x100A5540/0x100A55E0: slot 22 (ProcessEntityCollision, thiscall, 2 args) of the
 // vehicle vtables (0x871178/0x8716D8/0x8719A0/0x871B40/0x8713B8/0x871580/0x871830/0x8721F8).
-// They store ecx/return address/arg1 in 0x10151548/0x10151550/0x1015154C. With flag +0x232 set, if
-// arg1 is a vehicle (model 400..611) and both have +0x460 filled in, the collision is skipped (0).
+// They store ecx/return address/arg1 in 0x10151548/0x10151550/0x1015154C. With m_bDisableCollision, if
+// arg1 is a vehicle (model 400..611) and both have a driver, the collision is skipped (0).
 static int __cdecl BlockVehicleCollisionBody(uint32_t self, uint32_t retAddr, uint32_t other) {
     G<uint32_t>(0x10151548) = self;
     G<uint32_t>(0x10151550) = retAddr;
     G<uint32_t>(0x1015154C) = other;
-    if (!NetFlag232() || !G<uint8_t*>(0x10151548) || !G<uint8_t*>(0x1015154C)) return 0;
-    uint16_t model = F<uint16_t>(G<uint8_t*>(0x1015154C), 0x22);
+    if (!CollisionDisabled() || !G<uint8_t*>(0x10151548) || !G<uint8_t*>(0x1015154C)) return 0;
+    uint16_t model = G<CVehicleGta*>(0x1015154C)->modelIndex;
     if (model < 400 || model > 611) return 0;
-    return F<uint32_t>(G<uint8_t*>(0x10151548), 0x460) && F<uint32_t>(G<uint8_t*>(0x1015154C), 0x460);
+    return G<CVehicleGta*>(0x10151548)->driver && G<CVehicleGta*>(0x1015154C)->driver;
 }
 // Stub: pushad -> Body(ecx [esp+0x18], ret [esp+0x20], arg1 [esp+0x24]); every push moves these by 4.
 __declspec(naked) int BlockVehicleCollisionA() {
@@ -314,14 +312,14 @@ static void __cdecl WeatherUpdateHook() {
     samp::Cdecl<void>(0x72B850);
 }
 // 0x100A5720: slot 0 of the weather object 0xC81360 (vtable 0x872A74, original 0x505A00, stdcall, 2 args).
-// Saves the arguments and CGame::currArea (0xB72914). If g_pGame->[+0]->[+4] is set (sound/radio is on),
+// Saves the arguments and CGame::currArea (0xB72914). If samp plays an audio track (m_bPlaying),
 // sets currArea = 1 (outside) for the call and then restores it.
 static uint32_t __stdcall WeatherAreaHook(uint32_t a1, uint32_t a2) {
     G<uint32_t>(0x10151564) = a1;
     G<uint32_t>(0x10151568) = a2;
     G<int>(0x10151560) = A<int>(0xB72914);   // CGame::currArea
-    if (uint8_t* game = G<uint8_t*>(0x1026E8F4))
-        if (F<uint8_t>(F<uint8_t*>(game, 0), 4)) A<int>(0xB72914) = 1;
+    if (CGame* game = samp::pGame())
+        if (static_cast<uint8_t>(game->m_pAudio->m_bPlaying)) A<int>(0xB72914) = 1;
     uint32_t result = samp::Stdcall<uint32_t>(0x505A00, G<uint32_t>(0x10151564), G<uint32_t>(0x10151568));
     A<int>(0xB72914) = G<int>(0x10151560);
     return result;

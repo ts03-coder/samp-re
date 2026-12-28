@@ -4,19 +4,6 @@
 
 class CPlayerPed;
 
-// An object attached to a player (SetPlayerAttachedObject), at CPlayerPed +0x74 + slot * 0x34.
-#pragma pack(push, 1)
-struct AttachedObjectInfo {
-    int    m_nModel;     // +0x00
-    int    m_nBone;      // +0x04 [v]
-    VECTOR m_offset;     // +0x08 [v]
-    VECTOR m_rotation;   // +0x14 [v]
-    VECTOR m_scale;      // +0x20 [v]
-    uint32_t m_color1, m_color2; // +0x2C
-};
-#pragma pack(pop)
-VALIDATE_SIZE(AttachedObjectInfo, 0x34);
-
 // CObjectEdit: the EditObject / EditAttachedObject editor: axis gizmo over the object, buttons for the modes
 // (move / rotate / scale) and saving, dragging with the mouse, RPC 117 (EditObject) and 116 (EditAttachedObject).
 // Singleton samp::pObjEditA (0x1026E8A8), ctor 0x10071470, size 0x117.

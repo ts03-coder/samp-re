@@ -1,5 +1,4 @@
-// CTextDraw (0x9D6 bytes): a server textdraw. The text (+0x000) and a copy for CFont (+0x321), parameters from
-// TEXTDRAW_TRANSMIT (+0x963…), texture slot for the sprite/preview (+0x9A3), rectangle on the screen (+0x9C1).
+// CTextDraw (0x9D6 bytes): a server textdraw.
 #include "GameObjects.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
@@ -9,7 +8,6 @@
 #include <cstring>
 
 namespace {
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline void*& TdTexture(int slot) { return (&G<void*>(0x1026B2B8))[slot]; }
 inline int AllocTextDrawSlot() { return samp::Cdecl<int>(0x100B2290); }
@@ -49,12 +47,12 @@ inline float ScaleY() { return static_cast<float>(*reinterpret_cast<int*>(0xC170
 // own TXDs, mdlN is the TXD of the downloader's custom model N, anything else is models\txd\<lib>.txd.
 void CTextDraw::LoadSprite() {
     char lib[0x41] = {}, tex[0x41] = {}, txd[0x41] = {};
-    const char* text = reinterpret_cast<const char*>(this);
+    const char* text = m_szText;
     const char* sep = std::strchr(text, ':');
     if (!sep || std::strlen(text) >= 0x40 || std::strchr(text, '\\') || std::strchr(text, '/')) return;
     std::strncpy(lib, text, static_cast<size_t>(sep - text));
     std::strcpy(tex, sep + 1);
-    if (F<int>(this, 0x9A3) == -1) return;
+    if (m_nTextureSlot == -1) return;
     if (!std::memcmp(lib, "hud", 4)) {
         std::memcpy(txd, "hud", 4);
     } else {
@@ -79,21 +77,21 @@ void CTextDraw::LoadSprite() {
         }
         if (!ok) return;
     }
-    TdTexture(F<int>(this, 0x9A3)) = TextureRead(txd, tex);
+    TdTexture(m_nTextureSlot) = TextureRead(txd, tex);
 }
 
 // 0x100B26C0
-void CTextDraw::Destruct() { FreeTextDrawSlot(F<int>(this, 0x9A3)); }
+void CTextDraw::Destruct() { FreeTextDrawSlot(m_nTextureSlot); }
 
 // 0x100B26D0: sets new text: checks that '~' come in pairs (at most 24 characters inside); ~k~ isn't allowed
 // in strings longer than 255; a sprite reloads its texture.
 void CTextDraw::SetText(const char* s) {
-    char* text = reinterpret_cast<char*>(this);
+    char* text = m_szText;
     std::memset(text, 0, 0x320);
     if (std::strlen(s) >= 0x320) return;
     std::strncpy(text, s, 0x320);
     text[0x320] = 0;
-    F<uint8_t>(this, 0x9C0) = 0;
+    m_bHasKeyCodes = 0;
     bool inTilde = false, ok = true;
     int count = 0;
     for (const char* p = text; *p; ++p) {
@@ -104,7 +102,7 @@ void CTextDraw::SetText(const char* s) {
                 continue;
             }
             inTilde = true;
-            if (p[1] == 'k' || p[1] == 'K') F<uint8_t>(this, 0x9C0) = 1;
+            if (p[1] == 'k' || p[1] == 'K') m_bHasKeyCodes = 1;
         } else if (!inTilde) {
             continue;
         }
@@ -112,15 +110,15 @@ void CTextDraw::SetText(const char* s) {
     }
     if (!ok || inTilde) {
         std::memcpy(text, "Error: unmatched tilde", 23);
-        F<uint8_t>(this, 0x9C0) = 0;
+        m_bHasKeyCodes = 0;
     }
-    if (F<uint8_t>(this, 0x9C0) && std::strlen(text) > 0xFF) {
+    if (m_bHasKeyCodes && std::strlen(text) > 0xFF) {
         std::memcpy(text, "Error: can't use k-codes in long string", 40);
-        F<uint8_t>(this, 0x9C0) = 0;
+        m_bHasKeyCodes = 0;
     }
-    if (F<int>(this, 0x987) == 4 && F<int>(this, 0x9A3) != -1) {
-        FreeTextDrawSlot(F<int>(this, 0x9A3));
-        F<int>(this, 0x9A3) = AllocTextDrawSlot();
+    if (m_nFont == 4 && m_nTextureSlot != -1) {
+        FreeTextDrawSlot(m_nTextureSlot);
+        m_nTextureSlot = AllocTextDrawSlot();
         LoadSprite();
     }
 }
@@ -128,65 +126,65 @@ void CTextDraw::SetText(const char* s) {
 // 0x100B2800: sprite/preview: rectangle (x, y, x + lineW, y + lineH) in pixels.
 void CTextDraw::DrawSpriteBox() {
     float sx = ScaleX(), sy = ScaleY();
-    float x = F<float>(this, 0x98B), y = F<float>(this, 0x98F);
+    float x = m_fX, y = m_fY;
     struct { float left, bottom, right, top; } rect;
     rect.left = static_cast<float>(static_cast<double>(x) * sx);
     rect.top = static_cast<float>(static_cast<double>(sy) * y);
-    rect.right = static_cast<float>((static_cast<double>(x) + F<float>(this, 0x972)) * sx);
-    rect.bottom = static_cast<float>((static_cast<double>(y) + F<float>(this, 0x976)) * sy);
-    void* color = F<uint8_t>(this, 0x9D1) ? &F<uint32_t>(this, 0x9D2) : &F<uint32_t>(this, 0x96B);
-    samp::Cdecl<void>(0x100B2410, TdTexture(F<int>(this, 0x9A3)), &rect, color);   // DrawSprite
+    rect.right = static_cast<float>((static_cast<double>(x) + m_fLineWidth) * sx);
+    rect.bottom = static_cast<float>((static_cast<double>(y) + m_fLineHeight) * sy);
+    void* color = m_bHovered ? &m_hoverColor : &m_letterColor;
+    samp::Cdecl<void>(0x100B2410, TdTexture(m_nTextureSlot), &rect, color);   // DrawSprite
     int left = Ftol(rect.left);
-    F<int>(this, 0x9C1) = left;
-    F<int>(this, 0x9C9) = Ftol(static_cast<double>(sx) * F<float>(this, 0x972) + left);
+    m_nLeft = left;
+    m_nRight = Ftol(static_cast<double>(sx) * m_fLineWidth + left);
     int top = Ftol(rect.top);
-    F<int>(this, 0x9C5) = top;
-    F<int>(this, 0x9CD) = Ftol(static_cast<double>(sy) * F<float>(this, 0x976) + top);
-    F<uint8_t>(this, 0x9BF) = 1;
+    m_nTop = top;
+    m_nBottom = Ftol(static_cast<double>(sy) * m_fLineHeight + top);
+    m_bRectValid = 1;
 }
 
 // 0x100B2910: draws text through CFont and remembers the rectangle for mouse selection.
 void CTextDraw::RenderText() {
     if (!this) return;
-    char* text = reinterpret_cast<char*>(this);
+    char* text = m_szText;
     if (!std::strlen(text)) return;
-    char* buf = text + 0x321;
+    char* buf = m_szPrintBuffer;
     std::strcpy(buf, text);
     float fh = static_cast<float>(*reinterpret_cast<int*>(0xC17048));
     float fw = static_cast<float>(*reinterpret_cast<int*>(0xC17044));
     float sy = *reinterpret_cast<float*>(0x859524);
     float sx = *reinterpret_cast<float*>(0x859520);
-    font::SetScale(static_cast<float>(static_cast<double>(fw) * F<float>(this, 0x963) * sx),
-                   static_cast<float>(static_cast<double>(fh) * F<float>(this, 0x967) * sy * 0.5f));
-    font::SetColor(F<uint8_t>(this, 0x9D1) ? F<uint32_t>(this, 0x9D2) : F<uint32_t>(this, 0x96B));
+    font::SetScale(static_cast<float>(static_cast<double>(fw) * m_fLetterWidth * sx),
+                   static_cast<float>(static_cast<double>(fh) * m_fLetterHeight * sy * 0.5f));
+    font::SetColor(m_bHovered ? m_hoverColor : m_letterColor);
     font::SetJustify(0);
-    if (F<uint8_t>(this, 0x986)) font::SetOrientation(2);
-    else if (F<uint8_t>(this, 0x970)) font::SetOrientation(0);
+    if (m_bRight) font::SetOrientation(2);
+    else if (m_bCenter) font::SetOrientation(0);
     else font::SetOrientation(1);
-    float wrap = static_cast<float>(static_cast<double>(fw) * F<float>(this, 0x972) * sx);
+    float wrap = static_cast<float>(static_cast<double>(fw) * m_fLineWidth * sx);
     font::SetWrapx(wrap);
-    float centre = static_cast<float>(static_cast<double>(fw) * F<float>(this, 0x976) * sx);
+    float centre = static_cast<float>(static_cast<double>(fw) * m_fLineHeight * sx);
     font::SetCentreSize(centre);
-    font::SetBackground(F<uint8_t>(this, 0x971), 0);
-    font::SetBackgroundColor(F<uint32_t>(this, 0x97A));
-    font::SetProportional(F<uint8_t>(this, 0x97E));
-    font::SetDropColor(F<uint32_t>(this, 0x97F));
-    if (F<uint8_t>(this, 0x984)) font::SetEdge(F<uint8_t>(this, 0x984));
-    else font::SetDropShadowPosition(F<uint8_t>(this, 0x983));
-    font::SetFontStyle(F<int>(this, 0x987));
+    font::SetBackground(m_bBox, 0);
+    font::SetBackgroundColor(m_boxColor);
+    font::SetProportional(m_bProportional);
+    font::SetDropColor(m_backgroundColor);
+    if (m_byteOutline) font::SetEdge(m_byteOutline);
+    else font::SetDropShadowPosition(m_byteShadow);
+    font::SetFontStyle(m_nFont);
     font::InsertNumbers(buf);
-    if (F<uint8_t>(this, 0x9C0)) font::InsertControlKeys(buf);
-    float screenY = static_cast<float>(fh - (448.0f - static_cast<double>(F<float>(this, 0x98F))) * (static_cast<double>(fh) * sy));
-    float screenX = static_cast<float>(fw - (640.0f - static_cast<double>(F<float>(this, 0x98B))) * (static_cast<double>(fw) * sx));
+    if (m_bHasKeyCodes) font::InsertControlKeys(buf);
+    float screenY = static_cast<float>(fh - (448.0f - static_cast<double>(m_fY)) * (static_cast<double>(fh) * sy));
+    float screenX = static_cast<float>(fw - (640.0f - static_cast<double>(m_fX)) * (static_cast<double>(fw) * sx));
     font::PrintString(screenX, screenY, buf);
     font::SetEdge(0);
     int left, right;
     double bottom;
-    if (F<uint8_t>(this, 0x986)) {
+    if (m_bRight) {
         left = Ftol(screenX - (static_cast<double>(wrap) - screenX));
         right = Ftol(screenX);
         bottom = static_cast<double>(screenY) + centre;
-    } else if (F<uint8_t>(this, 0x970)) {
+    } else if (m_bCenter) {
         left = Ftol(screenX - static_cast<double>(centre) * 0.5f);
         right = Ftol(centre) + left;
         bottom = static_cast<double>(screenY) + wrap;
@@ -195,23 +193,23 @@ void CTextDraw::RenderText() {
         right = Ftol(static_cast<double>(wrap) - screenX + screenX);
         bottom = static_cast<double>(screenY) + centre;
     }
-    F<int>(this, 0x9C1) = left;
-    F<int>(this, 0x9C9) = right;
-    F<int>(this, 0x9C5) = Ftol(screenY);
-    F<int>(this, 0x9CD) = Ftol(bottom);
-    F<uint8_t>(this, 0x9BF) = 1;
+    m_nLeft = left;
+    m_nRight = right;
+    m_nTop = Ftol(screenY);
+    m_nBottom = Ftol(bottom);
+    m_bRectValid = 1;
 }
 
 // 0x100B2BF0
 void CTextDraw::Draw() {
-    if (F<int>(this, 0x9A3) != -1) DrawSpriteBox();
+    if (m_nTextureSlot != -1) DrawSpriteBox();
     else RenderText();
 }
 
 // 0x100B2C10: model preview (font 5): a snapshot of a ped/vehicle/object in the texture slot.
 void CTextDraw::CreatePreview() {
-    if (F<int>(this, 0x987) != 5 || F<int>(this, 0x9A3) != -1) return;
-    int16_t& model = F<int16_t>(this, 0x9A8);
+    if (m_nFont != 5 || m_nTextureSlot != -1) return;
+    int16_t& model = m_previewModel;
     if (Downloader()) {
         if (samp::Thiscall<bool>(0x1000CDD0, Downloader(), static_cast<int>(model))) {
             if (!ModelExists(model)) {
@@ -224,9 +222,9 @@ void CTextDraw::CreatePreview() {
         }
     }
     void* snap = G<void*>(0x1026E8F0);
-    void* rot = &F<uint8_t>(this, 0x9AA);
-    float zoom = F<float>(this, 0x9B6);
-    uint32_t back = F<uint32_t>(this, 0x97F);
+    void* rot = &m_previewRotation;
+    float zoom = m_fPreviewZoom;
+    uint32_t back = m_backgroundColor;
     void* tex;
     if (ModelExists(model)) {
         int r = ModelLoaded(model);
@@ -234,7 +232,7 @@ void CTextDraw::CreatePreview() {
         tex = samp::Thiscall<void*>(0x1006B9D0, snap, static_cast<int>(model), back, rot, zoom);   // peds
     } else if (model >= 0x190 && model <= 0x263) {
         tex = samp::Thiscall<void*>(0x1006BC50, snap, static_cast<int>(model), back, rot, zoom,
-                                    static_cast<int>(F<int16_t>(this, 0x9BA)), static_cast<int>(F<int16_t>(this, 0x9BC)));   // vehicles
+                                    static_cast<int>(m_previewColor1), static_cast<int>(m_previewColor2));   // vehicles
     } else if ((model > 0x140 && model <= 0x175) || model >= 0x267) {
         if (!ModelLoaded(model)) model = 0x48C7;
         tex = samp::Thiscall<void*>(0x1006C240, snap, static_cast<int>(model), back, rot, zoom);   // objects
@@ -246,62 +244,60 @@ void CTextDraw::CreatePreview() {
     }
     if (!tex) return;
     int slot = AllocTextDrawSlot();
-    F<int>(this, 0x9A3) = slot;
+    m_nTextureSlot = slot;
     TdTexture(slot) = tex;
 }
 
 // 0x100B2E20: frees the preview texture.
 void CTextDraw::DestroyPreview() {
-    if (F<int>(this, 0x987) != 5 || F<int>(this, 0x9A3) == -1) return;
-    FreeTextDrawSlot(F<int>(this, 0x9A3));
-    F<int>(this, 0x9A3) = -1;
+    if (m_nFont != 5 || m_nTextureSlot == -1) return;
+    FreeTextDrawSlot(m_nTextureSlot);
+    m_nTextureSlot = -1;
 }
 
 // 0x100B2E50 — ctor(TEXTDRAW_TRANSMIT*, text).
-CTextDraw* CTextDraw::ConstructImpl(uint8_t* t, const char* text) {
-    std::memset(&F<uint8_t>(this, 0x963), 0, 0x5B);
-    F<uint32_t>(this, 0x963) = F<uint32_t>(t, 1);      // letter width
-    F<uint32_t>(this, 0x967) = F<uint32_t>(t, 5);      // letter height
-    F<uint32_t>(this, 0x96B) = F<uint32_t>(t, 9);      // color
-    F<uint8_t>(this, 0x96F) = 0;
-    F<uint8_t>(this, 0x970) = (t[0] >> 3) & 1;         // center
-    F<uint8_t>(this, 0x971) = t[0] & 1;                // box
-    F<uint32_t>(this, 0x972) = F<uint32_t>(t, 0xD);    // lineWidth
-    F<uint32_t>(this, 0x976) = F<uint32_t>(t, 0x11);   // lineHeight
-    F<uint32_t>(this, 0x97A) = F<uint32_t>(t, 0x15);   // boxColor
-    F<uint8_t>(this, 0x97E) = (t[0] >> 4) & 1;         // proportional
-    F<uint32_t>(this, 0x97F) = F<uint32_t>(t, 0x1B);   // backgroundColor
-    F<uint8_t>(this, 0x983) = t[0x19];                 // shadow
-    F<uint8_t>(this, 0x984) = t[0x1A];                 // outline
-    F<uint8_t>(this, 0x985) = (t[0] >> 1) & 1;         // left
-    F<uint8_t>(this, 0x986) = (t[0] >> 2) & 1;         // right
-    F<int>(this, 0x987) = t[0x1F];                     // font
-    F<uint32_t>(this, 0x98B) = F<uint32_t>(t, 0x21);   // x
-    F<uint32_t>(this, 0x98F) = F<uint32_t>(t, 0x25);   // y
-    F<int>(this, 0x99B) = -1;
-    F<int>(this, 0x99F) = -1;
-    F<uint8_t>(this, 0x9A7) = t[0x20];                 // selectable
-    F<uint16_t>(this, 0x9A8) = F<uint16_t>(t, 0x29);   // preview model
-    F<uint32_t>(this, 0x9AA) = F<uint32_t>(t, 0x2B);   // rotation
-    F<uint32_t>(this, 0x9AE) = F<uint32_t>(t, 0x2F);
-    F<uint32_t>(this, 0x9B2) = F<uint32_t>(t, 0x33);
-    F<uint32_t>(this, 0x9B6) = F<uint32_t>(t, 0x37);   // zoom
-    F<uint16_t>(this, 0x9BA) = F<uint16_t>(t, 0x3B);   // vehicle colors
-    F<uint16_t>(this, 0x9BC) = F<uint16_t>(t, 0x3D);
-    F<uint8_t>(this, 0x9C0) = 0;
-    F<int>(this, 0x9A3) = -1;
+CTextDraw* CTextDraw::ConstructImpl(TEXTDRAW_TRANSMIT* t, const char* text) {
+    std::memset(&m_fLetterWidth, 0, 0x5B);
+    m_fLetterWidth = t->letterWidth;
+    m_fLetterHeight = t->letterHeight;
+    m_letterColor = t->letterColor;
+    m_byteUnk96F = 0;
+    m_bCenter = (t->flags >> 3) & 1;
+    m_bBox = t->flags & 1;
+    m_fLineWidth = t->lineWidth;
+    m_fLineHeight = t->lineHeight;
+    m_boxColor = t->boxColor;
+    m_bProportional = (t->flags >> 4) & 1;
+    m_backgroundColor = t->backgroundColor;
+    m_byteShadow = t->shadow;
+    m_byteOutline = t->outline;
+    m_bLeft = (t->flags >> 1) & 1;
+    m_bRight = (t->flags >> 2) & 1;
+    m_nFont = t->font;
+    m_fX = t->x;
+    m_fY = t->y;
+    m_nUnk99B = -1;
+    m_nUnk99F = -1;
+    m_bSelectable = t->selectable;
+    m_previewModel = t->previewModel;
+    m_previewRotation = t->previewRotation;
+    m_fPreviewZoom = t->previewZoom;
+    m_previewColor1 = t->previewColor1;
+    m_previewColor2 = t->previewColor2;
+    m_bHasKeyCodes = 0;
+    m_nTextureSlot = -1;
     SetText(text);
-    if (F<int>(this, 0x987) == 4) {
-        F<int>(this, 0x9A3) = AllocTextDrawSlot();
+    if (m_nFont == 4) {
+        m_nTextureSlot = AllocTextDrawSlot();
         LoadSprite();
     }
-    F<uint8_t>(this, 0x9BF) = 0;
-    F<int>(this, 0x9C1) = 0;
-    F<int>(this, 0x9C9) = 0;
-    F<int>(this, 0x9C5) = 0;
-    F<int>(this, 0x9CD) = 0;
-    F<uint8_t>(this, 0x9D1) = 0;
-    F<uint32_t>(this, 0x9D2) = 0;
+    m_bRectValid = 0;
+    m_nLeft = 0;
+    m_nRight = 0;
+    m_nTop = 0;
+    m_nBottom = 0;
+    m_bHovered = 0;
+    m_hoverColor = 0;
     return this;
 }
 

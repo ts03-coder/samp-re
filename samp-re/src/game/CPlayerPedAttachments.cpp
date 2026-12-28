@@ -13,27 +13,24 @@
 
 namespace {
 using game::orig::ScriptCommand;
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline uint8_t*& Ped(CPlayerPed* p) { return F<uint8_t*>(p, 0x2A4); }
-inline uint8_t PlayerNum(CPlayerPed* p) { return F<uint8_t>(p, 0x2B0); }
 inline double D(float f) { return static_cast<double>(f); }
 inline double KD(uintptr_t a) { return G<double>(a); }
-inline void* GetPedFromRef(int h) { return samp::Stdcall<void*>(0x100B32E0, h); }
+inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
 inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline void* GetObjectFromRef(int h) { return samp::Stdcall<void*>(0x100B33A0, h); }
 inline int GetModelAnimGroup(int model) { return samp::Cdecl<int>(0x100B3870, model); }
 inline void* PedClump(CPlayerPed* p) {
-    uint8_t* g = Ped(p);
-    if (!g || *reinterpret_cast<uintptr_t*>(g) == 0x863C40) return nullptr;
-    return F<void*>(g, 0x18);
+    CPedGta* g = p->m_pPed;
+    if (!g || g->vtable == kPlaceableVtable) return nullptr;
+    return g->rwObject;
 }
-inline uint8_t* GetAnimHierarchy(void* clump) { return samp::Cdecl<uint8_t*>(0x734A40, clump); }
-inline uint8_t* HAnimFrameData(uint8_t* h, int i) {
-    uint8_t* arr = F<uint8_t*>(h, 0x20);
-    return arr + F<int>(arr, 0x24) * i + 0x4C;
+inline RpHAnimHierarchy* GetAnimHierarchy(void* clump) { return samp::Cdecl<RpHAnimHierarchy*>(0x734A40, clump); }
+inline RpHAnimFrame* HAnimFrameData(RpHAnimHierarchy* h, int i) {
+    RtAnimInterpolator* interpolator = h->interpolator;
+    return reinterpret_cast<RpHAnimFrame*>(&interpolator->frames[interpolator->frameSize * i]);
 }
-inline void GtaUpdateRpHAnim(uint8_t* g) { samp::Thiscall<void>(0x532B20, g); }
+inline void GtaUpdateRpHAnim(CPedGta* g) { samp::Thiscall<void>(0x532B20, g); }
 inline void RotateMatrixAxis(MATRIX4X4* m, int axis, float angle) { samp::Cdecl<void>(0x100B4F00, m, axis, angle); }
 inline void RotateFrame(void* fd, int axis, float angle) { samp::Cdecl<void>(0x100B4F50, fd, axis, angle, 1); }
 inline void NoTailCall() { volatile int keep = 0; (void)keep; }
@@ -41,11 +38,6 @@ template <typename R, size_t Off, typename... A> R VCall(void* obj, A... a) {
     using Fn = R(__thiscall*)(void*, A...);
     return (*reinterpret_cast<Fn**>(obj))[Off / 4](obj, a...);
 }
-inline AttachedObjectInfo* AttachInfo(CPlayerPed* p, int slot) {
-    return reinterpret_cast<AttachedObjectInfo*>(reinterpret_cast<uint8_t*>(p) + 0x74 + slot * 0x34);
-}
-inline int& AttachUsed(CPlayerPed* p, int slot) { return F<int>(p, 0x4C + slot * 4); }
-inline CObject*& AttachObj(CPlayerPed* p, int slot) { return F<CObject*>(p, 0x27C + slot * 4); }
 
 // 0x101172A8: finger pose: {frame, quaternion} × 9.
 struct HandBone { int node; float q[4]; };
@@ -59,13 +51,13 @@ void AttachStuff(CPlayerPed* p, int model, double ox, double oy, double oz, int 
     }
     const char* none = reinterpret_cast<const char*>(samp::VA(0x100ED1D0));   // "NULL"
     ScriptCommand(0x100ED0E8, p->GtaHandle(), obj, ox, oy, oz, 6, 0x10, none, none, -1);
-    F<int>(p, 0x2C1) = type;
+    p->m_nStuffType = type;
 }
 }
 
 // 0x100AFA40: put in hand: 1 beer (1543), 2 wine (1486), 3 cigarette (1546), 4 sprunk (1484).
 void CPlayerPed::GiveStuff(int type) {
-    int& obj = F<int>(this, 0x2C5);
+    int& obj = m_nStuffObject;
     if (obj) Unk_100AD370();
     MATRIX4X4 m;
     GetMatrix(&m);
@@ -82,20 +74,20 @@ void CPlayerPed::GiveStuff(int type) {
 void CPlayerPed::ProcessAttachedObjects() {
     bool animUpdated = false;
     for (int i = 0; i < 10; ++i) {
-        if (AttachUsed(this, i) != 1) continue;
-        CObject* obj = AttachObj(this, i);
-        if (!obj || !F<void*>(obj, 0x40)) continue;
+        if (m_bAttachedObjectUsed[i] != 1) continue;
+        CObject* obj = m_pAttachedObject[i];
+        if (!obj || !obj->m_pGtaEntity) continue;
         if (!Unk_1009ECC0()) {
             obj->Teleport(0.0f, 0.0f, 0.0f);
             continue;
         }
         if (!animUpdated) {
-            if (Ped(this)) GtaUpdateRpHAnim(Ped(this));
+            if (m_pPed) GtaUpdateRpHAnim(m_pPed);
             animUpdated = true;
         }
-        void* ent = F<void*>(obj, 0x40);
+        void* ent = obj->m_pGtaEntity;
         VCall<void, 0xC>(ent);   // take it out of the world
-        AttachedObjectInfo* info = AttachInfo(this, i);
+        AttachedObjectInfo* info = &m_attachedObjectInfo[i];
         MATRIX4X4 m;
         GetNodeMatrix(&m, GetBoneNodeId(info->m_nBone));
         VECTOR pos;
@@ -105,8 +97,8 @@ void CPlayerPed::ProcessAttachedObjects() {
         if (info->m_rotation.Y != 0.0f) RotateMatrixAxis(&m, 1, info->m_rotation.Y);
         if (info->m_rotation.Z != 0.0f) RotateMatrixAxis(&m, 2, info->m_rotation.Z);
         samp::Cdecl<void>(0x100B50B0, &m, &info->m_scale);   // scale the matrix axes
-        AttachObj(this, i)->SetMatrix(m);
-        AttachObj(this, i)->UpdateRwFrame();
+        m_pAttachedObject[i]->SetMatrix(m);
+        m_pAttachedObject[i]->UpdateRwFrame();
         VCall<void, 8>(ent);     // put it back into the world
     }
 }
@@ -117,34 +109,34 @@ void CPlayerPed::Unk_100AFED0() {
          reinterpret_cast<uintptr_t>(e) + 4 < samp::VA(0x10117360); ++e) {
         void* c = PedClump(this);
         if (!c) continue;
-        uint8_t* fd = HAnimFrameData(GetAnimHierarchy(c), e->node);
+        RpHAnimFrame* fd = HAnimFrameData(GetAnimHierarchy(c), e->node);
         if (fd) std::memcpy(fd, e->q, 0x10);
     }
     float tilt = 0.0f;
     void* c = PedClump(this);
-    uint8_t* fd0 = c ? F<uint8_t*>(GetAnimHierarchy(c), 0x20) + 0x4C : nullptr;
+    uint8_t* fd0 = c ? GetAnimHierarchy(c)->interpolator->frames : nullptr;
     if (fd0) {
         VECTOR v = {0.0f, 0.0f, 0.0f};
         tilt = 0.0f;
         samp::Cdecl<void>(0x100B5010, fd0, &v, &tilt);
         tilt = static_cast<float>(G<float>(0x100E5B2C) - static_cast<double>(v.Z));
     }
-    bool female = (Ped(this) && GetModelAnimGroup(F<uint16_t>(Ped(this), 0x22)) == 5) ||
-                  (Ped(this) && GetModelAnimGroup(F<uint16_t>(Ped(this), 0x22)) == 22);
+    bool female = (m_pPed && GetModelAnimGroup(m_pPed->modelIndex) == 5) ||
+                  (m_pPed && GetModelAnimGroup(m_pPed->modelIndex) == 22);
     if (female) {
         if (void* cl = PedClump(this)) {
-            if (uint8_t* f9 = HAnimFrameData(GetAnimHierarchy(cl), 9)) {
+            if (RpHAnimFrame* f9 = HAnimFrameData(GetAnimHierarchy(cl), 9)) {
                 RotateFrame(f9, 1, -6.25f);
                 RotateFrame(f9, 0, 12.5f);
             }
         }
         if (void* cl = PedClump(this)) {
-            if (uint8_t* f15 = HAnimFrameData(GetAnimHierarchy(cl), 15)) {
+            if (RpHAnimFrame* f15 = HAnimFrameData(GetAnimHierarchy(cl), 15)) {
                 RotateFrame(f15, 1, 6.25f);
                 RotateFrame(f15, 0, -12.5f);
             }
         }
-    } else if (Ped(this) && samp::Cdecl<int>(0x100B38F0, static_cast<int>(F<uint16_t>(Ped(this), 0x22))) == 0x7C) {
+    } else if (m_pPed && samp::Cdecl<int>(0x100B38F0, static_cast<int>(m_pPed->modelIndex)) == 0x7C) {
         if (void* f9 = GetFrameData(9)) {
             RotateFrame(f9, 1, 10.0f);
             RotateFrame(f9, 0, 25.0f);
@@ -164,19 +156,19 @@ void CPlayerPed::Unk_100AFED0() {
             RotateFrame(f15, 0, static_cast<float>(static_cast<double>(tilt) * G<float>(0x100ED270)));
         }
     }
-    if (Ped(this)) GtaUpdateRpHAnim(Ped(this));
+    if (m_pPed) GtaUpdateRpHAnim(m_pPed);
 }
 
 // 0x100B0220: deletes all attached objects.
 void CPlayerPed::Unk_100B0220() {
     for (int i = 0; i < 10; ++i) {
-        if (AttachUsed(this, i) != 1) continue;
-        if (CObject*& obj = AttachObj(this, i)) {
+        if (m_bAttachedObjectUsed[i] != 1) continue;
+        if (CObject*& obj = m_pAttachedObject[i]) {
             VCall<void*, 0>(obj, 1);
             obj = nullptr;
         }
-        std::memset(AttachInfo(this, i), 0, 0x34);
-        AttachUsed(this, i) = 0;
+        std::memset(&m_attachedObjectInfo[i], 0, sizeof(AttachedObjectInfo));
+        m_bAttachedObjectUsed[i] = 0;
     }
 }
 
@@ -186,7 +178,7 @@ void CPlayerPed::SetAttachedObject(int slot, AttachedObjectInfo* info) {
     if (IsAttachedSlotUsed(slot)) RemoveAttachedObject(slot);
     MATRIX4X4 m;
     GetMatrix(&m);
-    AttachedObjectInfo* dst = AttachInfo(this, slot);
+    AttachedObjectInfo* dst = &m_attachedObjectInfo[slot];
     std::memcpy(dst, info, 0x34);
     if (dst->m_nModel < 0) {
         auto* dl = samp::Var<CDownloader*>(samp::addr::pDownloader);
@@ -197,28 +189,28 @@ void CPlayerPed::SetAttachedObject(int slot, AttachedObjectInfo* info) {
     CObject* obj = nullptr;
     if (void* mem = samp::crt::New(0x119C))
         obj = static_cast<CObject*>(mem)->Construct(dst->m_nModel, m.pos.X, m.pos.Y, m.pos.Z, dst->m_rotation, 200.0f, 1, 0, 0);
-    AttachObj(this, slot) = obj;
+    m_pAttachedObject[slot] = obj;
     if (info->m_color1) obj->SetMaterial(-1, 0, nullptr, nullptr, info->m_color1);
-    if (info->m_color2) AttachObj(this, slot)->SetMaterial(-1, 1, nullptr, nullptr, info->m_color2);
-    AttachObj(this, slot)->SetUsesCollision(0);
-    AttachUsed(this, slot) = 1;
+    if (info->m_color2) m_pAttachedObject[slot]->SetMaterial(-1, 1, nullptr, nullptr, info->m_color2);
+    m_pAttachedObject[slot]->SetUsesCollision(0);
+    m_bAttachedObjectUsed[slot] = 1;
 }
 
 // 0x100B0450: CPlayerPed::CPlayerPed: ped of player num (0x0053 create_player + 0x01F5 get_player_char).
 CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y, float z, float rot) {
     std::memset(reinterpret_cast<uint8_t*>(this) + 4, 0, 0x3C);
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED0FC);
+    m_vtable = samp::VA(0x100ED0FC);
     int player = num;
     int handle = 0;
-    Ped(this) = nullptr;
-    F<int>(this, 0x44) = 0;
+    m_pPed = nullptr;
+    m_nGtaHandle = 0;
     ScriptCommand(0x100ECD50, &player, D(x), D(y), D(z), &handle);
     ScriptCommand(0x100ECD64, &player, &handle);
-    F<int>(this, 0x44) = handle;
-    uint8_t* g = static_cast<uint8_t*>(GetPedFromRef(handle));
-    Ped(this) = g;
-    F<uint8_t*>(this, 0x40) = g;
-    F<uint8_t>(this, 0x2B0) = num;
+    m_nGtaHandle = handle;
+    CPedGta* g = GetPedFromRef(handle);
+    m_pPed = g;
+    m_pGtaEntity = g;
+    m_bytePlayerNumber = num;
     samp::Stdcall<void>(0x100B3A90, static_cast<uint32_t>(num), g);
     ScriptCommand(0x100ECF80, GtaHandle(), 1);
     ScriptCommand(0x100ECE2C, GtaHandle(), 0, 0, 1, 0, 0);
@@ -228,30 +220,30 @@ CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y,
         ScriptCommand(0x100ECF94, GtaHandle(), 0);
         ScriptCommand(0x100ECF94, GtaHandle(), money);
     }
-    F<int>(this, 0x2A8) = 1;
-    F<int>(this, 0x2AC) = 1;
-    F<int>(this, 0x2CD) = 0;
-    F<int>(this, 0x2B9) = 0;
-    F<int>(this, 0x48) = 0;
-    F<int>(this, 0x2E6) = 0;
-    F<int>(this, 0x2D2) = 0;
-    F<int>(this, 0x2F2) = 0;
-    F<int>(this, 0x2DE) = 0;
-    F<int>(this, 0x2E2) = 0;
+    m_nUnk2A8 = 1;
+    m_nUnk2AC = 1;
+    m_nMarker = 0;
+    m_nParachuteObject = 0;
+    m_bUsingCellphone = 0;
+    m_bUsingGoggles = 0;
+    m_bDancing = 0;
+    m_bPissing = 0;
+    m_bCuffed = 0;
+    m_bCarrying = 0;
     SetModelIndex(skin);
-    if (Ped(this) && IsPedRefValid(this)) {
-        F<float>(Ped(this), 0x55C) = samp::Cdecl<float>(0x100B50E0, rot);   // DegToHeading
-        F<float>(Ped(this), 0x558) = samp::Cdecl<float>(0x100B50E0, rot);
+    if (m_pPed && IsPedRefValid(this)) {
+        m_pPed->aimingRotation = samp::Cdecl<float>(0x100B50E0, rot);   // DegToHeading
+        m_pPed->currentRotation = samp::Cdecl<float>(0x100B50E0, rot);
     }
-    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(PlayerNum(this)));
-    F<int>(this, 0x2C1) = 0;
-    F<int>(this, 0x2C5) = 0;
-    F<int>(this, 0x2C9) = 0;
-    F<uint8_t>(this, 0x2F6) = 0;
-    F<uint8_t>(this, 0x2F7) = 0;
-    F<uint8_t>(this, 0x2F8) = 0;
-    F<int>(this, 0x329) = 0;
-    std::memset(reinterpret_cast<uint8_t*>(this) + 0x2FD, 0, 0x2C);
+    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(m_bytePlayerNumber));
+    m_nStuffType = 0;
+    m_nStuffObject = 0;
+    m_nDrunkLevel = 0;
+    m_bJumpDisabled = 0;
+    m_bCrouchDisabled = 0;
+    m_bSprintDisabled = 0;
+    m_bHasBulletHit = 0;
+    std::memset(&m_bulletHit, 0, sizeof(m_bulletHit));
     MATRIX4X4 m;
     GetMatrix(&m);
     m.pos.X = x;
@@ -259,46 +251,46 @@ CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y,
     m.pos.Z = static_cast<float>(static_cast<double>(z) + G<float>(0x100ED238));
     SetMatrix(m);
     for (int i = 0; i < 10; ++i) {
-        AttachUsed(this, i) = 0;
-        AttachObj(this, i) = nullptr;
-        std::memset(AttachInfo(this, i), 0, 0x34);
+        m_bAttachedObjectUsed[i] = 0;
+        m_pAttachedObject[i] = nullptr;
+        std::memset(&m_attachedObjectInfo[i], 0, sizeof(AttachedObjectInfo));
     }
-    F<int>(this, 0x2F9) = 0;
-    F<int>(this, 0x329) = 0;
-    std::memset(reinterpret_cast<uint8_t*>(this) + 0x2FD, 0, 0x2C);
+    m_pAimMarker = nullptr;
+    m_bHasBulletHit = 0;
+    std::memset(&m_bulletHit, 0, sizeof(m_bulletHit));
     return this;
 }
 
 // 0x100B0710: deletes the GTA ped of a remote player (parachute, objects, vehicle, then the ped).
 void CPlayerPed::Destroy() {
-    uint8_t* g = Ped(this);
-    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(PlayerNum(this)));
-    samp::Stdcall<void>(0x100B3A90, static_cast<uint32_t>(PlayerNum(this)), nullptr);
-    if (!Ped(this) || !IsPedRefValid(this) || *reinterpret_cast<uintptr_t*>(Ped(this)) == 0x863C40) {
-        Ped(this) = nullptr;
-        F<void*>(this, 0x40) = nullptr;
-        F<int>(this, 0x44) = 0;
+    CPedGta* g = m_pPed;
+    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(m_bytePlayerNumber));
+    samp::Stdcall<void>(0x100B3A90, static_cast<uint32_t>(m_bytePlayerNumber), nullptr);
+    if (!m_pPed || !IsPedRefValid(this) || m_pPed->vtable == kPlaceableVtable) {
+        m_pPed = nullptr;
+        m_pGtaEntity = nullptr;
+        m_nGtaHandle = 0;
         return;
     }
-    if (int& para = F<int>(this, 0x2B9)) {
+    if (int& para = m_nParachuteObject) {
         ScriptCommand(0x100ED00C, para, 0.0, 0.0, 0.0, 0);   // 0x0682 detach
-        ScriptCommand(0x100ECFF8, F<int>(this, 0x2B9));
-        F<int>(this, 0x2B9) = 0;
+        ScriptCommand(0x100ECFF8, m_nParachuteObject);
+        m_nParachuteObject = 0;
     }
     if (Unk_100AE5A0()) Unk_100B0220();
-    if (F<int>(this, 0x2C1)) Unk_100AD370();
-    if (F<uint32_t>(Ped(this), 0x46C) & 0x100) Unk_100ABCE0(100.0f, 100.0f, 10.0f);
-    F<int>(F<uint8_t*>(g, 0x480), 0x4C) = 0;
+    if (m_nStuffType) Unk_100AD370();
+    if (m_pPed->pedFlags & 0x100) Unk_100ABCE0(100.0f, 100.0f, 10.0f);
+    g->playerData->unk4C = 0;
     VCall<void, 0>(g, 1);
-    Ped(this) = nullptr;
-    F<void*>(this, 0x40) = nullptr;
+    m_pPed = nullptr;
+    m_pGtaEntity = nullptr;
 }
 
 // 0x100B0850: what the crosshair points at (camera modes 0x35/0x37/0x41): the entity under the ray and the point.
 void* CPlayerPed::GetAimEntity(VECTOR* out) {
     void* entity = nullptr;
-    if (!Ped(this)) return nullptr;
-    uint8_t mode = PlayerNum(this) ? game::orig::GetPlayerCameraMode(PlayerNum(this)) : game::orig::GetLocalCameraMode();
+    if (!m_pPed) return nullptr;
+    uint8_t mode = m_bytePlayerNumber ? game::orig::GetPlayerCameraMode(m_bytePlayerNumber) : game::orig::GetLocalCameraMode();
     if (mode != 0x35 && mode != 0x37 && mode != 0x41) return nullptr;
     VECTOR target, fire;
     GetAimTarget(&fire, &target);
@@ -309,9 +301,9 @@ void* CPlayerPed::GetAimEntity(VECTOR* out) {
 }
 
 namespace {
-// Marker object (+0x2F9) at the aim point. Created on the first hit, deleted when there is no target.
+// Marker object at the aim point. Created on the first hit, deleted when there is no target.
 void UpdateAimMarker(CPlayerPed* p, bool hit, const VECTOR& at, int model) {
-    CObject*& marker = F<CObject*>(p, 0x2F9);
+    CObject*& marker = p->m_pAimMarker;
     if (!hit) {
         if (marker) {
             VCall<void*, 0>(marker, 1);
@@ -340,15 +332,15 @@ void CPlayerPed::Unk_100B0900() {
 
 // 0x100B09E0: hand poses for this frame.
 void CPlayerPed::ProcessHandPoses() {
-    if (F<int>(this, 0x2DE)) Unk_100AFED0();
-    if (F<int>(this, 0x2E2)) ApplyHandPose();
+    if (m_bCuffed) Unk_100AFED0();
+    if (m_bCarrying) ApplyHandPose();
 }
 
 // 0x100B0A10: destructor.
 void CPlayerPed::Destruct() {
-    F<uintptr_t>(this, 0) = samp::VA(0x100ED0FC);
+    m_vtable = samp::VA(0x100ED0FC);
     Destroy();
-    F<uintptr_t>(this, 0) = samp::VA(0x100EC28C);
+    m_vtable = samp::VA(0x100EC28C);
 }
 
 // 0x100B0B40: scalar deleting destructor (vtable slot 0).

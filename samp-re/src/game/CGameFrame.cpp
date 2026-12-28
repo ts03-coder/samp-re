@@ -15,7 +15,6 @@ namespace {
 using game::orig::ScriptCommand;
 using game::orig::UnprotectMemory;
 inline double D(float f) { return static_cast<double>(f); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 
 constexpr uintptr_t kRequestModel = 0x100EC514;     // 0x0247
@@ -29,7 +28,7 @@ constexpr uintptr_t kSetMarkerColor = 0x100EC578;   // 0x0165
 constexpr uintptr_t kSetMarkerSize = 0x100EC5A0;    // 0x0168
 constexpr uintptr_t kCreateMarker = 0x100EC58C;     // 0x04CE
 constexpr uintptr_t kDeleteCheckpoint = 0x100EC62C; // 0x06D6
-constexpr uintptr_t kRaceCheckpoint = 0x100EC5DC;   // 0x00FE "iffffffi"
+constexpr uintptr_t kDrawCheckpoint = 0x100EC5DC;   // 0x00FE "iffffffi"
 
 inline int ExceptionFilter(unsigned long code, EXCEPTION_POINTERS* ep, const char* where) {
     return samp::SehFilter(code, ep, where);
@@ -45,7 +44,7 @@ int CreateCheckpointMarker(const VECTOR& p) {
 
 // 0x100A0EE0: unloads the vehicles, sorts the models by usage and loads the top 80.
 void CGame::PreloadVehicleModels(uint8_t* usage) {
-    std::memset(reinterpret_cast<uint8_t*>(this) + 0x6E, 0, 0xD4);
+    std::memset(m_bVehicleModelLoaded, 0, sizeof(m_bVehicleModelLoaded));
     for (int model = 400; model < 612; ++model) {
         if (model < 0) {
             auto* dl = samp::Var<void*>(samp::addr::pDownloader);
@@ -70,7 +69,7 @@ void CGame::PreloadVehicleModels(uint8_t* usage) {
         int model = ids[i];
         ScriptCommand(kRequestModel, model);
         ScriptCommand(kLoadRequested);
-        F<uint8_t>(this, 0x6E + model - 400) = 1;
+        m_bVehicleModelLoaded[model - 400] = 1;
     }
 }
 
@@ -79,19 +78,18 @@ void CGame::Unk_100A1060(int a, int b, int c, int model, int color) {
     std::memset(reinterpret_cast<void*>(samp::VA(0x10150A50)), 0, 0x1E8 * 4);
     UnprotectMemory(0x4E7529, 0x27);
     std::memset(reinterpret_cast<void*>(0x4E7529), 0x90, 0x27);
-    uint8_t* ped = samp::Cdecl<uint8_t*>(0x100B33D0);
+    CPedGta* ped = samp::Cdecl<CPedGta*>(0x100B33D0);
     CVehicle* veh = nullptr;
     if (c && model >= 400 && model < 612) {
         if (void* mem = samp::crt::New(0xB8)) veh = samp::Thiscall<CVehicle*>(0x100B7B30, mem, model, 0, 0, 0, 0, 0, 0);
         veh->SetColor(color, -1);
         auto vt = *reinterpret_cast<void***>(veh);
         reinterpret_cast<void(__thiscall*)(void*)>(vt[2])(veh);
-        G<void*>(0x10150FDC) = F<void*>(veh, 0x4C);
+        G<void*>(0x10150FDC) = veh->m_pVehicle;
         G<uint32_t>(0x10150EBC) |= 0x100;
     }
     if (ped) {
-        uint8_t* data = F<uint8_t*>(ped, 0x480);
-        samp::Thiscall<void>(0x4E71E0, *reinterpret_cast<uint8_t**>(data) + 0x21C, 0xA4, a, b);
+        samp::Thiscall<void>(0x4E71E0, &ped->playerData->wanted->policeScannerAudio, 0xA4, a, b);
     }
     if (veh) {
         auto vt = *reinterpret_cast<void***>(veh);
@@ -139,14 +137,14 @@ void CGame::ProcessFrameLimiter() {
     bool limit = G<uint8_t>(0x00BA6794) != 0;
     int elapsed = static_cast<int>(now - lastFrame);
     if (FindPlayerPed() && samp::Thiscall<int>(0x100AC440, FindPlayerPed())) {
-        uint32_t fps = static_cast<uint32_t>(F<int>(this, 0x5D));
+        uint32_t fps = static_cast<uint32_t>(m_nFpsLimit);
         if (limit && fps <= 45) {
             LimitFps(elapsed, static_cast<int>(fps));
         } else if (elapsed && elapsed < 22) {
             Sleep(21 - elapsed);
         }
     } else if (limit) {
-        int fps = F<int>(this, 0x5D);
+        int fps = m_nFpsLimit;
         if (elapsed && fps) {
             int frame = 1000 / fps;
             if (elapsed < frame) Sleep(frame - elapsed - 1);
@@ -157,32 +155,32 @@ void CGame::ProcessFrameLimiter() {
     lastFrame = raknet::orig::GetTime();
 }
 
-// 0x100A17F0: radar markers for the race (+0x4D) and regular (+0x29) checkpoints.
+// 0x100A17F0: radar markers of the regular and race checkpoints.
 void CGame::Unk_100A17F0() {
-    int& raceMarker = F<int>(this, 0x51);
-    if (F<int>(this, 0x4D)) {
+    int& marker = m_nCheckpointMarker;
+    if (m_bCheckpointEnabled) {
         if (CPlayerPed* ped = FindPlayerPed()) {
-            const VECTOR& p = F<VECTOR>(this, 0x35);
-            const VECTOR& n = F<VECTOR>(this, 0x41);
-            ScriptCommand(kRaceCheckpoint, ped->GtaHandle(), D(p.X), D(p.Y), D(p.Z), D(n.X), D(n.Y), D(n.Z), 1);
-            if (!raceMarker) raceMarker = CreateCheckpointMarker(F<VECTOR>(this, 0x35));
+            const VECTOR& p = m_checkpointPos;
+            const VECTOR& s = m_checkpointSize;
+            ScriptCommand(kDrawCheckpoint, ped->GtaHandle(), D(p.X), D(p.Y), D(p.Z), D(s.X), D(s.Y), D(s.Z), 1);
+            if (!marker) marker = CreateCheckpointMarker(m_checkpointPos);
         }
-    } else if (raceMarker) {
-        ScriptCommand(kDisableMarker, raceMarker);
-        raceMarker = 0;
-    }
-    int& marker = F<int>(this, 0x2D);
-    if (F<int>(this, 0x29)) {
-        if (FindPlayerPed() && !marker) marker = CreateCheckpointMarker(F<VECTOR>(this, 0x0C));
     } else if (marker) {
         ScriptCommand(kDisableMarker, marker);
-        int& cp = F<int>(this, 0x31);
+        marker = 0;
+    }
+    int& raceMarker = m_nRaceCheckpointMarker;
+    if (m_bRaceCheckpointEnabled) {
+        if (FindPlayerPed() && !raceMarker) raceMarker = CreateCheckpointMarker(m_raceCheckpointPos);
+    } else if (raceMarker) {
+        ScriptCommand(kDisableMarker, raceMarker);
+        int& cp = m_nRaceCheckpoint;
         if (cp) {
             ScriptCommand(kDeleteCheckpoint, cp);
             cp = 0;
         }
-        F<int>(this, 0x29) = 0;
-        marker = 0;
+        m_bRaceCheckpointEnabled = 0;
+        raceMarker = 0;
     }
 }
 
@@ -226,7 +224,7 @@ void __cdecl CameraAspectBefore() {
     G<uint8_t>(0x101513CD) = 0;
     CGame* game = samp::pGame();
     if (!game || !game->FindPlayerPed()) return;
-    uint8_t num = F<uint8_t>(game->FindPlayerPed(), 0x2B0);
+    uint8_t num = game->FindPlayerPed()->m_bytePlayerNumber;
     uint8_t mode = num ? game::orig::GetPlayerCameraMode(num) : game::orig::GetLocalCameraMode();
     if (mode == 0x35) {
         samp::Cdecl<void>(0x100A1CD0);   // AspectFixBegin

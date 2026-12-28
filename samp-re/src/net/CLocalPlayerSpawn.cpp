@@ -7,6 +7,7 @@
 #include "../game/CGame.h"
 #include "../gui/CDialog.h"
 #include "../gui/CInput.h"
+#include "../dxut/DXUT.h"
 #include <cstring>
 
 using namespace raknet;
@@ -23,7 +24,7 @@ int g_rpcRequestSpawn = 129;  // [v] 0x100E580C
 inline constexpr int kSoundClassNext = 0x41C; // [v]
 inline constexpr int kSoundClassPrev = 0x41D; // [v]
 
-CClassSelectionDialog* ClassDialog() { return samp::Var<CClassSelectionDialog*>(samp::addr::pClassSelectionDialog); }
+dxut::CDXUTDialog* ClassDialog() { return samp::Var<dxut::CDXUTDialog*>(samp::addr::pClassSelectionDialog); }
 } // namespace
 
 void InjectLocalPlayerSpawnHooks() {
@@ -71,7 +72,7 @@ CLocalPlayer* CLocalPlayer::Construct() {
         m_lastSlotWeapon[i] = 0;
         m_lastSlotAmmo[i] = 0;
     }
-    m_byteUnk10C = 0xFF;
+    m_byteTeam = 0xFF;
     return this;
 }
 
@@ -94,7 +95,7 @@ int CLocalPlayer::Spawn() {
 
     if (m_bClassSelectionActive == 1) {
         m_bClassSelectionActive = 0;
-        if (CClassSelectionDialog* dlg = ClassDialog()) dlg->m_bVisible = 0;
+        if (dxut::CDXUTDialog* dlg = ClassDialog()) dlg->m_bVisible = false;
         game->Unk_1009FFE0(0, 0);
     }
     CCamera* cam = game->m_pCamera;
@@ -250,8 +251,8 @@ void CLocalPlayer::ProcessClassSelection() {
     if (dialog && dialog->m_bIsActive) return;
 
     if (!m_bClassSelectionActive) {
-        CClassSelectionDialog* dlg = ClassDialog();          // no null check, same as in the original
-        dlg->m_bVisible = 1;
+        dxut::CDXUTDialog* dlg = ClassDialog();          // no null check, same as in the original
+        dlg->m_bVisible = true;
         RECT rc;
         GetClientRect(game::orig::GetGameWindow(), &rc);
         dlg->m_y = rc.bottom - dlg->m_height - 50;

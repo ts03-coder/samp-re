@@ -271,7 +271,7 @@ int CActorPool::New(ACTOR_ADD* data) {
                                     : nullptr;
     CActorPed* actor = m_pObject[data->wActorID];
     if (!actor) return 0;
-    m_pGtaPed[data->wActorID] = actor->GtaPed();
+    m_pGtaPed[data->wActorID] = actor->m_pPed;
     m_bNotEmpty[data->wActorID] = 1;
     m_pObject[data->wActorID]->SetHealth(data->fHealth);
     m_pObject[data->wActorID]->SetInvulnerable(data->bInvulnerable != 0);
@@ -304,7 +304,7 @@ uint16_t CActorPool::FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int u
         if (!(actor->GetDistanceFromLocalPlayerPed() < maxDist)) continue;
         VECTOR pt;
         actor->Unk_1009E7E0(&pt);
-        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, actor->GtaEntity(), &pt, 1.5f, 1)) continue;
+        if (!game::orig::IsLineOfSightClear(&a.v, &b.v, actor->m_pGtaEntity, &pt, 1.5f, 1)) continue;
         double d = actor->GetDistanceFromPoint(from->X, from->Y, from->Z);
         if (d < best) {
             best = static_cast<float>(d);
@@ -400,9 +400,9 @@ char* CMenuPool::GetTextPointer(const char* gxtKey) {
 // 0x10007E90: picking a row (key +0x20) or leaving (+0x1E). Reacts to the moment the key goes down.
 void CMenuPool::Process() {
     if (m_nCurrent == 0x80) return;
-    game::orig::PadState* pad = game::orig::GetPadState();
+    CPadGta* pad = game::orig::GetPadState();
     raknet::RakClientInterface* rak = Rak();
-    if (pad->f20 && !pad->f50) {
+    if (pad->now.cross && !pad->previous.cross) {
         uint8_t row = m_pObject[m_nCurrent]->GetSelectedRow();
         if (row == 0xFF) return;
         m_bExited = 1;
@@ -411,7 +411,7 @@ void CMenuPool::Process() {
         rak->RPC(&g_rpcMenuSelect, &bs, raknet::HIGH_PRIORITY, raknet::RELIABLE, 0, false);
         return;
     }
-    if (pad->f1E && !pad->f4E) {
+    if (pad->now.triangle && !pad->previous.triangle) {
         m_bExited = 1;
         rak->RPC(&g_rpcMenuQuit, nullptr, raknet::HIGH_PRIORITY, raknet::RELIABLE, 0, false);
         return;
@@ -595,14 +595,14 @@ CObject* CObjectPool::GetAt(uint16_t id) {
 // 0x10012680. The search starts at ID 1 (same as in the original).
 CObject* CObjectPool::GetObjectFromGtaPtr(void* gtaEntity) {
     for (int i = 1; i <= m_nLastIndex; ++i)
-        if (m_pObject[i] && gtaEntity == m_pObject[i]->GtaEntity()) return m_pObject[i];
+        if (m_pObject[i] && gtaEntity == m_pObject[i]->m_pGtaEntity) return m_pObject[i];
     return nullptr;
 }
 
 // 0x100126C0. The search starts at ID 1.
 uint16_t CObjectPool::FindIDFromGtaPtr(void* gtaEntity) {
     for (int i = 1; i <= m_nLastIndex; ++i)
-        if (m_pObject[i] && gtaEntity == m_pObject[i]->GtaEntity()) return static_cast<uint16_t>(i);
+        if (m_pObject[i] && gtaEntity == m_pObject[i]->m_pGtaEntity) return static_cast<uint16_t>(i);
     return 0xFFFF;
 }
 
@@ -625,22 +625,22 @@ void CObjectPool::Unk_10012780() {
 // 0x100127C0
 void CObjectPool::Unk_100127C0() {
     for (int i = 0; i <= m_nLastIndex; ++i)
-        if (m_bNotEmpty[i] && m_pObject[i]->Int118B()) m_pObject[i]->Unk_100A9650();
+        if (m_bNotEmpty[i] && m_pObject[i]->m_bHasMaterials) m_pObject[i]->Unk_100A9650();
 }
 
 // 0x10012800
 void CObjectPool::Unk_10012800() {
     for (int i = 0; i <= m_nLastIndex; ++i)
-        if (m_bNotEmpty[i] && m_pObject[i]->Int118B()) m_pObject[i]->Unk_100A8640();
+        if (m_bNotEmpty[i] && m_pObject[i]->m_bHasMaterials) m_pObject[i]->Unk_100A8640();
 }
 
-// 0x10012840: objects with +0x49 that don't need sorting (+0x6C == 0).
+// 0x10012840: visible objects that aren't transparent, in any order.
 void CObjectPool::RenderUnsorted() {
     for (int i = 0; i <= m_nLastIndex; ++i)
-        if (m_bNotEmpty[i] && m_pObject[i]->Byte49() && !m_pObject[i]->Byte6C()) m_pObject[i]->Render();
+        if (m_bNotEmpty[i] && m_pObject[i]->m_bVisible && !m_pObject[i]->m_bTransparent) m_pObject[i]->Render();
 }
 
-// 0x10012880: objects with +0x49 and +0x6C are drawn from far to near (bubble sort).
+// 0x10012880: visible transparent objects, drawn from far to near (bubble sort).
 void CObjectPool::RenderSorted() {
     float dist[MAX_OBJECTS] = {};
     CObject* list[MAX_OBJECTS] = {};
@@ -648,7 +648,7 @@ void CObjectPool::RenderSorted() {
     for (int i = 0; i <= m_nLastIndex; ++i) {
         if (!m_bNotEmpty[i] || count >= MAX_OBJECTS) continue;
         CObject* obj = m_pObject[i];
-        if (!obj->Byte49() || !obj->Byte6C()) continue;
+        if (!obj->m_bVisible || !obj->m_bTransparent) continue;
         list[count] = obj;
         dist[count] = static_cast<float>(obj->GetDistanceFromLocalPlayerPed());
         ++count;
@@ -670,7 +670,7 @@ bool CObjectPool::IsLineBlocked(VECTOR* from, VECTOR* to) {
     for (int i = 0; i <= m_nLastIndex; ++i) {
         if (!m_bNotEmpty[i]) continue;
         CObject* obj = m_pObject[i];
-        if (!obj || !obj->Unk_100A7540() || obj->Byte53()) continue;
+        if (!obj || !obj->Unk_100A7540() || obj->m_byteUnk53) continue;
         if (!(obj->GetDistanceFromLocalPlayerPed() < 200.0f)) continue;
         if (obj->Unk_1009F5D0()) continue;
         if (obj->Unk_1009F4F0(from, to, 1)) return true;
@@ -693,15 +693,15 @@ uint16_t CObjectPool::FindAlongRay(float maxDist, VECTOR* from, VECTOR* to) {
         float d = static_cast<float>(samp::Thiscall<double>(0x1009EBA0, obj, from->X, from->Y, from->Z));
         if (!obj || !obj->Unk_100A7540() || obj->GetModelIndex() == 19300) continue;
         if (!(d < maxDist)) continue;
-        uint8_t* col = game::orig::GetModelColInfo(obj->GetModelIndex());
+        CColModelGta* col = game::orig::GetModelColInfo(obj->GetModelIndex());
         if (!col) continue;
         bool hit;
-        if (obj->Unk_1009EF50() && *reinterpret_cast<int*>(col + 0x2C)) {
+        if (obj->Unk_1009EF50() && col->collisionData) {
             hit = obj->Unk_1009F4F0(&a.v, &b.v, 0);
         } else {
             VECTOR pt;
             obj->Unk_1009E7E0(&pt);
-            hit = game::orig::IsLineOfSightClear(&a.v, &b.v, obj->GtaEntity(), &pt, 1.0f, 1);
+            hit = game::orig::IsLineOfSightClear(&a.v, &b.v, obj->m_pGtaEntity, &pt, 1.0f, 1);
         }
         if (hit) {
             maxDist = d;

@@ -8,7 +8,7 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-inline uint8_t* GetModelInfo(int model) { return samp::Stdcall<uint8_t*>(0x100A71B0, model); }
+inline CModelInfoGta* GetModelInfo(int model) { return samp::Stdcall<CModelInfoGta*>(0x100A71B0, model); }
 inline uintptr_t V(uintptr_t us, uintptr_t d) { return G<int>(0x1026E870) == 1 ? us : us + d; }
 inline uintptr_t Vtbl(const void* p) { return *static_cast<const uintptr_t*>(p); }
 inline bool IsGtaVtbl(uintptr_t v) { return v >= 0x800000 && v <= 0x900000; }
@@ -16,7 +16,7 @@ inline void** PedSlotPtrs() { return &G<void*>(0x1026BC60); }          // 210 GT
 inline uint8_t* PedSlotData() { return &G<uint8_t>(0x1026BFA8); }       // 210 × 16 bytes
 inline bool IsPedModelInfo(int model) {
     if (model < 0 || model > 30000) return false;
-    uint8_t* mi = GetModelInfo(model);
+    CModelInfoGta* mi = GetModelInfo(model);
     return mi && Vtbl(mi) == 0x85BDC0;
 }
 }
@@ -69,15 +69,15 @@ int __stdcall IsSphereVisible(const float* center, float radius) {
     if (!cam) return 0;
     return samp::Cdecl<int>(V(0x7EE2D0, 0x40), cam, sphere);
 }
-// 0x100B3A20: deletes the object at the entity's +0x460 if its flag +0x598 is neither 0 nor 1.
-void __stdcall Unk_100B3A20(uint8_t* e) {
+// 0x100B3A20: deletes the driver of a vehicle if it is not a player (ped types 0 and 1).
+void __stdcall Unk_100B3A20(CVehicleGta* e) {
     if (!e) return;
-    uint8_t* obj = *reinterpret_cast<uint8_t**>(e + 0x460);
-    if (!obj) return;
-    int f = *reinterpret_cast<int*>(obj + 0x598);
-    if (!f || f == 1) return;
-    (*reinterpret_cast<void(__thiscall***)(void*, int)>(obj))[0](obj, 1);
-    *reinterpret_cast<void**>(e + 0x460) = nullptr;
+    CPedGta* driver = e->driver;
+    if (!driver) return;
+    int type = driver->pedType;
+    if (!type || type == 1) return;
+    (*reinterpret_cast<void(__thiscall***)(void*, int)>(driver))[0](driver, 1);
+    e->driver = nullptr;
 }
 // 0x100B3A70: clears the ped slot tables.
 void __cdecl ClearPedSlots() {
@@ -108,18 +108,18 @@ void __stdcall SetPedSlotData(uint8_t slot, int a, int b, int c, int d) {
 }
 // 0x100B3B40
 void* __stdcall GetPedSlotData(uint8_t slot) { return slot < 0xD2 ? PedSlotData() + slot * 16 : nullptr; }
-// 0x100B3B60: finds a ped's slot by field +0x18 (RwObject).
+// 0x100B3B60: finds a ped's slot by its RwObject.
 uint8_t __stdcall FindPedSlotByRwObject(void* rw) {
     for (uint8_t i = 0; i != 0xD2; ++i) {
-        auto* p = static_cast<uint8_t*>(PedSlotPtrs()[i]);
-        if (p && *reinterpret_cast<void**>(p + 0x18) && *reinterpret_cast<void**>(p + 0x18) == rw) return i;
+        auto* p = static_cast<CPedGta*>(PedSlotPtrs()[i]);
+        if (p && p->rwObject && p->rwObject == rw) return i;
     }
     return 0;
 }
-// 0x100B3BA0 — 0x4D3A60(a, b) → *(+0x10)->+0.
+// 0x100B3BA0: the first dword of the nodes of an animation association (0x4D3A60).
 int __stdcall Unk_100B3BA0(void* a, void* b) {
-    auto* r = samp::Cdecl<uint8_t*>(0x4D3A60, a, b);
-    return r ? **reinterpret_cast<int**>(r + 0x10) : 0;
+    auto* r = samp::Cdecl<CAnimAssociationGta*>(0x4D3A60, a, b);
+    return r ? *r->nodes : 0;
 }
 // 0x100B3BF0
 int __stdcall Unk_100B3BF0(void* a) { return samp::Cdecl<int>(0x53CF30, a); }
@@ -138,51 +138,52 @@ int __stdcall Unk_100B3C90(int* p) { return *p; }
 void __stdcall Unk_100B3CA0(uintptr_t* mi) {
     if (mi && *mi == 0x85BBF0) *mi = 0x85BD30;
 }
-// 0x100B3CC0 / 0x100B3CD0: draw distance (+0x18).
-void __stdcall SetModelDrawDist(uint8_t* mi, float d) { *reinterpret_cast<float*>(mi + 0x18) = d; }
-float __stdcall GetModelDrawDist(uint8_t* mi) { return *reinterpret_cast<float*>(mi + 0x18); }
+// 0x100B3CC0 / 0x100B3CD0: draw distance of a model.
+void __stdcall SetModelDrawDist(CModelInfoGta* mi, float d) { mi->drawDistance = d; }
+float __stdcall GetModelDrawDist(CModelInfoGta* mi) { return mi->drawDistance; }
 // 0x100B3CE0
 int __stdcall IsValidModel(int model) {
-    uint8_t* mi = GetModelInfo(model);
+    CModelInfoGta* mi = GetModelInfo(model);
     return mi && Vtbl(mi) + 0x14 != 0;
 }
-// 0x100B3D10: field +0x1C of the model info.
-int __stdcall GetModelInfoChecked(int model) { return *reinterpret_cast<int*>(GetModelInfo(model) + 0x1C); }
-// 0x100B3D40 / 0x100B3D70: +0x1C = v and vtable +0x40 / +0x3C (v).
+// 0x100B3D10: the RwObject of a model.
+int __stdcall GetModelInfoChecked(int model) { return GetModelInfo(model)->rwObject; }
+// 0x100B3D40 / 0x100B3D70: sets the RwObject and calls vtable +0x40 / +0x3C (v).
 void __stdcall Unk_100B3D40(int model, int v) {
-    uint8_t* mi = GetModelInfo(model);
-    *reinterpret_cast<int*>(mi + 0x1C) = v;
+    CModelInfoGta* mi = GetModelInfo(model);
+    mi->rwObject = v;
     (*reinterpret_cast<void(__thiscall***)(void*, int)>(mi))[0x40 / 4](mi, v);
 }
 void __stdcall Unk_100B3D70(int model, int v) {
-    uint8_t* mi = GetModelInfo(model);
-    *reinterpret_cast<int*>(mi + 0x1C) = v;
+    CModelInfoGta* mi = GetModelInfo(model);
+    mi->rwObject = v;
     (*reinterpret_cast<void(__thiscall***)(void*, int)>(mi))[0x3C / 4](mi, v);
 }
 // 0x100B3DA0 — CBaseModelInfo 0x4C4BC0(v, 0).
 int __stdcall Unk_100B3DA0(int model, int v) { return samp::Thiscall<int>(0x4C4BC0, GetModelInfo(model), v, 0); }
-// 0x100B3DD0 / 0x100B3DF0: texture dictionary of a model (+0xA).
-void __stdcall SetModelTxd(int model, int txd) { *reinterpret_cast<uint16_t*>(GetModelInfo(model) + 0xA) = static_cast<uint16_t>(txd); }
+// 0x100B3DD0 / 0x100B3DF0: texture dictionary of a model.
+void __stdcall SetModelTxd(int model, int txd) { GetModelInfo(model)->txd = static_cast<uint16_t>(txd); }
 int __stdcall GetModelTxd(int model) {
-    uint8_t* mi = GetModelInfo(model);
-    return mi ? *reinterpret_cast<uint16_t*>(mi + 0xA) : -1;
+    CModelInfoGta* mi = GetModelInfo(model);
+    return mi ? mi->txd : -1;
 }
 // 0x100B3E30
 void __cdecl Unk_100B3E30(int v) { Abs<int>(0x9689E0) = v; }
-// 0x100B3E40: collision of a model (+0x14).
-void* __stdcall GetModelColInfo(int model) { return *reinterpret_cast<void**>(GetModelInfo(model) + 0x14); }
-// 0x100B3E70 / 0x100B3EA0: reference count of a model (+8).
-uint16_t __stdcall GetModelRefCount(int model) { return *reinterpret_cast<uint16_t*>(GetModelInfo(model) + 8); }
+// 0x100B3E40: collision of a model.
+void* __stdcall GetModelColInfo(int model) { return GetModelInfo(model)->colModel; }
+// 0x100B3E70 / 0x100B3EA0: reference count of a model.
+uint16_t __stdcall GetModelRefCount(int model) { return GetModelInfo(model)->refCount; }
 void __stdcall SetModelRefCount(int model, int v) {
-    if (uint8_t* mi = GetModelInfo(model)) *reinterpret_cast<uint16_t*>(mi + 8) = static_cast<uint16_t>(v);
+    if (CModelInfoGta* mi = GetModelInfo(model)) mi->refCount = static_cast<uint16_t>(v);
 }
-// 0x100B3ED0: changes buildings with the given model to newModel (0x36B0 buildings of 0x38 from pool 0xB74498, +4).
+// 0x100B3ED0: changes buildings with the given model to newModel (pool 0xB74498).
+// Same as in the original, it walks from the slot map of the pool, not from its objects.
 void __cdecl ReplaceBuildingModel(int model, int newModel) {
     struct { uintptr_t vtbl; uint8_t pad[0x3C]; void* gta; int handle; } fake = {};   // CEntity on the stack
     fake.vtbl = samp::VA(0x100EC28C);
-    auto* e = *reinterpret_cast<uint8_t**>(Abs<uint8_t*>(0xB74498) + 4);
-    for (int i = 0; i < 0x36B0; ++i, e += 0x38) {
-        if (!e || *reinterpret_cast<uint16_t*>(e + 0x22) != model) continue;
+    auto* e = reinterpret_cast<CEntityGta*>(Abs<CPoolGta*>(0xB74498)->slots);
+    for (int i = 0; i < 14000; ++i, ++e) {
+        if (!e || e->modelIndex != model) continue;
         fake.gta = e;
         reinterpret_cast<CEntity*>(&fake)->RemoveFromWorld();
         reinterpret_cast<CEntity*>(&fake)->SetModelIndex(newModel);
@@ -191,20 +192,20 @@ void __cdecl ReplaceBuildingModel(int model, int newModel) {
 // 0x100B3F60 — 0x410CE0(a, 0) → bool.
 uint8_t __cdecl Unk_100B3F60(void* a) { return samp::Cdecl<uint8_t>(0x410CE0, a, 0); }
 // 0x100B3F80: train/tram (538, 570, 537, 569, 449); the model is stored in 0x1026B8FC.
-int __stdcall IsTrainModel(uint8_t* veh) {
+int __stdcall IsTrainModel(CVehicleGta* veh) {
     if (!veh) return 0;
-    int m = *reinterpret_cast<uint16_t*>(veh + 0x22);
+    int m = veh->modelIndex;
     G<int>(0x1026B8FC) = m;
     return m == 538 || m == 570 || m == 537 || m == 569 || m == 449;
 }
-// 0x100B3FD0: takes +0x4C4, then its +0x460 if in a vehicle (flag 0x100).
-int __stdcall Unk_100B3FD0(uint8_t* p) {
+// 0x100B3FD0: the vehicle is towed by one with a driver inside.
+int __stdcall Unk_100B3FD0(CVehicleGta* p) {
     if (!p) return 0;
-    uint8_t* t = *reinterpret_cast<uint8_t**>(p + 0x4C4);
+    CVehicleGta* t = p->tractor;
     if (!t) return 0;
-    G<uint8_t*>(0x1026B900) = t;
-    uint8_t* d = *reinterpret_cast<uint8_t**>(t + 0x460);
-    return d && (*reinterpret_cast<uint32_t*>(d + 0x46C) & 0x100) ? 1 : 0;
+    G<CVehicleGta*>(0x1026B900) = t;
+    CPedGta* d = t->driver;
+    return d && (d->pedFlags & 0x100) ? 1 : 0;
 }
 // 0x100B4010
 double __cdecl FloatSub(float a, float b) { return static_cast<double>(a) - b; }

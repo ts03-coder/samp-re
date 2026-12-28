@@ -16,13 +16,13 @@
 #include "CDeathWindow.h"
 #include "CFonts.h"
 #include "CScoreboard.h"
+#include "CSnapshot.h"
 #include <cstdio>
 
 using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-template <typename T> inline T& F(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 inline int Ftol(double v) { return static_cast<int>(v); }
 // Calls a COM method by its vtable offset (stdcall, this goes first).
@@ -209,22 +209,15 @@ void CPlayerTags::BeginHealthBar() {
 }
 
 // 0x1006C500: CSnapshot: shows the 512×512 preview texture in the corner (debug).
-class CSnapshotDbg {
-public:
-    void DrawDebug();
-};
-void CSnapshotDbg::DrawDebug() {
-    void* tex = F<void*>(this, 0xC);
+void CSnapshot::DrawDebug() {
+    RwTexture* tex = m_pTexture;
     if (!tex) return;
     uint32_t color = 0xFFFFFFFF;
     struct { float left, bottom, right, top; } rect{0.0f, 512.0f, 512.0f, 0.0f};
     samp::Cdecl<void>(0x100B2410, tex, &rect, &color);   // DrawSprite
 }
 // 0x1006C570: CDeathWindow: the SAMPAUX3 fonts exist.
-class CDeathWindowAux {
-public:
-    int IsAuxFontInited() { return F<int>(this, 0x14B); }
-};
+int CDeathWindow::IsAuxFontInited() { return m_bAuxFontInited; }
 
 namespace tags {
 // Position of a player's tag in samp's data: the head (bone 8) or, for an RC car (state 0x13), the center of the vehicle.
@@ -395,7 +388,7 @@ long __stdcall Present(void* /*proxy*/, const RECT* src, const RECT* dst, HWND w
                 if (CLabelRenderer* lr = samp::pLabelRenderer()) lr->End();
             }
             if (samp::pNetGame()) {
-                if (F<int>(samp::pScoreboard(), 0)) {
+                if (samp::pScoreboard()->m_bIsToggled) {
                     Game()->Unk_100A1680(0);
                     samp::pScoreboard()->Draw();
                     common = false;
@@ -413,7 +406,7 @@ long __stdcall Present(void* /*proxy*/, const RECT* src, const RECT* dst, HWND w
             }
         }
         if (common) {
-            Game()->Unk_100A1680(F<int>(samp::pChat(), 8) ? 1 : 0);
+            Game()->Unk_100A1680(samp::pChat()->m_nMode ? 1 : 0);
             if (Game() && Game()->FindPlayerPed() && Game()->FindPlayerPed()->GetDrunkLevel() > 5000)
                 Game()->Unk_100A1680(0);
             if (void* cb = G<void*>(0x1026E8C0)) samp::Thiscall<void>(0x10066760, cb);   // CChatBubble::Draw
@@ -474,8 +467,8 @@ void InjectPlayerTagsHooks() {
     RH_METHOD("CPlayerTags::OnLostDevice",    0x1006CEE0, &CPlayerTags::OnLostDevice);
     RH_METHOD("CPlayerTags::OnResetDevice",   0x1006CF10, &CPlayerTags::OnResetDevice);
     RH_METHOD("CPlayerTags::BeginHealthBar",  0x1006CF40, &CPlayerTags::BeginHealthBar);
-    RH_METHOD("CSnapshot::DrawDebug",         0x1006C500, &CSnapshotDbg::DrawDebug);
-    RH_METHOD("CDeathWindow::IsAuxFontInited",0x1006C570, &CDeathWindowAux::IsAuxFontInited);
+    RH_METHOD("CSnapshot::DrawDebug",         0x1006C500, &CSnapshot::DrawDebug);
+    RH_METHOD("CDeathWindow::IsAuxFontInited",0x1006C570, &CDeathWindow::IsAuxFontInited);
     RH_FN("tags::DrawHealthBars",             0x10073B20, &tags::DrawHealthBars);
     RH_FN("tags::UpdateMenuMouse",            0x10073D80, &tags::UpdateMenuMouse);
     RH_FN("tags::DrawPlayerTags",             0x10074C30, &tags::DrawPlayerTags);

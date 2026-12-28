@@ -9,6 +9,7 @@
 #include "../raknet/RakClient.h"
 #include "../game/CGame.h"
 #include "../game/GameObjects.h"
+#include "../gui/CObjectEdit.h"
 #include <cstdio>
 #include <cstring>
 
@@ -80,9 +81,9 @@ void CLocalPlayer::ResetAllSyncAttributes() {
 // 0x10002F80: the ped's head follows the camera ("FollowPedSA" task).
 void CLocalPlayer::ProcessHeadTracking() {
     if (!m_pPed) return;
-    if (CGame* g = samp::pGame(); g && !*reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g) + 0x59)) return;
+    if (CGame* g = samp::pGame(); g && !g->m_bHeadMove) return;
     if (m_pPed->GetStuffType()) return;
-    if (uint8_t* edit = samp::Var<uint8_t*>(samp::addr::pObjEditA); edit && *reinterpret_cast<int*>(edit + 0x80)) return;
+    if (CObjectEdit* edit = samp::Var<CObjectEdit*>(samp::addr::pObjEditA); edit && edit->m_bEnabled) return;
     MATRIX4X4 m;
     m_pPed->GetMatrix(&m);
     uint32_t now = GetTickCount();
@@ -590,21 +591,21 @@ void CLocalPlayer::SendGiveActorDamage(uint16_t actorId, float damage, int weapo
 // if there are none, the player closest to the vehicle (if that is us and we are within 90 m).
 bool CLocalPlayer::ProcessUnoccupiedSync(uint16_t vehId, CVehicle* veh) {
     GetTickCount();
-    uint8_t* gtaVeh = static_cast<uint8_t*>(veh->m_pVehicle);
+    CVehicleGta* gtaVeh = veh->m_pVehicle;
     CPlayerPool* pp = Pools()->m_pPlayer;
     if (!gtaVeh || !m_pPed || veh->Unk_100B6BD0()) return false;
-    uint8_t* trailerOf = *reinterpret_cast<uint8_t**>(gtaVeh + 0x460);
-    if ((trailerOf && (*reinterpret_cast<uint32_t*>(trailerOf + 0x46C) & 0x100)) ||
+    CPedGta* driver = gtaVeh->driver;
+    if ((driver && (driver->pedFlags & 0x100)) ||
         veh->GetDistanceFromCamera() > 90.0f || veh->Unk_1009F6D0() || veh->GetTractor()) {
         veh->m_bUnk7F = 0;
-        *reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(veh) + 0x83) = 0;
+        veh->m_nUnk83 = 0;
         return false;
     }
-    uint8_t** passengers = reinterpret_cast<uint8_t**>(gtaVeh + 0x464);   // CVehicle::m_apPassengers[8]
+    CPedGta** passengers = gtaVeh->passengers;
     for (int i = 0; i <= 7; ++i) {
-        uint8_t* p = passengers[i];
-        if (p && *reinterpret_cast<int*>(p + 0x598) == 0) {
-            if (p != reinterpret_cast<uint8_t*>(m_pPed->m_pPed)) return false;
+        CPedGta* p = passengers[i];
+        if (p && p->pedType == 0) {
+            if (p != m_pPed->m_pPed) return false;
             SendUnoccupiedData(vehId, static_cast<uint8_t>(i + 1));
             return true;
         }
@@ -640,9 +641,9 @@ bool CLocalPlayer::ProcessUnoccupiedSync(uint16_t vehId, CVehicle* veh) {
 
 // 0x10006DA0: a key (pad +0x10) puts us as a passenger into the vehicle closest to the camera, within 8 m.
 void CLocalPlayer::ProcessEnterNearestVehicle() {
-    game::orig::PadState* pad = game::orig::GetPadState();
+    CPadGta* pad = game::orig::GetPadState();
     CVehiclePool* vp = Pools()->m_pVehicle;
-    if (!pad->f10 || pad->f40) return;
+    if (!pad->now.dpadUp || pad->previous.dpadUp) return;
     uint16_t id = vp->FindNearestToCamera();
     if (id >= MAX_VEHICLES || !vp->m_bNotEmpty[id]) return;
     CVehicle* veh = vp->GetAt(id);

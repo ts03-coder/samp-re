@@ -7,7 +7,8 @@ class CDownloader {
 public:
     PAD(_pad0, 0x217);
     int     m_nUnk217;                 // +0x217 [v] != 0: there is something to download
-    PAD(_pad21b, 0x221 - 0x21B);
+    PAD(_pad21b, 0x220 - 0x21B);
+    uint8_t m_byteUnk220;              // +0x220 = 0 together with m_bFinished
     uint8_t m_bFinished;               // +0x221 [v] != 0: downloading is finished, normal game loop
 
     int  Unk_1000CB00() { return samp::Thiscall<int>(0x1000CB00, this); }   // [~] number of models still waiting

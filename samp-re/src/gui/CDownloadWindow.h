@@ -1,6 +1,11 @@
 #pragma once
 #include "../core/Base.h"
 
+namespace dxut {
+struct CDXUTDialog;
+struct CDXUTListBox;
+}
+
 // A growing array of pointers (data, count) that reuses empty slots. Methods 0x1006A260–0x1006A500.
 #pragma pack(push, 1)
 struct CPtrArray {
@@ -37,8 +42,8 @@ public:
     int      m_width, m_height;     // +0x014 [v] 640×300
     int      m_unk1C, m_unk20;      // +0x01C [v] 210, 30 (never read)
     int      m_listHeight;          // +0x024 [v] height without the title
-    void*    m_pDialog;             // +0x028 [v] CDXUTDialog
-    void*    m_pListBox;            // +0x02C [v] CDXUTListBox
+    dxut::CDXUTDialog*  m_pDialog;  // +0x028 [v]
+    dxut::CDXUTListBox* m_pListBox; // +0x02C [v]
     int      m_bEnabled;            // +0x030 [v]
     int      m_nColumns;            // +0x034 [v] 3
     char     m_headers[4][0x81];    // +0x038 [v] "Type", "ID", "Progress"
@@ -54,7 +59,7 @@ public:
     RECT*    GetRect(RECT* r);                  // 0x1006A0D0
     void     Show(int total);                   // 0x1006A100
     void     Draw();                            // 0x1006A1A0
-    void     Create(void* dialog);              // 0x1006A350
+    void     Create(dxut::CDXUTDialog* dialog); // 0x1006A350
     void     Clear();                           // 0x1006A530
     void     UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint32_t done, uint32_t total,
                          int error, const char* errorText);   // 0x1006A570
