@@ -4,15 +4,34 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/CConfig.h"
+#include "../core/D3DX.h"
 #include "../gui/CChat.h"
 #include "../gui/CDialog.h"
 #include "../gui/CInput.h"
 #include "../gui/CObjectSelection.h"
 #include "../gui/CScoreboard.h"
+#include "../gui/CDownloadWindow.h"
+#include "../gui/CObjectEditPanel.h"
+#include "../gui/Functions.h"
 #include "../dxut/DXUT.h"
+#include "../game/GameObjects.h"
+#include "../gui/CChatBubble.h"
+#include "../gui/CDeathWindow.h"
+#include "../gui/CFonts.h"
+#include "../gui/CKeyHelp.h"
+#include "../gui/CLicensePlate.h"
+#include "../gui/CMaterialTextGenerator.h"
+#include "../gui/CNetStats.h"
+#include "../gui/CObjectEdit.h"
+#include "../gui/CPlayerTags.h"
+#include "../gui/CSampLogo.h"
+#include "../gui/CSnapshot.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "../net/CLocalPlayer.h"
+#include "../archive/FileHooks.h"
+#include "../audio/CAudioStream.h"
+#include "Functions.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,55 +41,58 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
-inline void* New(size_t n) { return samp::Cdecl<void*>(0x100C6B0A, n); }   // crt::New samp.dll
 inline void* Device() { return G<void*>(0x1026E888); }
-// new T(device) with the constructor given by address; the result goes to a samp global.
-inline void NewWithDevice(uintptr_t slot, size_t size, uintptr_t ctor) {
-    void* m = New(size);
-    G<void*>(slot) = m ? samp::Thiscall<void*>(ctor, m, Device()) : nullptr;
+// new T(device); the result goes to a samp global.
+template <typename T> inline void NewWithDevice(uintptr_t slot, size_t size) {
+    void* m = samp::crt::New(size);
+    G<T*>(slot) = m ? static_cast<T*>(m)->Construct(Device()) : nullptr;
 }
-inline void NewPlain(uintptr_t slot, size_t size, uintptr_t ctor) {
-    void* m = New(size);
-    G<void*>(slot) = m ? samp::Thiscall<void*>(ctor, m) : nullptr;
+template <typename T> inline void NewPlain(uintptr_t slot, size_t size) {
+    void* m = samp::crt::New(size);
+    G<T*>(slot) = m ? static_cast<T*>(m)->Construct() : nullptr;
 }
 }
 
 namespace game {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline void CreateGuiDialogs() { samp::Cdecl<void>(0x100C5EB0); }
+}
+
 // 0x100C5020: first call: config, D3D device, fonts, chat, input, GUI (in game mode), helper objects, commands,
 // RwRenderStateSet hook, settings from sa-mp.cfg. Next call (game mode): CNetGame.
 void __cdecl InitSamp() {
     if (G<int>(0x1026E8F8)) {
         if (G<int>(0x1026E8FC) || !G<int>(0x1026DD34)) return;
-        void* m = New(0x3E2);
-        G<void*>(0x1026E8DC) = m ? samp::Thiscall<void*>(0x1000B5F0, m, &G<char>(0x1026DE3D),   // CNetGame(host, port, nick, pass)
-                                                         std::atoi(&G<char>(0x1026DF3E)), &G<char>(0x1026E03F),
-                                                         &G<char>(0x1026DD3C))
+        void* m = samp::crt::New(0x3E2);
+        G<void*>(0x1026E8DC) = m ? static_cast<CNetGame*>(m)->Construct(&G<char>(0x1026DE3D),
+                                                         std::atoi(&G<char>(0x1026DF3E)), &G<char>(0x1026E03F), &G<char>(0x1026DD3C))
                                  : nullptr;
         G<int>(0x1026E8FC) = 1;
         return;
     }
-    samp::Cdecl<void>(0x100C44F0);   // InitUserFilesDir
+    orig::InitUserFilesDir();
     char* userDir = &G<char>(0x1026E660);
     std::sprintf(&G<char>(0x1026E350), "%s\\sa-mp.cfg", userDir);
     std::sprintf(&G<char>(0x1026E558), "%s\\chatlog.txt", userDir);
-    void* m = New(0x8309);
-    samp::pConfig() = m ? samp::Thiscall<CConfig*>(0x10065C70, m, &G<char>(0x1026E350)) : nullptr;
+    void* m = samp::crt::New(0x8309);
+    samp::pConfig() = m ? static_cast<CConfig*>(m)->Construct(&G<char>(0x1026E350)) : nullptr;
     timeBeginPeriod(1);
-    samp::Cdecl<void>(0x1009D640);   // SetFlag1014FAF4
-    samp::Cdecl<void>(0x10061780);
+    orig::SetFlag1014FAF4();
+    wnd::orig::SetupGameWindow();
     G<void*>(0x1026DD28) = *reinterpret_cast<void**>(0xC97C28);
     G<void*>(0x1026E888) = reinterpret_cast<void*>(static_cast<uintptr_t>(Game()->Unk_100A0C40()));   // IDirect3DDevice9
-    void* stub = New(4);
+    void* stub = samp::crt::New(4);
     if (stub) *static_cast<uintptr_t*>(stub) = samp::VA(0x100ED8C8);   // vtable
     *reinterpret_cast<void**>(0xC97C28) = stub;
     (*reinterpret_cast<long(__stdcall***)(void*, int)>(Device()))[0x30 / 4](Device(), 0);   // ShowCursor(FALSE)
-    NewWithDevice(0x1026E8E4, 0x28, 0x1006B380);   // CFonts
-    m = New(0x63EA);
-    G<void*>(0x1026E8C8) = m ? samp::Thiscall<void*>(0x10067C00, m, Device(), G<void*>(0x1026E8E4), &G<char>(0x1026E558))
+    NewWithDevice<CFonts>(0x1026E8E4, 0x28);
+    m = samp::crt::New(0x63EA);
+    G<void*>(0x1026E8C8) = m ? static_cast<CChat*>(m)->Construct(Device(), G<CFonts*>(0x1026E8E4), &G<char>(0x1026E558))
                              : nullptr;   // CChat(device, fonts, chatlog)
-    NewWithDevice(0x1026E8CC, 0x1AFC, 0x10068C60);   // CInput
-    G<void*>(0x1014083C) = samp::Cdecl<void*>(0x100C71BA, 1, 0x186A1);   // crt::Calloc
-    G<void*>(0x10140840) = samp::Cdecl<void*>(0x100C71BA, 1, 0x186A1);
+    NewWithDevice<CInput>(0x1026E8CC, 0x1AFC);
+    G<void*>(0x1014083C) = samp::crt::Calloc(1, 0x186A1);
+    G<void*>(0x10140840) = samp::crt::Calloc(1, 0x186A1);
     CConfig* cfg = samp::pConfig();
     if (cfg->GetIntValue("timestamp")) {
         CChat* chat = samp::pChat();
@@ -78,26 +100,26 @@ void __cdecl InitSamp() {
         chat->m_bRedraw = 1;
     }
     if (samp::pConfig()->GetIntValue("pagesize"))
-        samp::Thiscall<void>(0x10066B20, G<void*>(0x1026E8C8), samp::pConfig()->GetIntValue("pagesize"));   // CChat::SetPageSize
+        G<CChat*>(0x1026E8C8)->SetPageSize(samp::pConfig()->GetIntValue("pagesize"));
     if (samp::pConfig()->GetIntValue("nohudscalefix") == 1) G<uint8_t>(0x10117478) = 0;
-    samp::Cdecl<void>(0x100C5C30);   // CreateDialogResourceManager
+    orig::CreateDialogResourceManager();
     if (G<int>(0x1026DD34)) {
-        NewWithDevice(0x1026E8D0, 0x157, 0x10069EE0);   // CDeathWindow
-        NewWithDevice(0x1026E8D8, 0x20, 0x10070800);    // CSampLogo
-        NewWithDevice(0x1026E890, 0xC, 0x1006C580);
-        NewWithDevice(0x1026E894, 0x44, 0x1006E2C0);    // CScoreboard
-        NewWithDevice(0x1026E898, 0x29D, 0x1006ED30);   // CDialog
-        NewWithDevice(0x1026E89C, 0x28, 0x10070F70);
-        NewWithDevice(0x1026E8A0, 0x260, 0x1006A860);   // CDownloadWindow
-        NewWithDevice(0x1026E8B4, 0x18, 0x100605C0);    // CNetStats
-        NewWithDevice(0x1026E8B8, 0x18, 0x10070B30);    // CSrvNetStats
-        NewWithDevice(0x1026E8BC, 4, 0x1006B3B0);
-        NewPlain(0x1026E8C0, 0x44A20, 0x10066670);      // CChatBubble
+        NewWithDevice<CDeathWindow>(0x1026E8D0, 0x157);
+        NewWithDevice<CSampLogo>(0x1026E8D8, 0x20);
+        NewWithDevice<CPlayerTags>(0x1026E890, 0xC);
+        NewWithDevice<CScoreboard>(0x1026E894, 0x44);
+        NewWithDevice<CDialog>(0x1026E898, 0x29D);
+        NewWithDevice<CObjectEditPanel>(0x1026E89C, 0x28);
+        NewWithDevice<CDownloadWindow>(0x1026E8A0, 0x260);
+        NewWithDevice<CNetStats>(0x1026E8B4, 0x18);
+        NewWithDevice<CSrvNetStats>(0x1026E8B8, 0x18);
+        NewWithDevice<CKeyHelp>(0x1026E8BC, 4);
+        NewPlain<CChatBubble>(0x1026E8C0, 0x44A20);
     }
-    NewWithDevice(0x1026E8A4, 8, 0x1006B440);           // CLabelRenderer
-    NewWithDevice(0x1026E8A8, 0x117, 0x10071470);       // CObjectEdit
-    NewPlain(0x1026E8AC, 6, 0x1006D290);                // CObjectSelection
-    m = New(sizeof(CTextDrawSelection));
+    NewWithDevice<CLabelRenderer>(0x1026E8A4, 8);
+    NewWithDevice<CObjectEdit>(0x1026E8A8, 0x117);
+    NewPlain<CObjectSelection>(0x1026E8AC, 6);
+    m = samp::crt::New(sizeof(CTextDrawSelection));
     if (m) {
         CTextDrawSelection* selection = static_cast<CTextDrawSelection*>(m);
         selection->m_bEnabled = 0;
@@ -105,11 +127,11 @@ void __cdecl InitSamp() {
         selection->m_hoverColor = 0xFFFFFFFF;
     }
     G<void*>(0x1026E8B0) = m;
-    NewWithDevice(0x1026E8E8, 0x24, 0x1006D240);        // holds the license plate textures
-    NewWithDevice(0x1026E8EC, 0xC, 0x10070190);
-    NewPlain(0x1026E8F0, 0x1C, 0x1006C550);
-    samp::Cdecl<void>(0x100C5EB0);
-    samp::Cdecl<void>(0x100689A0);                      // RegisterCommands
+    NewWithDevice<CLicensePlate>(0x1026E8E8, 0x24);
+    NewWithDevice<CMaterialTextGenerator>(0x1026E8EC, 0xC);
+    NewPlain<CSnapshot>(0x1026E8F0, 0x1C);
+    orig::CreateGuiDialogs();
+    cmd::orig::RegisterCommands();
     // RwRenderStateSet goes through hook 0x100C4600 (remembers the state and overrides the fog).
     RwGlobals* engine = *reinterpret_cast<RwGlobals**>(0xC97B24);
     G<uintptr_t>(0x1026E908) = engine->renderStateSet;
@@ -122,7 +144,7 @@ void __cdecl InitSamp() {
         cam->Unk_1009D030();
         Game()->Unk_100A1680(1);
         Game()->Unk_100A0D30(0);
-        if (std::strlen(&G<char>(0x1026E140))) samp::Cdecl<void>(0x1009E2A0, &G<char>(0x1026E140));   // LoadDebugScript
+        if (std::strlen(&G<char>(0x1026E140))) orig::LoadDebugScript(&G<char>(0x1026E140));
     }
     int fps = samp::pConfig()->GetIntValue("fpslimit");
     if (!fps) {
@@ -131,12 +153,12 @@ void __cdecl InitSamp() {
     } else if (fps >= 20 && fps <= 90) {
         Game()->Unk_100A04A0(fps);
     }
-    if (!samp::Thiscall<uint8_t>(0x100655C0, samp::pConfig(), "multicore")) samp::pConfig()->SetIntValue("multicore", 1, 0);
+    if (!samp::pConfig()->IsValueSet("multicore")) samp::pConfig()->SetIntValue("multicore", 1, 0);
     if (!samp::pConfig()->GetIntValue("multicore")) SetProcessAffinityMask(GetCurrentProcess(), 1);
-    m = New(1);
+    m = samp::crt::New(1);
     if (m) *static_cast<uint8_t*>(m) = 0;
     G<void*>(0x1026E8D4) = m;   // CAudioStream
-    samp::Thiscall<void>(0x10065D10, m);
+    static_cast<CAudioStream*>(m)->Initialize();
     Game()->m_bHeadMove = samp::pConfig()->GetIntValue("disableheadmove") ? 0 : 1;
     G<int>(0x1026E8F8) = 1;
 }
@@ -149,12 +171,12 @@ void __cdecl InitSamp() {
 // In .asi mode the hook is installed after samp.dll has loaded, so only THREAD/PROCESS_DETACH gets here.
 BOOL __stdcall DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_DETACH) {
-        if (G<int>(0x1026DD30) || G<int>(0x1026DD34)) samp::Cdecl<void>(0x10062620);   // remove the file hooks
+        if (G<int>(0x1026DD30) || G<int>(0x1026DD34)) filehooks::orig::Uninstall();
         return TRUE;
     }
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     G<HINSTANCE>(0x1026E880) = inst;
-    samp::Cdecl<void>(0x100C4E40);   // ParseCommandLine
+    orig::ParseCommandLine();
     if (!G<int>(0x1026DD30) && !G<int>(0x1026DD34)) return TRUE;
     SetUnhandledExceptionFilter(reinterpret_cast<LPTOP_LEVEL_EXCEPTION_FILTER>(samp::VA(0x10060230)));
     G<uintptr_t>(0x1026E884) = samp::VA(0x100C5880);   // MainLoopHook
@@ -163,26 +185,26 @@ BOOL __stdcall DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     size_t i = std::strlen(path);
     while (path[i] != '\\') --i;
     std::memcpy(path + i + 1, "samp.saa", 9);
-    void* m = New(0x935);
-    G<void*>(0x1026E88C) = m ? samp::Thiscall<void*>(0x10064BE0, m) : nullptr;   // CArchiveFS
+    void* m = samp::crt::New(0x935);
+    G<void*>(0x1026E88C) = m ? filehooks::orig::ConstructArchiveFS(m) : nullptr;
     void* arc = G<void*>(0x1026E88C);
     if (!reinterpret_cast<uint8_t(__thiscall*)(void*, const char*)>((*reinterpret_cast<uintptr_t**>(arc))[1])(arc, "samp.saa")) __debugbreak();   // Open
     AddFontResourceA("gtaweap3.ttf");
     AddFontResourceA("sampaux3.ttf");
-    samp::Cdecl<void>(0x10062530);   // hook the file functions
-    samp::Cdecl<void>(0x10062200);
-    m = New(0x142);
-    G<void*>(0x1026E8F4) = m ? samp::Thiscall<void*>(0x1009F870, m) : nullptr;   // CGame
-    samp::Cdecl<uintptr_t>(0x100C83CE, samp::VA(0x100C4300), 0, nullptr);       // _beginthread CRT samp.dll
+    filehooks::orig::Install();
+    filehooks::orig::InstallShowCursorHook();
+    m = samp::crt::New(0x142);
+    G<void*>(0x1026E8F4) = m ? static_cast<CGame*>(m)->Construct() : nullptr;
+    samp::crt::BeginThread(samp::VA(0x100C4300), 0, nullptr);
     return TRUE;
 }
 
 // 0x100C4300: startup thread: checks the GTA version, waits for the menu to be ready (state 7) and starts the game without showing it.
 void __cdecl StartupThread(void*) {
-    if (Game()) samp::Thiscall<void>(0x100A0180, Game());
+    if (Game()) Game()->Unk_100A0180();
     while (*reinterpret_cast<volatile int*>(0xC8D4C0) != 7) Sleep(5);
-    samp::Cdecl<void>(0x1009D640);   // SetFlag1014FAF4
-    samp::Thiscall<void>(0x100A01D0, Game());
+    orig::SetFlag1014FAF4();
+    Game()->Unk_100A01D0();
     ExitThread(0);
 }
 
@@ -195,10 +217,10 @@ uintptr_t __cdecl RenderStateSetBody(uint32_t* frame) {
     G<uint32_t>(0x1026E914) = frame[2];
     if (G<uint32_t>(0x1026E910) == 0xE) {
         if (G<uint32_t>(0x1026E914)) {
-            samp::Cdecl<void>(0x100C45B0, 1);   // game::SetFogEnabled
+            orig::SetFogEnabled(1);
             G<int>(0x1026E924) = 1;
         } else {
-            samp::Cdecl<void>(0x100C45B0, 0);   // game::SetFogEnabled
+            orig::SetFogEnabled(0);
             G<int>(0x1026E924) = 0;
         }
         *reinterpret_cast<uint8_t*>(&frame[2]) = 0;
@@ -236,11 +258,11 @@ void InjectSampInitHooks() {
 namespace {
 // A new CDXUTDialog (0x1EA bytes): ctor, resource manager, callback, rectangle, background.
 dxut::CDXUTDialog* NewDxutDialog(uintptr_t slot, uintptr_t callback, int w, int h) {
-    void* m = New(sizeof(dxut::CDXUTDialog));
-    dxut::CDXUTDialog* d = m ? samp::Thiscall<dxut::CDXUTDialog*>(0x1008C450, m) : nullptr;
+    void* m = samp::crt::New(sizeof(dxut::CDXUTDialog));
+    dxut::CDXUTDialog* d = m ? static_cast<dxut::CDXUTDialog*>(m)->Construct() : nullptr;
     G<dxut::CDXUTDialog*>(slot) = d;
-    samp::Thiscall<void>(0x100901B0, d, G<void*>(0x1026E968));      // Init(resource manager)
-    samp::Thiscall<void>(0x100842B0, G<void*>(slot), samp::VA(callback), nullptr);   // SetCallback
+    d->Init(G<dxut::CDXUTDialogResourceManager*>(0x1026E968));
+    G<dxut::CDXUTDialog*>(slot)->SetCallback(reinterpret_cast<dxut::GuiEventCallback>(samp::VA(callback)), nullptr);
     d = G<dxut::CDXUTDialog*>(slot);
     d->m_x = 0;
     d->m_y = 0;
@@ -249,12 +271,12 @@ dxut::CDXUTDialog* NewDxutDialog(uintptr_t slot, uintptr_t callback, int w, int 
     return d;
 }
 inline void SetDialogBackground(uintptr_t slot, uint32_t c) {
-    samp::Thiscall<void>(0x10084690, G<void*>(slot), c, c, c, c);   // SetBackgroundColors
+    G<dxut::CDXUTDialog*>(slot)->SetBackgroundColors(c, c, c, c);
 }
 inline void DeleteDxutDialog(uintptr_t slot) {
-    if (void* d = G<void*>(slot)) {
-        samp::Thiscall<void>(0x1008C520, d);    // ~CDXUTDialog
-        samp::Cdecl<void>(0x100C6CC3, d);       // crt::Delete
+    if (dxut::CDXUTDialog* d = G<dxut::CDXUTDialog*>(slot)) {
+        d->Destruct();
+        samp::crt::Delete(d);
         G<void*>(slot) = nullptr;
     }
 }
@@ -281,7 +303,7 @@ void __cdecl CreateGuiDialogs() {
     d->m_bMouseInput = true;
     d->m_bKeyboardInput = true;
     d->m_bVisible = false;
-    if (void* sb = G<void*>(0x1026E894)) samp::Thiscall<void>(0x1006E340, sb, G<void*>(0x1026E970));   // CScoreboard::Create
+    if (CScoreboard* sb = G<CScoreboard*>(0x1026E894)) sb->Create(G<dxut::CDXUTDialog*>(0x1026E970));
 
     d = NewDxutDialog(0x1026E96C, 0x100C5DC0, *reinterpret_cast<int*>(0xC17044), *reinterpret_cast<int*>(0xC17048));   // input
     d->m_bMouseInput = true;
@@ -292,38 +314,38 @@ void __cdecl CreateGuiDialogs() {
     G<dxut::CDXUTDialog*>(0x1026E974)->m_bMouseInput = true;
     G<dxut::CDXUTDialog*>(0x1026E974)->m_bKeyboardInput = false;
     G<dxut::CDXUTDialog*>(0x1026E974)->m_bVisible = false;
-    samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 6, "<<", 10, 5, 90, 30, 0, 0, nullptr);      // dlg::AddButton
-    samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 5, ">>", 110, 5, 90, 30, 0, 0, nullptr);
-    samp::Thiscall<long>(0x10090600, G<void*>(0x1026E974), 4, "Spawn", 210, 5, 90, 30, 0, 0, nullptr);
-    if (void* chat = G<void*>(0x1026E8C8)) samp::Thiscall<void>(0x10067120, chat, G<void*>(0x1026E96C));    // CChat::CreateScrollBar
-    if (void* input = G<void*>(0x1026E8CC)) samp::Thiscall<void>(0x100690D0, input, G<void*>(0x1026E96C)); // CInput::CreateEditBox
+    G<dxut::CDXUTDialog*>(0x1026E974)->AddButton(6, "<<", 10, 5, 90, 30, 0, false, nullptr);
+    G<dxut::CDXUTDialog*>(0x1026E974)->AddButton(5, ">>", 110, 5, 90, 30, 0, false, nullptr);
+    G<dxut::CDXUTDialog*>(0x1026E974)->AddButton(4, "Spawn", 210, 5, 90, 30, 0, false, nullptr);
+    if (CChat* chat = G<CChat*>(0x1026E8C8)) chat->CreateScrollBar(G<dxut::CDXUTDialog*>(0x1026E96C));
+    if (CInput* input = G<CInput*>(0x1026E8CC)) input->CreateEditBox(G<dxut::CDXUTDialog*>(0x1026E96C));
 
     d = NewDxutDialog(0x1026E978, 0x100C5D30, 600, 300);   // server dialog
     d->m_bMouseInput = true;
     G<dxut::CDXUTDialog*>(0x1026E978)->m_bKeyboardInput = true;
     SetDialogBackground(0x1026E978, 0xDC050505);
     G<dxut::CDXUTDialog*>(0x1026E978)->m_bVisible = false;
-    if (void* dlg = G<void*>(0x1026E898)) samp::Thiscall<void>(0x1006F2D0, dlg, G<void*>(0x1026E978));     // CDialog::Create
+    if (CDialog* dlg = G<CDialog*>(0x1026E898)) dlg->Create(G<dxut::CDXUTDialog*>(0x1026E978));
 
     d = NewDxutDialog(0x1026E97C, 0x100C5E90, 500, 160);
     d->m_bMouseInput = true;
     G<dxut::CDXUTDialog*>(0x1026E97C)->m_bKeyboardInput = true;
     SetDialogBackground(0x1026E97C, 0xDC050505);
     G<dxut::CDXUTDialog*>(0x1026E97C)->m_bVisible = false;
-    if (void* o = G<void*>(0x1026E89C)) samp::Thiscall<void>(0x10070FB0, o, G<void*>(0x1026E97C));
+    if (CObjectEditPanel* o = G<CObjectEditPanel*>(0x1026E89C)) o->SetDialog(G<dxut::CDXUTDialog*>(0x1026E97C));
 
     d = NewDxutDialog(0x1026E980, 0x100C5EA0, 500, 160);   // model download window
     d->m_bMouseInput = true;
     G<dxut::CDXUTDialog*>(0x1026E980)->m_bKeyboardInput = false;
     SetDialogBackground(0x1026E980, 0xDC050505);
     G<dxut::CDXUTDialog*>(0x1026E980)->m_bVisible = false;
-    if (void* dw = G<void*>(0x1026E8A0)) samp::Thiscall<void>(0x1006A350, dw, G<void*>(0x1026E980));       // CDownloadWindow::Create
+    if (CDownloadWindow* dw = G<CDownloadWindow*>(0x1026E8A0)) dw->Create(G<dxut::CDXUTDialog*>(0x1026E980));
 
     if (!G<void*>(0x1026E984)) {   // cursor: a 32×32 A8R8G8B8 surface in system memory, loaded from mouse.png
         void* dev = Device();
         (*reinterpret_cast<long(__stdcall***)(void*, unsigned, unsigned, int, int, void**, void*)>(dev))[0x90 / 4](
             dev, 32, 32, 0x15, 2, &G<void*>(0x1026E984), nullptr);   // CreateOffscreenPlainSurface
-        samp::Stdcall<long>(0x100C6606, G<void*>(0x1026E984), nullptr, nullptr, "mouse.png", nullptr, 1, 0, nullptr);   // D3DXLoadSurfaceFromFileA
+        d3dx::LoadSurfaceFromFile(G<void*>(0x1026E984), nullptr, nullptr, "mouse.png", nullptr, 1, 0, nullptr);
         if (void* cur = G<void*>(0x1026E984)) {
             dev = Device();
             (*reinterpret_cast<long(__stdcall***)(void*, unsigned, unsigned, void*)>(dev))[0x28 / 4](dev, 0, 0, cur);   // SetCursorProperties

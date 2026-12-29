@@ -101,17 +101,17 @@ void __cdecl dxut::CDXUTIMEEditBox::Initialize() {
     Load(version, imm.GetFileVersionInfoSize, "GetFileVersionInfoSizeA");
 }
 
-long __cdecl dxut::CDXUTIMEEditBox::StaticOnCreateDevice() {
+long __cdecl dxut::CDXUTIMEEditBox::StaticOnCreateDeviceImpl() {
     Imm().DisableTextFrameService(static_cast<DWORD>(-1));
     DefaultContext() = Imm().GetContext(GameWindow());
     Imm().ReleaseContext(GameWindow(), DefaultContext());
     return S_OK;
 }
 
-void __cdecl dxut::CDXUTIMEEditBox::EnableImeSystem(bool enable) { Enabled() = enable; }
+void __cdecl dxut::CDXUTIMEEditBox::EnableImeSystemImpl(bool enable) { Enabled() = enable; }
 
 // The IME has a window open or has just closed it: the key still belongs to the IME, not to the game.
-bool __cdecl dxut::CDXUTIMEEditBox::IsImeActive() {
+bool __cdecl dxut::CDXUTIMEEditBox::IsImeActiveImpl() {
     return CandList().bShowWindow || ShowReading() || static_cast<int>(GetTickCount() - LastTick()) < 300;
 }
 
@@ -350,7 +350,7 @@ void __cdecl dxut::CDXUTIMEEditBox::GetPrivateReadingString() {
             UINT codePage = CP_ACP;
             wchar_t number[8];
             if (GetLocaleInfoW(Language(), LOCALE_IDEFAULTANSICODEPAGE, number, 8))
-                codePage = samp::Cdecl<unsigned>(0x100CB7A1, static_cast<const wchar_t*>(number), nullptr, 0);   // wcstoul
+                codePage = samp::crt::WcsToUL(static_cast<const wchar_t*>(number), nullptr, 0);
             const auto* source = reinterpret_cast<const char*>(text) + i;
             MultiByteToWideChar(codePage, 0, source, IsDBCSLeadByteEx(codePage, static_cast<BYTE>(*source)) ? 2 : 1, list.awszCandidate[count], 1);
             if (IsDBCSLeadByteEx(codePage, static_cast<BYTE>(*source))) ++i;
@@ -372,7 +372,7 @@ void __cdecl dxut::CDXUTIMEEditBox::GetPrivateReadingString() {
 }
 
 // Window messages common to all fields. Returns true if the message was handled.
-bool __cdecl dxut::CDXUTIMEEditBox::StaticMsgProc(unsigned msg, WPARAM wParam, LPARAM) {
+bool __cdecl dxut::CDXUTIMEEditBox::StaticMsgProcImpl(unsigned msg, WPARAM wParam, LPARAM) {
     if (!Enabled()) return false;
     switch (msg) {
     case WM_INPUTLANGCHANGE: {
@@ -465,10 +465,10 @@ void InjectDxutImeHooks() {
     RH_FN("Dummy_GetFileVersionInfoA", 0x10084230, &dxut::Dummy_GetFileVersionInfoA);
     RH_FN("Dummy_GetFileVersionInfoSizeA", 0x10084240, &dxut::Dummy_GetFileVersionInfoSizeA);
     RH_FN("CDXUTIMEEditBox::Initialize", 0x1008BB30, &dxut::CDXUTIMEEditBox::Initialize);
-    RH_FN("CDXUTIMEEditBox::StaticOnCreateDevice", 0x100852D0, &dxut::CDXUTIMEEditBox::StaticOnCreateDevice);
-    RH_FN("CDXUTIMEEditBox::StaticMsgProc", 0x1008C130, &dxut::CDXUTIMEEditBox::StaticMsgProc);
-    RH_FN("CDXUTIMEEditBox::EnableImeSystem", 0x100857B0, &dxut::CDXUTIMEEditBox::EnableImeSystem);
-    RH_FN("CDXUTIMEEditBox::IsImeActive", 0x10085CD0, &dxut::CDXUTIMEEditBox::IsImeActive);
+    RH_FN("CDXUTIMEEditBox::StaticOnCreateDevice", 0x100852D0, &dxut::CDXUTIMEEditBox::StaticOnCreateDeviceImpl);
+    RH_FN("CDXUTIMEEditBox::StaticMsgProc", 0x1008C130, &dxut::CDXUTIMEEditBox::StaticMsgProcImpl);
+    RH_FN("CDXUTIMEEditBox::EnableImeSystem", 0x100857B0, &dxut::CDXUTIMEEditBox::EnableImeSystemImpl);
+    RH_FN("CDXUTIMEEditBox::IsImeActive", 0x10085CD0, &dxut::CDXUTIMEEditBox::IsImeActiveImpl);
     RH_FN("CDXUTIMEEditBox::SendKey", 0x100852A0, &dxut::CDXUTIMEEditBox::SendKey);
     RH_FN("CDXUTIMEEditBox::GetImeId", 0x10085370, &dxut::CDXUTIMEEditBox::GetImeId);
     RH_FN("CDXUTIMEEditBox::CheckInputLocale", 0x100855D0, &dxut::CDXUTIMEEditBox::CheckInputLocale);

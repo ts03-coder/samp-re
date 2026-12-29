@@ -8,6 +8,7 @@
 #include "../game/CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/D3DX.h"
 #include "../net/Pools.h"
 #include "CChat.h"
 #include "CFonts.h"
@@ -26,26 +27,17 @@ inline void Release(void* p) { VCall(p, 0x08); }
 inline CFonts* Fonts() { return G<CFonts*>(0x1026E8E4); }
 inline CObjectEdit* ObjEdit() { return G<CObjectEdit*>(0x1026E8A8); }
 // D3DX9 through samp.dll's thunks.
-inline void* MatrixMultiply(void* out, const void* a, const void* b) { return samp::Stdcall<void*>(0x100C652E, out, a, b); }
-inline void* MatrixInverse(void* out, float* det, const void* m) { return samp::Stdcall<void*>(0x100C6534, out, det, m); }
-inline long SaveSurfaceToFile(const char* file, int fmt, void* surf, void* pal, const RECT* r) {
-    return samp::Stdcall<long>(0x100C653A, file, fmt, surf, pal, r);
-}
 inline long LoadSurfaceFromSurface(void* dst, void* dstPal, const RECT* dstRect, void* src, void* srcPal,
                                    const RECT* srcRect, uint32_t filter, uint32_t colorKey) {
-    return samp::Stdcall<long>(0x100C6516, dst, dstPal, dstRect, src, srcPal, srcRect, filter, colorKey);
+    return d3dx::LoadSurfaceFromSurface(dst, dstPal, dstRect, src, srcPal, srcRect, filter, colorKey);
 }
 // DXUT: CDXUTDialog::AddSlider / GetControl / OnRender.
-inline long AddSlider(void* dlg, int id, int x, int y, int w, int h, int min, int max, int value, int isDefault, void** out) {
-    return samp::Thiscall<long>(0x10090810, dlg, id, x, y, w, h, min, max, value, isDefault, out);
-}
-inline dxut::CDXUTSlider* GetSlider(void* dlg, int id) { return samp::Thiscall<dxut::CDXUTSlider*>(0x10086B60, dlg, id, 5); }   // DXUT_CONTROL_SLIDER
-inline void OnRender(void* dlg, float t) { samp::Thiscall<long>(0x100901D0, dlg, t); }
+inline dxut::CDXUTSlider* GetSlider(dxut::CDXUTDialog* dlg, int id) { return static_cast<dxut::CDXUTSlider*>(dlg->GetControlOfType(id, 5)); }   // DXUT_CONTROL_SLIDER
 }
 
 // ---- CLicensePlate ----
 // 0x1006D040: releases the surfaces and textures (device lost/exit).
-void CLicensePlate::Release() {
+void CLicensePlate::ReleaseImpl() {
     for (void** p : {&m_pSurface, &m_pTexture, &m_pRenderToSurface, &m_pDefaultTexture}) {
         if (*p) {
             ::Release(*p);
@@ -54,7 +46,7 @@ void CLicensePlate::Release() {
     }
 }
 // 0x1006D090: 128×32 render target in the screen format, its surface, and an ID3DXRenderToSurface with a D16 depth buffer.
-void CLicensePlate::Init() {
+void CLicensePlate::InitImpl() {
     void* dev = m_pDevice;
     VCall(dev, 0x20, 0u, &m_displayMode[0]);   // GetDisplayMode
     if (dx::CreateTexture(m_pDevice, 0x80, 0x20, 1, 1, m_displayMode[3], 0, &m_pTexture) < 0) return;
@@ -64,7 +56,7 @@ void CLicensePlate::Init() {
     dx::CreateRenderToSurface(m_pDevice, desc[6], desc[7], desc[0], 1, 0x50, &m_pRenderToSurface);
 }
 // 0x1006D110: a plate: dark blue text on a light background, 64×32 texture with auto-generated mips (linear filter).
-void* CLicensePlate::Create(const char* text) {
+void* CLicensePlate::CreateImpl(const char* text) {
     void* dev = m_pDevice;
     if (!dev || !Fonts() || !m_pRenderToSurface || !m_pTexture || !m_pSurface) return nullptr;
     void* tex = nullptr;
@@ -81,7 +73,7 @@ void* CLicensePlate::Create(const char* text) {
     return tex;
 }
 // 0x1006D240 — ctor(device).
-CLicensePlate* CLicensePlate::Construct(void* device) {
+CLicensePlate* CLicensePlate::ConstructImpl(void* device) {
     m_pDefaultTexture = nullptr;
     m_pSurface = nullptr;
     m_pTexture = nullptr;
@@ -96,7 +88,7 @@ namespace objpanel {
 // 0x10071120: the panel's event handler (does nothing).
 int __stdcall OnEvent(int, int, void*) { return 0; }
 }
-CObjectEditPanel* CObjectEditPanel::Construct(void* device) {
+CObjectEditPanel* CObjectEditPanel::ConstructImpl(void* device) {
     m_pDevice = device;
     m_pDialog = nullptr;
     m_bVisible = 0;
@@ -108,14 +100,14 @@ CObjectEditPanel* CObjectEditPanel::Construct(void* device) {
     return this;
 }
 // Three sliders, −100…100 (ids 30/32/34), filled with the color of their axis.
-void CObjectEditPanel::SetDialog(dxut::CDXUTDialog* dlg) {
+void CObjectEditPanel::SetDialogImpl(dxut::CDXUTDialog* dlg) {
     m_pDialog = dlg;
     if (!dlg) return;
     static const int ids[3] = {0x1E, 0x20, 0x22};
     static const float rgb[3][3] = {{0.6f, 0.6f, 0.8f}, {0.8f, 0.6f, 0.6f}, {0.6f, 0.8f, 0.6f}};
     int y = 0xA;
     for (int i = 0; i < 3; ++i) {
-        AddSlider(m_pDialog, ids[i], 0x32, y, m_sliderWidth, m_sliderHeight, -100, 100, 0, 0, nullptr);
+        m_pDialog->AddSlider(ids[i], 0x32, y, m_sliderWidth, m_sliderHeight, -100, 100, 0, 0, nullptr);
         dxut::CDXUTSlider* slider = GetSlider(m_pDialog, ids[i]);
         slider->m_bCustomButtonColor = true;
         float* c = slider->m_buttonColor;
@@ -189,10 +181,10 @@ void CObjectEditPanel::DrawAxisIcons() {
         dx::DrawText(font, nullptr, ObjEdit()->GetAxisIcon(axis), 1, &r, 0x105, colors[axis]);
     }
 }
-void CObjectEditPanel::Draw() {
+void CObjectEditPanel::DrawImpl() {
     if (!m_bVisible) return;
     ApplySliders();
-    if (dxut::CDXUTDialog* dlg = m_pDialog) OnRender(dlg, 10.0f);
+    if (dxut::CDXUTDialog* dlg = m_pDialog) dlg->OnRender(10.0f);
     DrawAxisIcons();
 }
 
@@ -202,7 +194,7 @@ struct Matrix {
     float m[16];
     Matrix* Mul(Matrix* out, const Matrix* rhs) {
         Matrix t;
-        MatrixMultiply(&t, this, rhs);
+        d3dx::MatrixMultiply(&t, this, rhs);
         *out = t;
         return out;
     }
@@ -222,8 +214,8 @@ void __cdecl GetCursorRay(float dist, VECTOR* from, VECTOR* to) {
     float vx = static_cast<float>((static_cast<double>(pt.x) * 2.0 / static_cast<double>(desc[6]) - 1.0) / proj[0]);
     float vy = static_cast<float>(-((static_cast<double>(pt.y) * 2.0 / static_cast<double>(desc[7]) - 1.0) / proj[5]));
     float m[16], inv[16];
-    MatrixMultiply(m, &G<float>(0x10140B40), &G<float>(0x10140AC0));
-    MatrixInverse(inv, nullptr, m);
+    d3dx::MatrixMultiply(m, &G<float>(0x10140B40), &G<float>(0x10140AC0));
+    d3dx::MatrixInverse(inv, nullptr, m);
     to->X = vy * inv[4] + vx * inv[0] + inv[8];
     to->Y = vy * inv[5] + vx * inv[1] + inv[9];
     to->Z = vy * inv[6] + vx * inv[2] + inv[10];
@@ -252,7 +244,7 @@ int __cdecl SaveRenderTarget(void* dev, const char* file) {
     if (VCall(rt, 0x30, static_cast<void*>(desc)) < 0) return 2;
     if (VCall(dev, 0x90, desc[6], desc[7], desc[0], 2u, &copy, static_cast<void*>(nullptr)) < 0) return 3;   // SYSTEMMEM
     if (VCall(dev, 0x80, rt, copy) < 0) return 4;   // GetRenderTargetData
-    SaveSurfaceToFile(file, 3, copy, nullptr, &r);
+    d3dx::SaveSurfaceToFile(file, 3, copy, nullptr, &r);
     ::Release(rt);
     ::Release(copy);
     return 0;
@@ -265,13 +257,13 @@ struct RemoteHp : CRemotePlayer {
 } // namespace d3dutil
 
 void InjectPlateAndEditPanelHooks() {
-    RH_METHOD("CLicensePlate::Release",         0x1006D040, &CLicensePlate::Release);
-    RH_METHOD("CLicensePlate::Init",            0x1006D090, &CLicensePlate::Init);
-    RH_METHOD("CLicensePlate::Create",          0x1006D110, &CLicensePlate::Create);
-    RH_METHOD("CLicensePlate::CLicensePlate",   0x1006D240, &CLicensePlate::Construct);
+    RH_METHOD("CLicensePlate::Release",         0x1006D040, &CLicensePlate::ReleaseImpl);
+    RH_METHOD("CLicensePlate::Init",            0x1006D090, &CLicensePlate::InitImpl);
+    RH_METHOD("CLicensePlate::Create",          0x1006D110, &CLicensePlate::CreateImpl);
+    RH_METHOD("CLicensePlate::CLicensePlate",   0x1006D240, &CLicensePlate::ConstructImpl);
     RH_METHOD("CLicensePlate::ReleaseThunk",    0x1006D270, &CLicensePlate::ReleaseThunk);
-    RH_METHOD("CObjectEditPanel::CObjectEditPanel", 0x10070F70, &CObjectEditPanel::Construct);
-    RH_METHOD("CObjectEditPanel::SetDialog",    0x10070FB0, &CObjectEditPanel::SetDialog);
+    RH_METHOD("CObjectEditPanel::CObjectEditPanel", 0x10070F70, &CObjectEditPanel::ConstructImpl);
+    RH_METHOD("CObjectEditPanel::SetDialog",    0x10070FB0, &CObjectEditPanel::SetDialogImpl);
     RH_FN("objpanel::OnEvent",                  0x10071120, &objpanel::OnEvent);
     RH_METHOD("CObjectEditPanel::UpdatePosition", 0x10071130, &CObjectEditPanel::UpdatePosition);
     RH_METHOD("CObjectEditPanel::GetRect",      0x10071190, &CObjectEditPanel::GetRect);
@@ -279,7 +271,7 @@ void InjectPlateAndEditPanelHooks() {
     RH_METHOD("CObjectEditPanel::Hide",         0x10071230, &CObjectEditPanel::Hide);
     RH_METHOD("CObjectEditPanel::ApplySliders", 0x10071240, &CObjectEditPanel::ApplySliders);
     RH_METHOD("CObjectEditPanel::DrawAxisIcons",0x100712F0, &CObjectEditPanel::DrawAxisIcons);
-    RH_METHOD("CObjectEditPanel::Draw",         0x100713D0, &CObjectEditPanel::Draw);
+    RH_METHOD("CObjectEditPanel::Draw",         0x100713D0, &CObjectEditPanel::DrawImpl);
     RH_METHOD("D3DXMATRIX::operator*",          0x10073800, &d3dutil::Matrix::Mul);
     RH_METHOD("CRemotePlayer::GetHealthF",      0x10073830, &d3dutil::RemoteHp::GetHealth);
     RH_METHOD("CRemotePlayer::GetArmourF",      0x10073840, &d3dutil::RemoteHp::GetArmour);

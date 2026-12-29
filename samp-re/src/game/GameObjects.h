@@ -14,18 +14,18 @@ public:
     uint8_t  m_bInvulnerable;                 // +0x55
 
     static constexpr size_t kSize = 0x56;
-    // 0x1009BBA0 — ctor(model, x, y, z, angle)
-    static CActorPed* Construct(void* mem, int model, float x, float y, float z, float angle) {
-        return samp::Thiscall<CActorPed*>(0x1009BBA0, mem, model, x, y, z, angle);
-    }
     // game/CActorPed.cpp. vtable 0x100EC298.
-    CActorPed* ConstructImpl(int model, float x, float y, float z, float angle); // 0x1009BBA0
+    CActorPed* Construct(int model, float x, float y, float z, float angle) {
+        return samp::Thiscall<CActorPed*>(0x1009BBA0, this, model, x, y, z, angle);
+    }
     void  DestroyPed();               // 0x1009BCF0
-    void  ApplyAnimation(const char* name, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time); // 0x1009BD50
-    void  ClearAnimations();          // 0x1009BE40
-    void  SetFacingAngle(float deg);  // 0x1009BE60
+    void ApplyAnimation(const char* name, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
+        samp::Thiscall<void>(0x1009BD50, this, name, lib, delta, loop, lockX, lockY, freeze, time);
+    }
+    void ClearAnimations() { samp::Thiscall<void>(0x1009BE40, this); }
+    void SetFacingAngle(float deg) { samp::Thiscall<void>(0x1009BE60, this, deg); }
     float GetHealth();                // 0x1009BEA0
-    void  SetHealth(float h);         // 0x1009BEC0
+    void SetHealth(float h) { samp::Thiscall<void>(0x1009BEC0, this, h); }
     float GetArmour();                // 0x1009BF00
     void  SetArmour(float a);         // 0x1009BF20
     uint32_t GetPedFlags();           // 0x1009BF40 +0x46C
@@ -37,6 +37,13 @@ public:
     void  SetInvulnerable(uint8_t v); // 0x1009BFF0
     void  Destruct();                 // 0x1009C040
     CActorPed* ScalarDelete(uint8_t flags); // 0x1009C090
+
+    // Implementations of the methods above that are called through their original addresses.
+    CActorPed* ConstructImpl(int model, float x, float y, float z, float angle);
+    void ApplyAnimationImpl(const char* name, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time);
+    void ClearAnimationsImpl();
+    void SetFacingAngleImpl(float deg);
+    void SetHealthImpl(float h);
 };
 VALIDATE_SIZE(CActorPed, CActorPed::kSize);
 
@@ -124,33 +131,43 @@ public:
     bool   GetMaterialSize(int size, int* w, int* h);           // 0x100A83F0 codes 10..140 -> 32..512 px
     void   UpdateStreaming();                                   // 0x100A8CD0 loading/unloading by distance
     void   Process(float dt);                                   // 0x100A8DC0 movement, attachment
-    void   MoveTo(float x, float y, float z, float speed, float rx, float ry, float rz);   // 0x100A9340
-    void   PreRender();                                         // 0x100A95A0
-    void   PostRender();                                        // 0x100A95E0
+    void MoveTo(float x, float y, float z, float speed, float rx, float ry, float rz) {
+        samp::Thiscall<void>(0x100A9340, this, x, y, z, speed, rx, ry, rz);
+    }
+    void PreRender() { samp::Thiscall<void>(0x100A95A0, this); }
+    void PostRender() { samp::Thiscall<void>(0x100A95E0, this); }
     void   Unk_100A9650();                                      // 0x100A9650 textures with material text
     void   Render();                                            // 0x100A9700
 
     // game/CObject.cpp (size 0x119C, vtable 0x100ECD1C)
-    CObject* Construct(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t from, uint8_t to); // 0x100A8880
+    CObject* Construct(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t from, uint8_t to) {
+        return samp::Thiscall<CObject*>(0x100A8880, this, model, x, y, z, rot, drawDist, a, from, to);
+    }
     void   AddToWorldV();                                       // 0x100A7520 vtable[1]
     int    Unk_100A7540();                                      // 0x100A7540 the object exists in GTA
     void   RemoveFromWorldV();                                  // 0x100A7570 vtable[2]
-    void   Unk_100A7590();                                      // 0x100A7590 turn together with the object it is attached to
+    void Unk_100A7590() { samp::Thiscall<void>(0x100A7590, this); }   // turn together with the object it is attached to
     bool   IsInTimeWindow();                                    // 0x100A76C0
     double GetDistanceToTarget(MATRIX4X4* m);                   // 0x100A7730
     float  AngleDifference(float a, float b);                   // 0x100A7770
-    void   StopMoving();                                        // 0x100A77A0
-    void   SetRotation(VECTOR* rot);                            // 0x100A7810 opcode 0x0453
-    void   SetAttachedVehicle(uint16_t id, VECTOR* offset, VECTOR* rot);              // 0x100A7880
-    void   SetAttachedObject(uint16_t id, VECTOR* offset, VECTOR* rot, uint8_t sync); // 0x100A7910
+    void StopMoving() { samp::Thiscall<void>(0x100A77A0, this); }
+    void SetRotation(VECTOR* rot) { samp::Thiscall<void>(0x100A7810, this, rot); }   // opcode 0x0453
+    void SetAttachedVehicle(uint16_t id, VECTOR* offset, VECTOR* rot) { samp::Thiscall<void>(0x100A7880, this, id, offset, rot); }
+    void SetAttachedObject(uint16_t id, VECTOR* offset, VECTOR* rot, uint8_t sync) {
+        samp::Thiscall<void>(0x100A7910, this, id, offset, rot, sync);
+    }
     void   AttachToVehicle(CEntity* vehicle);                   // 0x100A79B0 opcode 0x0681
     void   AttachToObject(CEntity* object);                     // 0x100A7A30 opcode 0x069A
     void   Unk_100A7AB0(void* a, VECTOR* pos, VECTOR* rotDeg);  // 0x100A7AB0 (unused)
     void   SetRotationMatrix(float rx, float ry, float rz);     // 0x100A7B30 degrees
     int    Unk_100A7C30();                                      // 0x100A7C30 the object isn't moving/is attached
-    void   SetMaterial(int model, int index, const char* txd, const char* texture, uint32_t color); // 0x100A7CA0
-    void   SetMaterialText(int index, const char* text, uint8_t size, const char* font, uint8_t fontSize,
-                           uint8_t bold, uint32_t fontColor, uint32_t backColor, uint8_t align);   // 0x100A7E20
+    void SetMaterial(int model, int index, const char* txd, const char* texture, uint32_t color) {
+        samp::Thiscall<void>(0x100A7CA0, this, model, index, txd, texture, color);
+    }
+    void SetMaterialText(int index, const char* text, uint8_t size, const char* font, uint8_t fontSize, uint8_t bold,
+                         uint32_t fontColor, uint32_t backColor, uint8_t align) {
+        samp::Thiscall<void>(0x100A7E20, this, index, text, size, font, fontSize, bold, fontColor, backColor, align);
+    }
     void   ProcessMaterials();                                  // 0x100A8370
     void   Unk_100A8640();                                      // 0x100A8640 free the text textures
     void   Unk_100A8690();                                      // 0x100A8690 (unused)
@@ -160,6 +177,20 @@ public:
     void   Unk_100A87B0();                                      // 0x100A87B0
     void   Unk_100A87F0();                                      // 0x100A87F0
     bool   Unk_100A8840();                                      // 0x100A8840 (unused)
+
+    // Implementations of the methods above that are called through their original addresses.
+    void Unk_100A7590Impl();
+    void StopMovingImpl();
+    void SetRotationImpl(VECTOR* rot);
+    void SetAttachedVehicleImpl(uint16_t id, VECTOR* offset, VECTOR* rot);
+    void SetAttachedObjectImpl(uint16_t id, VECTOR* offset, VECTOR* rot, uint8_t sync);
+    void SetMaterialImpl(int model, int index, const char* txd, const char* texture, uint32_t color);
+    void SetMaterialTextImpl(int index, const char* text, uint8_t size, const char* font, uint8_t fontSize, uint8_t bold,
+                             uint32_t fontColor, uint32_t backColor, uint8_t align);
+    CObject* ConstructImpl(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t from, uint8_t to);
+    void MoveToImpl(float x, float y, float z, float speed, float rx, float ry, float rz);
+    void PreRenderImpl();
+    void PostRenderImpl();
 };
 VALIDATE_SIZE(CObject, 0x119C);
 VALIDATE_OFFSET(CObject, m_pMaterialsOwner, 0x1D3);
@@ -183,24 +214,27 @@ public:
     int      m_nGtaMenu;                      // +0x3B4 script handle
 
     static constexpr size_t kSize = 0x3B8;
-    // 0x100A6CE0 — ctor(title, x, y, columns, col1Width, col2Width, interaction)
-    static CMenu* Construct(void* mem, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction) {
-        return samp::Thiscall<CMenu*>(0x100A6CE0, mem, title, x, y, columns, w1, w2, interaction);
-    }
     // game/FontMenuPad.cpp
-    CMenu* ConstructImpl(const char* title, float x, float y, uint32_t columns, float w1, float w2, const void* interaction); // 0x100A6CE0
-    void  SetItem(uint8_t column, uint8_t row, const char* text);   // 0x100A6D80
-    void  SetColumnHeader(uint8_t column, const char* text);        // 0x100A6DB0
+    CMenu* Construct(const char* title, float x, float y, uint32_t columns, float w1, float w2, const void* interaction) {
+        return samp::Thiscall<CMenu*>(0x100A6CE0, this, title, x, y, columns, w1, w2, interaction);
+    }
+    void SetItem(uint8_t column, uint8_t row, const char* text) { samp::Thiscall<void>(0x100A6D80, this, column, row, text); }
+    void SetColumnHeader(uint8_t column, const char* text) { samp::Thiscall<void>(0x100A6DB0, this, column, text); }
     void  Hide();                     // 0x100A6DE0 opcode 0x08DA
     const char* GetItemKey(uint8_t row, uint8_t column);            // 0x100A6E50 GXT key SAMPnnn or DUMMY
     uint8_t GetSelectedRow();         // 0x100A6E80 0xFF means none
     void  Show();                     // 0x100A6EB0
-    char* GetTitleImpl();                                   // 0x100A6E20 (game/FontMenuPad.cpp)
-    char* GetColumnTitleImpl(uint8_t column);               // 0x100A6E30
-    char* GetItemImpl(uint8_t column, uint8_t row);         // 0x100A6E00
-    char* GetTitle()                  { return samp::Thiscall<char*>(0x100A6E20, this); }
-    char* GetColumnTitle(int column)  { return samp::Thiscall<char*>(0x100A6E30, this, column); }
-    char* GetItem(int column, uint8_t row) { return samp::Thiscall<char*>(0x100A6E00, this, column, row); }
+    char* GetTitle() { return samp::Thiscall<char*>(0x100A6E20, this); }
+    char* GetColumnTitle(uint8_t column) { return samp::Thiscall<char*>(0x100A6E30, this, column); }
+    char* GetItem(uint8_t column, uint8_t row) { return samp::Thiscall<char*>(0x100A6E00, this, column, row); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CMenu* ConstructImpl(const char* title, float x, float y, uint32_t columns, float w1, float w2, const void* interaction);
+    void SetItemImpl(uint8_t column, uint8_t row, const char* text);
+    void SetColumnHeaderImpl(uint8_t column, const char* text);
+    char* GetTitleImpl();
+    char* GetColumnTitleImpl(uint8_t column);
+    char* GetItemImpl(uint8_t column, uint8_t row);
 };
 VALIDATE_SIZE(CMenu, CMenu::kSize);
 
@@ -272,12 +306,10 @@ public:
     uint32_t m_hoverColor;                    // +0x9D2
 
     static constexpr size_t kSize = 0x9D6;
-    // 0x100B2E50 — ctor(transmit, text)
-    static CTextDraw* Construct(void* mem, void* transmit, char* text) {
-        return samp::Thiscall<CTextDraw*>(0x100B2E50, mem, transmit, text);
-    }
     // game/CTextDraw.cpp
-    CTextDraw* ConstructImpl(TEXTDRAW_TRANSMIT* transmit, const char* text);   // 0x100B2E50
+    CTextDraw* Construct(TEXTDRAW_TRANSMIT* transmit, const char* text) {
+        return samp::Thiscall<CTextDraw*>(0x100B2E50, this, transmit, text);
+    }
     void Destruct();                  // 0x100B26C0
     void LoadSprite();                // 0x100B2440 "lib:tex" texture (font 4)
     void SetText(const char* s);      // 0x100B26D0
@@ -288,12 +320,12 @@ public:
     void DestroyPreview();            // 0x100B2E20
     void Unk_100B2C10() { CreatePreview(); }
     void Unk_100B2E20() { DestroyPreview(); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CTextDraw* ConstructImpl(TEXTDRAW_TRANSMIT* transmit, const char* text);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CTextDraw, CTextDraw::kSize);
-namespace game::orig {
-inline void InitTextDrawFonts() { samp::Cdecl<void>(0x100B2260); }   // [~] called from the pool's ctor
-}
 
 // Draws 3D text labels (singleton 0x1026E8A4).
 class CLabelRenderer {
@@ -302,32 +334,26 @@ public:
     void* m_pSprite;   // +0x4 ID3DXSprite
 
     // gui/Labels.cpp
-    CLabelRenderer* Construct(void* device);                 // 0x1006B440
+    CLabelRenderer* Construct(void* device) { return samp::Thiscall<CLabelRenderer*>(0x1006B440, this, device); }
     int  IsPosVisible(float x, float y, float z);           // 0x1006B4A0 opcode 0x06BD from the camera
     void Begin();                                            // 0x1006B500
     void End();                                              // 0x1006B510
     void Draw(VECTOR* pos, char* text, uint32_t color, int shadow, int testLOS);   // 0x1006B520
     // gui/D3DProxy.cpp
-    void OnLostDevice();                                     // 0x1006B480
-    void OnResetDevice();                                    // 0x1006B490
+    void OnLostDevice() { samp::Thiscall<void>(0x1006B480, this); }
+    void OnResetDevice() { samp::Thiscall<void>(0x1006B490, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CLabelRenderer* ConstructImpl(void* device);
+    void OnLostDeviceImpl();
+    void OnResetDeviceImpl();
 };
 VALIDATE_SIZE(CLabelRenderer, 8);
 namespace samp {
 inline CLabelRenderer*& pLabelRenderer() { return Var<CLabelRenderer*>(0x1026E8A4); }
 }
 
-namespace game::orig {
-// 0x100B5D40: line of sight test (stdcall): from, to, GTA entity to ignore, point, radius, flag.
-inline bool IsLineOfSightClear(VECTOR* from, VECTOR* to, void* ignore, VECTOR* point, float radius, int flag) {
-    return samp::Stdcall<bool>(0x100B5D40, from, to, ignore, point, radius, flag);
-}
-// 0x100B3E40: collision model by model id (stdcall), nullptr if there is none.
-inline CColModelGta* GetModelColInfo(int model) { return samp::Stdcall<CColModelGta*>(0x100B3E40, model); }
-// 0x100B5870: processes 3D label text shorter than 400 characters (cdecl) [~]
-inline void Unk_100B5870(char* text, int maxLen) { samp::Cdecl<void>(0x100B5870, text, maxLen); }
-}
-
 // CGame::NewObject (0x1009FC20): the rotation is passed by value.
 inline CObject* NewObject(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t b) {
-    return samp::Thiscall<CObject*>(0x1009FC20, samp::Var<CGame*>(0x1026E8F4), model, x, y, z, rot, drawDist, a, b);
+    return samp::Var<CGame*>(0x1026E8F4)->NewObject(model, x, y, z, rot, drawDist, a, b);
 }

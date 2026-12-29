@@ -28,7 +28,7 @@ public:
     void*            m_pAuxFont1;           // +0x14F [v] SAMPAUX3, 20
     void*            m_pAuxFont2;           // +0x153 [v] SAMPAUX3, 22
 
-    CDeathWindow* Construct(void* device);                                                  // 0x10069EE0
+    CDeathWindow* Construct(void* device) { return samp::Thiscall<CDeathWindow*>(0x10069EE0, this, device); }
     void        ReleaseFonts();                                                             // 0x100693D0 (unused)
     int         IsAuxFontInited();                                                          // 0x1006C570
     void        CreateAuxFonts();                                                           // 0x10069440
@@ -37,10 +37,16 @@ public:
     void        DrawWeaponIcon(const char* icon, RECT rect, uint32_t color);                // 0x100695D0
     SIZE*       GetIconSize(SIZE* out);                                                     // 0x10069660
     const char* GetWeaponIcon(uint8_t reason);                                              // 0x100696E0 GTAWEAPON3 character
-    void        ResetFonts();                                                               // 0x100699E0 (ctor, /fontsize)
+    void ResetFonts() { samp::Thiscall<void>(0x100699E0, this); }   // (ctor, /fontsize)
     void        Draw();                                                                     // 0x10069B70
-    void        AddMessage(const char* killer, const char* victim, uint32_t killerColor,
-                           uint32_t victimColor, uint8_t reason);                           // 0x10069E60 (thunk 0x10069F40)
+    void AddMessage(const char* killer, const char* victim, uint32_t killerColor, uint32_t victimColor, uint8_t reason) {
+        samp::Thiscall<void>(0x10069F40, this, killer, victim, killerColor, victimColor, reason);
+    }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CDeathWindow* ConstructImpl(void* device);
+    void AddMessageImpl(const char* killer, const char* victim, uint32_t killerColor, uint32_t victimColor, uint8_t reason);
+    void ResetFontsImpl();
 };
 #pragma pack(pop)
 VALIDATE_SIZE(DeathWindowEntry, 0x3B);

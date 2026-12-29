@@ -3,6 +3,7 @@
 // plain calls to gta_sa.exe functions by absolute address.
 #include "CGame.h"
 #include "../Globals.h"
+#include "../gui/CChat.h"
 #include "../core/Hook.h"
 #include "../net/CNetGame.h"
 #include "../net/CLocalPlayer.h"
@@ -21,19 +22,11 @@ template <typename R = void, size_t Off, typename... A> R GtaVCall(CEntityGta* g
 }
 
 // gta_sa.exe functions and samp.dll wrappers.
-inline void WorldAdd(void* g)    { samp::Stdcall<void>(0x100B3290, g); }   // CWorld::Add
-inline void WorldRemove(void* g) { samp::Stdcall<void>(0x100B32B0, g); }   // CWorld::Remove
-inline void* GetModelInfoChecked(int model) { return samp::Stdcall<void*>(0x100B3D10, model); }
-inline int Unk_100B0B80(void* mi) { return samp::Cdecl<int>(0x100B0B80, mi); }
-inline float GetModelColRadius(int model) { return samp::Cdecl<float>(0x100B5AD0, model); }
-inline bool ProcessLineOfSight1(void* a, void* b, void* g) { return samp::Stdcall<bool>(0x100B5CA0, a, b, g); }
-inline bool ProcessLineOfSight2(void* a, void* b, void* g) { return samp::Stdcall<bool>(0x100B5CC0, a, b, g); }
-inline void MatrixComponentToAngle(MATRIX4X4* m, int i, float* out) { samp::Cdecl<void>(0x100B4FA0, m, i, out); }
 
 }
 
 // 0x1009E400: a copy of the GTA matrix (without the flags and padding fields).
-void CEntity::GetMatrix(MATRIX4X4* m) {
+void CEntity::GetMatrixImpl(MATRIX4X4* m) {
     CPhysicalGta* g = m_pGtaEntity;
     if (!g || !g->matrix) return;
     const MATRIX4X4* src = g->matrix;
@@ -68,11 +61,11 @@ void CEntity::UpdateRwFrame() {
 // 0x1009E5D0
 void CEntity::GetMoveSpeedVector(VECTOR* v) { *v = m_pGtaEntity->moveSpeed; }
 // 0x1009E600
-void CEntity::SetMoveSpeedVector(VECTOR v) { m_pGtaEntity->moveSpeed = v; }
+void CEntity::SetMoveSpeedVectorImpl(VECTOR v) { m_pGtaEntity->moveSpeed = v; }
 // 0x1009E720
 void CEntity::GetTurnSpeedVector(VECTOR* v) { *v = m_pGtaEntity->turnSpeed; }
 // 0x1009E750
-void CEntity::SetTurnSpeedVector(VECTOR v) { m_pGtaEntity->turnSpeed = v; }
+void CEntity::SetTurnSpeedVectorImpl(VECTOR v) { m_pGtaEntity->turnSpeed = v; }
 
 // 0x1009E780
 void CEntity::Unk_1009E780() {
@@ -104,16 +97,16 @@ int CEntity::SetModelIndex(int model) {
     if (!m_pGtaEntity) return 0;
     CGame* game = samp::pGame();
     int loaded = 0;
-    if (!game->IsModelLoaded(model) && !GetModelInfoChecked(model)) {
-        samp::Thiscall<void>(0x100A0230, game, model, 2);   // CGame::RequestModel
-        samp::Thiscall<void>(0x100A0250, game);             // CGame::LoadRequestedModels
+    if (!game->IsModelLoaded(model) && !game::orig::GetModelRwObject(model)) {
+        game->RequestModel(model, 2);
+        game->LoadRequestedModels();
         if (!game->IsModelLoaded(model)) {
             int tries = 0;
             do {
                 Sleep(1);
                 if (++tries > 200) {
-                    if (void* chat = samp::Var<void*>(samp::addr::pChat))
-                        samp::Cdecl<void>(0x10067970, chat, "Warning: Model %u wouldn't load in time!", model);
+                    if (CChat* chat = samp::pChat())
+                        chat->AddInfoMessage("Warning: Model %u wouldn't load in time!", model);
                     return 0;
                 }
             } while (!game->IsModelLoaded(model));
@@ -128,10 +121,10 @@ int CEntity::SetModelIndex(int model) {
 }
 
 // 0x1009E920
-int CEntity::GetModelIndex() { return m_pGtaEntity->modelIndex; }
+int CEntity::GetModelIndexImpl() { return m_pGtaEntity->modelIndex; }
 
 // 0x1009E930: trains and trams are moved with opcode 0x07C7.
-void CEntity::Teleport(float x, float y, float z) {
+void CEntity::TeleportImpl(float x, float y, float z) {
     CPhysicalGta* g = m_pGtaEntity;
     if (!IsGtaEntityValid()) return;
     uint16_t model = g->modelIndex;
@@ -170,7 +163,7 @@ double CEntity::GetDistanceFromCamera() {
 }
 
 // 0x1009EA80
-double CEntity::GetDistanceFromLocalPlayerPed() {
+double CEntity::GetDistanceFromLocalPlayerPedImpl() {
     if (!IsGtaEntityValid()) return kFarAway;
     MATRIX4X4 m;
     GetMatrix(&m);
@@ -194,7 +187,7 @@ double CEntity::GetDistance2DFromCamera() {
 }
 
 // 0x1009EBA0
-double CEntity::GetDistanceFromPoint(float x, float y, float z) {
+double CEntity::GetDistanceFromPointImpl(float x, float y, float z) {
     MATRIX4X4 m;
     GetMatrix(&m);
     double dz = static_cast<double>(m.pos.Z) - z;
@@ -209,7 +202,7 @@ void CEntity::AddToWorld() {
     if (!IsGtaEntityValid() || g->movingListNode) return;
     m_pGtaEntity->moveSpeed = {0, 0, 0};
     m_pGtaEntity->turnSpeed = {0, 0, 0};
-    WorldAdd(m_pGtaEntity);
+    game::orig::WorldAdd(m_pGtaEntity);
     MATRIX4X4 m;
     GetMatrix(&m);
     Teleport(m.pos.X, m.pos.Y, m.pos.Z);
@@ -224,7 +217,7 @@ int CEntity::Unk_1009ECC0() {
 // 0x1009ECF0
 void CEntity::RemoveFromWorld() {
     CPhysicalGta* g = m_pGtaEntity;
-    if (IsGtaEntityValid() && g->movingListNode) WorldRemove(g);
+    if (IsGtaEntityValid() && g->movingListNode) game::orig::WorldRemove(g);
 }
 
 // 0x1009ED10: outside the world bounds: push it back in (speed ±0.2, up 0.1) and lift it by 0.04.
@@ -320,7 +313,7 @@ void CEntity::SetPhysicalFlag2000(int clear) {
 }
 
 // 0x1009F070
-void CEntity::ClearPhysicalFlag8() {
+void CEntity::ClearPhysicalFlag8Impl() {
     if (CPhysicalGta* g = m_pGtaEntity) g->physicalFlags &= ~8u;
 }
 
@@ -339,7 +332,7 @@ int CEntity::Unk_1009F0C0() {
 }
 
 // 0x1009F1E0: Euler angles of the GTA matrix in degrees (sign flipped).
-void CEntity::GetEulerRotation(float* x, float* y, float* z) {
+void CEntity::GetEulerRotationImpl(float* x, float* y, float* z) {
     CPhysicalGta* g = m_pGtaEntity;
     if (!g) return;
     if (MATRIX4X4* matrix = g->matrix) samp::Thiscall<void>(0x59A840, matrix, x, y, z, 0x15);   // CMatrix::ConvertToEulerAngles
@@ -355,11 +348,11 @@ void CEntity::Unk_1009F250(float* a, float* b, float* c) {
     MATRIX4X4* matrix = g->matrix;
     if (!matrix) return;
     float t = 0.0f;
-    MatrixComponentToAngle(matrix, 0, &t);
+    game::orig::MatrixComponentToAngle(matrix, 0, &t);
     *a = t;
-    MatrixComponentToAngle(matrix, 1, &t);
+    game::orig::MatrixComponentToAngle(matrix, 1, &t);
     *b = t;
-    MatrixComponentToAngle(matrix, 2, &t);
+    game::orig::MatrixComponentToAngle(matrix, 2, &t);
     *c = t;
 }
 
@@ -377,9 +370,9 @@ void CEntity::Unk_1009F2F0(int v) {
 int CEntity::Unk_1009F320() {
     CPhysicalGta* g = m_pGtaEntity;
     if (!g) return -1;
-    void* mi = GetModelInfoChecked(g->modelIndex);
+    void* mi = game::orig::GetModelRwObject(g->modelIndex);
     if (!mi) return -1;
-    return Unk_100B0B80(mi);
+    return rw::orig::ClumpGetNumAtomics(mi);
 }
 
 // 0x1009F350
@@ -411,15 +404,15 @@ void CEntity::Unk_1009F4D0() { GtaVCall<void, 0x28>(m_pGtaEntity); }
 bool CEntity::Unk_1009F4F0(VECTOR* from, VECTOR* to, int v) {
     CPhysicalGta* g = m_pGtaEntity;
     if (!IsGtaEntityValid()) return false;
-    if (GetModelColRadius(g->modelIndex) <= 0.0f) return false;
+    if (game::orig::GetModelColRadius(g->modelIndex) <= 0.0f) return false;
     auto* lineStart = reinterpret_cast<uint8_t*>(samp::VA(0x1014FD18));
     auto* lineEnd = reinterpret_cast<uint8_t*>(samp::VA(0x1014FD04));
     std::memcpy(lineStart, from, 0x14);
     std::memcpy(lineEnd, to, 0x14);
     *reinterpret_cast<void**>(samp::VA(0x1014FD34)) = m_pGtaEntity;
     uint8_t check = static_cast<uint8_t>(v);
-    if (check) return ProcessLineOfSight1(lineStart, lineEnd, m_pGtaEntity);
-    return ProcessLineOfSight2(lineStart, lineEnd, m_pGtaEntity);
+    if (check) return game::orig::ProcessLineOfSight1(lineStart, lineEnd, m_pGtaEntity);
+    return game::orig::ProcessLineOfSight2(lineStart, lineEnd, m_pGtaEntity);
 }
 
 // 0x1009F5D0
@@ -461,24 +454,24 @@ int CEntity::Unk_1009F6D0() {
 }
 
 void InjectEntityHooks() {
-    RH_METHOD("CEntity::GetMatrix",                    0x1009E400, &CEntity::GetMatrix);
+    RH_METHOD("CEntity::GetMatrix",                    0x1009E400, &CEntity::GetMatrixImpl);
     RH_METHOD("CEntity::SetMatrix",                    0x1009E4B0, &CEntity::SetMatrix);
     RH_METHOD("CEntity::UpdateRwFrame",                0x1009E570, &CEntity::UpdateRwFrame);
     RH_METHOD("CEntity::GetMoveSpeedVector",           0x1009E5D0, &CEntity::GetMoveSpeedVector);
-    RH_METHOD("CEntity::SetMoveSpeedVector",           0x1009E600, &CEntity::SetMoveSpeedVector);
+    RH_METHOD("CEntity::SetMoveSpeedVector",           0x1009E600, &CEntity::SetMoveSpeedVectorImpl);
     RH_METHOD("CEntity::GetTurnSpeedVector",           0x1009E720, &CEntity::GetTurnSpeedVector);
-    RH_METHOD("CEntity::SetTurnSpeedVector",           0x1009E750, &CEntity::SetTurnSpeedVector);
+    RH_METHOD("CEntity::SetTurnSpeedVector",           0x1009E750, &CEntity::SetTurnSpeedVectorImpl);
     RH_METHOD("CEntity::Unk_1009E780",                 0x1009E780, &CEntity::Unk_1009E780);
     RH_METHOD("CEntity::Unk_1009E7A0",                 0x1009E7A0, &CEntity::Unk_1009E7A0);
     RH_METHOD("CEntity::Unk_1009E7E0",                 0x1009E7E0, &CEntity::Unk_1009E7E0);
     RH_METHOD("CEntity::Unk_1009E810",                 0x1009E810, &CEntity::Unk_1009E810);
     RH_METHOD("CEntity::SetModelIndex",                0x1009E840, &CEntity::SetModelIndex);
-    RH_METHOD("CEntity::GetModelIndex",                0x1009E920, &CEntity::GetModelIndex);
-    RH_METHOD("CEntity::Teleport",                     0x1009E930, &CEntity::Teleport);
+    RH_METHOD("CEntity::GetModelIndex",                0x1009E920, &CEntity::GetModelIndexImpl);
+    RH_METHOD("CEntity::Teleport",                     0x1009E930, &CEntity::TeleportImpl);
     RH_METHOD("CEntity::GetDistanceFromCamera",        0x1009E9B0, &CEntity::GetDistanceFromCamera);
-    RH_METHOD("CEntity::GetDistanceFromLocalPlayerPed",0x1009EA80, &CEntity::GetDistanceFromLocalPlayerPed);
+    RH_METHOD("CEntity::GetDistanceFromLocalPlayerPed",0x1009EA80, &CEntity::GetDistanceFromLocalPlayerPedImpl);
     RH_METHOD("CEntity::GetDistance2DFromCamera",      0x1009EAE0, &CEntity::GetDistance2DFromCamera);
-    RH_METHOD("CEntity::GetDistanceFromPoint",         0x1009EBA0, &CEntity::GetDistanceFromPoint);
+    RH_METHOD("CEntity::GetDistanceFromPoint",         0x1009EBA0, &CEntity::GetDistanceFromPointImpl);
     RH_METHOD("CEntity::AddToWorld",                   0x1009EBF0, &CEntity::AddToWorld);
     RH_METHOD("CEntity::Unk_1009ECC0",                 0x1009ECC0, &CEntity::Unk_1009ECC0);
     RH_METHOD("CEntity::RemoveFromWorld",              0x1009ECF0, &CEntity::RemoveFromWorld);
@@ -491,10 +484,10 @@ void InjectEntityHooks() {
     RH_METHOD("CEntity::SetFlags80400",                0x1009EFF0, &CEntity::SetFlags80400);
     RH_METHOD("CEntity::SetFlag80000000",              0x1009F010, &CEntity::SetFlag80000000);
     RH_METHOD("CEntity::SetPhysicalFlag2000",          0x1009F030, &CEntity::SetPhysicalFlag2000);
-    RH_METHOD("CEntity::ClearPhysicalFlag8",           0x1009F070, &CEntity::ClearPhysicalFlag8);
+    RH_METHOD("CEntity::ClearPhysicalFlag8",           0x1009F070, &CEntity::ClearPhysicalFlag8Impl);
     RH_METHOD("CEntity::Unk_1009F080",                 0x1009F080, &CEntity::Unk_1009F080);
     RH_METHOD("CEntity::Unk_1009F0C0",                 0x1009F0C0, &CEntity::Unk_1009F0C0);
-    RH_METHOD("CEntity::GetEulerRotation",             0x1009F1E0, &CEntity::GetEulerRotation);
+    RH_METHOD("CEntity::GetEulerRotation",             0x1009F1E0, &CEntity::GetEulerRotationImpl);
     RH_METHOD("CEntity::Unk_1009F250",                 0x1009F250, &CEntity::Unk_1009F250);
     RH_METHOD("CEntity::Unk_1009F2C0",                 0x1009F2C0, &CEntity::Unk_1009F2C0);
     RH_METHOD("CEntity::Unk_1009F2F0",                 0x1009F2F0, &CEntity::Unk_1009F2F0);

@@ -37,11 +37,11 @@ long __stdcall dxut::StringCopyWorkerW(wchar_t* dst, size_t cch, const wchar_t* 
 
 long __stdcall dxut::StringVPrintfWorkerA(char* dst, size_t cch, const char* format, va_list args) {
     if (cch == 0) return kInvalidArg;
-    return FinishPrintf(dst, cch - 1, samp::Cdecl<int>(0x100C920F, dst, cch - 1, format, args));   // _vsnprintf
+    return FinishPrintf(dst, cch - 1, samp::crt::VSNPrintf(dst, cch - 1, format, args));
 }
 long __stdcall dxut::StringVPrintfWorkerW(wchar_t* dst, size_t cch, const wchar_t* format, va_list args) {
     if (cch == 0) return kInvalidArg;
-    return FinishPrintf(dst, cch - 1, samp::Cdecl<int>(0x100CB2FA, dst, cch - 1, format, args));   // _vsnwprintf
+    return FinishPrintf(dst, cch - 1, samp::crt::VSNWPrintf(dst, cch - 1, format, args));
 }
 
 long __stdcall dxut::StringCchCopyA_(char* dst, size_t cch, const char* src) {

@@ -14,11 +14,10 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-inline CPedGta* LocalGtaPed() { return samp::Cdecl<CPedGta*>(0x100B33D0); }   // game::FindPlayerPedGta
 inline NetGamePools* Pools() { return samp::pNetGame()->m_pPools; }
 // Remembers the local player's GTA ped and its clump in 0x10150A48 / 0x10150A40.
 inline void StoreLocalClump() {
-    G<CPedGta*>(0x10150A48) = LocalGtaPed();
+    G<CPedGta*>(0x10150A48) = game::orig::FindPlayerPedGta();
     G<RwObject*>(0x10150A40) = G<CPedGta*>(0x10150A48) ? G<CPedGta*>(0x10150A48)->rwObject : nullptr;
 }
 }
@@ -38,7 +37,7 @@ int __cdecl IsBuildingRemoved(int model, float x, float y, float z) {
         const RemovedBuilding& e = (&G<RemovedBuilding>(0x1014ACB8))[i];
         int m = e.model;
         if (m != -1 && model != m) continue;
-        float d = samp::Stdcall<float>(0x100B40E0, x, y, z, e.pos.X, e.pos.Y, e.pos.Z);   // Distance3D
+        float d = orig::Distance3D(x, y, z, e.pos.X, e.pos.Y, e.pos.Z);
         if (d <= e.radius) return 1;
     }
     return 0;
@@ -46,6 +45,11 @@ int __cdecl IsBuildingRemoved(int model, float x, float y, float z) {
 }
 
 namespace gamehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline int IsBuildingRemoved(int model, float x, float y, float z) { return samp::Cdecl<int>(0x1009C940, model, x, y, z); }
+}
+
 // Bodies of 0x100A3AC0 / 0x100A3B70: an animation on the local ped's clump (except group 0 / animation 0xA0) is remembered
 // (type 1 or 2 and the arguments) so it can be sent to the server.
 static void __cdecl AnimBlendBody(uint32_t ret, uint32_t clump, uint32_t group, uint32_t anim) {
@@ -149,8 +153,8 @@ static void __cdecl AnimIdBody(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a
     G<uint32_t>(0x10151410) = a2;
     G<uint32_t>(0x10151400) = a3;
     G<uint32_t>(0x10151404) = a4;
-    G<int>(0x10151414) = samp::Stdcall<int>(0x100B3BA0, G<uint32_t>(0x10151400), G<uint32_t>(0x10151404));   // game::Unk_100B3BA0
-    G<uint16_t>(0x10113ABC) = samp::Cdecl<uint16_t>(0x1009C8C0, G<int>(0x10151414));                     // game::FindAnimByValue
+    G<int>(0x10151414) = game::orig::GetAnimHash(G<uint32_t>(0x10151400), G<uint32_t>(0x10151404));
+    G<uint16_t>(0x10113ABC) = game::orig::FindAnimByValue(G<int>(0x10151414));
 }
 // 0x100A3CA0: 0x4D3B30: stores the animation number for a group/name in 0x10113ABC.
 __declspec(naked) void AnimIdHook() {
@@ -198,10 +202,10 @@ __declspec(naked) void KeepSampRasterHook() {
         add esp, 4
         test eax, eax
         popad
-        jz orig
+        jz original
         mov eax, 1
         ret
-    orig:
+    original:
         push esi
         mov esi, dword ptr [esp + 8]
         push esi
@@ -247,32 +251,32 @@ static void __cdecl ObjectPreRenderBody(uint32_t ret, CEntityGta* e) {
     if (e) G<uint16_t>(0x1015143C) = e->modelIndex;
     G<void*>(0x10151430) = nullptr;
     if (samp::pNetGame() && e && (e->flags & 0x80000000)) {
-        void* obj = samp::Thiscall<void*>(0x10012680, Pools()->m_pObject, e);   // CObjectPool::GetObjectFromGtaPtr
+        CObject* obj = Pools()->m_pObject->GetObjectFromGtaPtr(e);
         G<void*>(0x10151430) = obj;
         if (!obj) {
             CPlayerPool* pp = Pools()->m_pPlayer;
             G<void*>(0x10151434) = pp;
             if (pp) {
-                obj = samp::Thiscall<void*>(0x100137F0, pp, G<CEntityGta*>(0x1015142C));   // CPlayerPool::FindAttachedObject
+                obj = pp->FindAttachedObject(G<CEntityGta*>(0x1015142C));
                 G<void*>(0x10151430) = obj;
             }
         }
-        if (obj) samp::Thiscall<void>(0x100A95A0, obj);   // CObject::PreRender
+        if (obj) obj->PreRender();
         e = G<CEntityGta*>(0x1015142C);
     }
     if (G<void*>(0x1014FCFC) && e && (e->flags & 0x80000000)) {
-        void* obj = samp::Thiscall<void*>(0x10012680, G<void*>(0x1014FCFC), e);
+        CObject* obj = G<CObjectPool*>(0x1014FCFC)->GetObjectFromGtaPtr(e);
         G<void*>(0x10151430) = obj;
-        if (obj) samp::Thiscall<void>(0x100A95A0, obj);
+        if (obj) obj->PreRender();
     }
 }
 static void __cdecl ObjectPostRenderBody() {
-    void* obj = G<void*>(0x10151430);
+    CObject* obj = G<CObject*>(0x10151430);
     if (samp::pNetGame() && obj) {
-        samp::Thiscall<void>(0x100A95E0, obj);   // CObject::PostRender
-        obj = G<void*>(0x10151430);
+        obj->PostRender();
+        obj = G<CObject*>(0x10151430);
     }
-    if (G<void*>(0x1014FCFC) && obj) samp::Thiscall<void>(0x100A95E0, obj);
+    if (G<void*>(0x1014FCFC) && obj) obj->PostRender();
 }
 // 0x100A3E60: replaces the call to CEntity::Render (ecx is the entity).
 __declspec(naked) void EntityRenderHook() {
@@ -299,11 +303,11 @@ static int __cdecl CuffedBlockBody(uint32_t ret, uint32_t ped, uint32_t a2, uint
     G<uint32_t>(0x1015047C) = a3;
     G<uint32_t>(0x10150490) = a4;
     G<uint32_t>(0x1015120C) = a5;
-    if (G<uint32_t>(0x1015144C) != reinterpret_cast<uint32_t>(LocalGtaPed()) || !samp::pNetGame()) return 0;
-    void* pp = samp::Thiscall<void*>(0x10001160, samp::pNetGame());   // CNetGame::GetPlayerPool
-    void* lp = samp::Thiscall<void*>(0x10001A30, pp);                  // CPlayerPool::GetLocalPlayer
-    void* ped2 = samp::Thiscall<void*>(0x10002D50, lp);                // CLocalPlayer::GetPlayerPed
-    return samp::Thiscall<int>(0x100AC660, ped2);                      // CPlayerPed::IsCuffed
+    if (G<uint32_t>(0x1015144C) != reinterpret_cast<uint32_t>(game::orig::FindPlayerPedGta()) || !samp::pNetGame()) return 0;
+    CPlayerPool* pp = samp::pNetGame()->GetPlayerPool();
+    CLocalPlayer* lp = pp->GetLocalPlayer();
+    CPlayerPed* ped2 = lp->GetPlayerPed();
+    return ped2->IsCuffed();
 }
 // 0x100A3F60: skips 0x6A6AE0 for a handcuffed local player (ret 0x14).
 __declspec(naked) void CuffedBlockHook() {
@@ -320,9 +324,9 @@ __declspec(naked) void CuffedBlockHook() {
         add esp, 0x18
         test eax, eax
         popad
-        jz orig
+        jz original
         ret 0x14
-    orig:
+    original:
         mov eax, 0x6A6AE0
         jmp eax
     }
@@ -330,12 +334,12 @@ __declspec(naked) void CuffedBlockHook() {
 static void __cdecl VehicleLightsBody(CVehicleGta* veh) {
     G<CVehicleGta*>(0x10151450) = veh;
     if (!samp::pNetGame()) return;
-    G<void*>(0x10151454) = samp::Thiscall<void*>(0x10001170, samp::pNetGame());   // CNetGame::GetVehiclePool
-    G<uint16_t>(0x10113ACC) = samp::Thiscall<uint16_t>(0x1001E440, G<void*>(0x10151454), G<CVehicleGta*>(0x10151450));
+    G<void*>(0x10151454) = samp::pNetGame()->GetVehiclePool();
+    G<uint16_t>(0x10113ACC) = G<CVehiclePool*>(0x10151454)->FindIDFromGtaPtr(G<CVehicleGta*>(0x10151450));
     if (G<uint16_t>(0x10113ACC) == 0xFFFF) return;
-    G<void*>(0x10151458) = samp::Thiscall<void*>(0x10001110, G<void*>(0x10151454), G<uint16_t>(0x10113ACC));
+    G<void*>(0x10151458) = G<CVehiclePool*>(0x10151454)->GetAt(G<uint16_t>(0x10113ACC));
     if (!G<void*>(0x10151458)) return;
-    if (samp::Thiscall<int>(0x100B79A0, G<void*>(0x10151458)))   // CVehicle::GetLightsState
+    if (G<CVehicle*>(0x10151458)->GetLightsState())
         G<CVehicleGta*>(0x10151450)->flags1 |= 0x40;
     else
         G<CVehicleGta*>(0x10151450)->flags1 &= 0xBF;
@@ -368,9 +372,9 @@ static void __cdecl CameraProcessBody(uint8_t* cam, uint32_t ret, uint32_t a1, u
         G<CVehicleGta*>(0x10151238) = veh;
         if (veh) {
             std::memcpy(&G<uint8_t>(0x10150990), veh->matrix, 0x40);
-            samp::Cdecl<void>(0x100B4F00, &G<uint8_t>(0x10150990), 2, 90.0f);   // game::RotateMatrixAxis
-            samp::Cdecl<void>(0x100B4F00, &G<uint8_t>(0x10150990), 0, 90.0f);
-            float* aim = samp::Cdecl<float*>(0x1009C270);   // game::GetLocalCameraAim
+            game::orig::RotateMatrixAxis(&G<MATRIX4X4>(0x10150990), 2, 90.0f);
+            game::orig::RotateMatrixAxis(&G<MATRIX4X4>(0x10150990), 0, 90.0f);
+            float* aim = game::orig::GetLocalCameraAim();
             G<float*>(0x10150A2C) = aim;
             aim[0] = G<float>(0x10150990);
             aim[1] = G<float>(0x10150994);
@@ -421,7 +425,7 @@ __declspec(naked) void Hook40C6B0() {
 static void __cdecl AfterWorldProcessBody() {
     CNetGame* ng = samp::pNetGame();
     if (!ng) return;
-    if (CPlayerPool* pp = Pools()->m_pPlayer) samp::Thiscall<void>(0x10003460, pp->m_pLocalPlayer);   // CLocalPlayer::UpdateSurfing
+    if (CPlayerPool* pp = Pools()->m_pPlayer) pp->m_pLocalPlayer->UpdateSurfing();
     if (!samp::pNetGame()) return;
     if (!Pools()->m_pPlayer) return;
     for (uint32_t i = 0; i < 0x3EC; ++i) {
@@ -432,7 +436,7 @@ static void __cdecl AfterWorldProcessBody() {
         CRemotePlayer* rp = info ? info->m_pPlayer : nullptr;
         G<CRemotePlayer*>(0x101506AC) = rp;
         if (!rp || !rp->m_pPed || !rp->m_byteUnk10A) continue;
-        samp::Thiscall<void>(0x10014260, rp);   // CRemotePlayer::Unk_10014260
+        rp->UpdateSurfing();
     }
     G<uint32_t>(0x1015145C) = 0x3EC;
 }
@@ -459,10 +463,10 @@ __declspec(naked) void PassengerHook() {
         call LocalPassengerBody
         pop ecx
         test eax, eax
-        jz orig
+        jz original
         call Buffer1460
         ret
-    orig:
+    original:
         mov edx, 0x56E090
         jmp edx
     }
@@ -471,7 +475,7 @@ static void __cdecl RemoveBuildingBody(ObjectInstanceGta* e, uint32_t a2) {
     G<ObjectInstanceGta*>(0x1015146C) = e;
     G<uint32_t>(0x10151470) = a2;
     if (ObjectInstanceGta* p = G<ObjectInstanceGta*>(0x1015146C)) {
-        if (samp::Cdecl<int>(0x1009C940, p->modelId, p->position.X, p->position.Y, p->position.Z))   // game::IsBuildingRemoved
+        if (orig::IsBuildingRemoved(p->modelId, p->position.X, p->position.Y, p->position.Z))
             G<ObjectInstanceGta*>(0x1015146C)->modelId = 19300;
     }
     if (G<int>(0x10151474)) G<ObjectInstanceGta*>(0x1015146C)->modelId = 19300;
@@ -494,7 +498,7 @@ __declspec(naked) void RemoveBuildingHook() {
 }
 static void __cdecl Nop4096AA(uint32_t ret) {
     G<uint32_t>(0x1015147C) = ret;
-    samp::Cdecl<void>(0x100A9C30, 0x4096AAu, 3u);   // game::UnprotectMemory
+    game::orig::UnprotectMemory(0x4096AAu, 3u);
     Abs<uint16_t>(0x4096AA) = 0x9090;
     Abs<uint8_t>(0x4096AC) = 0x90;
 }

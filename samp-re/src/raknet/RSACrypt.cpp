@@ -5,6 +5,7 @@
 #include "../core/Base.h"
 #include "../core/Hook.h"
 #include "RSACrypt.h"
+#include "RakClient.h"
 
 namespace {
 using big::Word;
@@ -262,11 +263,10 @@ void ComputeNRinverseT(const Word* n0, Word* np, void(__cdecl* ComputeRinverse)(
 }
 
 const uint16_t* PrimeTable() { return &samp::Var<const uint16_t>(0x100E8AC8); }   // PRIME_TABLE[256]
-unsigned RandomMT() { return samp::Cdecl<unsigned>(0x100434C0); }               // randomMT
 } // namespace
 
 // 0x1003A990: reset() (body of RSACrypt's constructor and destructor).
-void big::RSACrypt256::Reset() {
+void big::RSACrypt256::ResetImpl() {
     memset(d, 0, sizeof(d));
     memset(p, 0, sizeof(p));
     memset(q, 0, sizeof(q));
@@ -475,7 +475,7 @@ bool __cdecl big::RabinMillerPrimalityTest128(const Word* n, unsigned insurance)
     SetLow<8, 4>(dn, n);
     while (insurance--) {
         Word a[4];
-        for (int index = 0; index < 4; index++) a[index] = RandomMT();
+        for (int index = 0; index < 4; index++) a[index] = raknet::orig::randomMT();
         UModulo128(a, n1, a);
         Word y[4];
         SimpleModExp128(a, r, n, y);
@@ -493,18 +493,18 @@ bool __cdecl big::RabinMillerPrimalityTest128(const Word* n, unsigned insurance)
     return true;
 }
 // 0x100404B0
-void big::RSACrypt256::Encrypt(const Word* M, Word* x) {
+void big::RSACrypt256::EncryptImpl(const Word* M, Word* x) {
     if (factorsAvailable)
         CRTModExp(x, M, e, p, q, pInverse, pnp, pxp, qnp, qxp);
     else
         SimpleModExp256(M, e, n, x);
 }
 // 0x10040520
-void big::RSACrypt256::Decrypt(const Word* C, Word* x) {
+void big::RSACrypt256::DecryptImpl(const Word* C, Word* x) {
     if (factorsAvailable) CRTModExp(x, C, d, p, q, pInverse, pnp, pxp, qnp, qxp);
 }
 // 0x10040580
-void big::RSACrypt256::SetPrivateKey(const Word* c_p, const Word* c_q) {
+void big::RSACrypt256::SetPrivateKeyImpl(const Word* c_p, const Word* c_q) {
     factorsAvailable = true;
     if (Greater128(c_p, c_q)) {
         memcpy(q, c_p, sizeof(q));
@@ -533,13 +533,13 @@ void big::RSACrypt256::SetPrivateKey(const Word* c_p, const Word* c_q) {
 // 0x10040710: tries random odd numbers with the top bit set until one passes the primality test.
 void __cdecl big::GenerateStrongPseudoPrime128(Word* n) {
     do {
-        for (int index = 0; index < 4; index++) n[index] = RandomMT();
+        for (int index = 0; index < 4; index++) n[index] = raknet::orig::randomMT();
         n[3] |= 0x80000000;
         n[0] |= 1;
     } while (!RabinMillerPrimalityTest128(n, 5));
 }
 // 0x10042000
-void big::RSACrypt256::GenerateKeys() {
+void big::RSACrypt256::GenerateKeysImpl() {
     Word p0[4], q0[4];
     GenerateStrongPseudoPrime128(p0);
     GenerateStrongPseudoPrime128(q0);
@@ -547,7 +547,7 @@ void big::RSACrypt256::GenerateKeys() {
 }
 
 void InjectRSACryptHooks() {
-    RH_METHOD("big::RSACrypt<u256>::reset", 0x1003A990, &big::RSACrypt256::Reset);
+    RH_METHOD("big::RSACrypt<u256>::reset", 0x1003A990, &big::RSACrypt256::ResetImpl);
     RH_FN("big::umultiply<u128,u256>", 0x1003AC80, &big::UMultiply128);
     RH_FN("big::udivide<u512>", 0x1003AD40, &big::UDivide512);
     RH_FN("big::umodulo<u512>", 0x1003AEC0, &big::UModulo512);
@@ -576,9 +576,9 @@ void InjectRSACryptHooks() {
     RH_FN("big::computePrivateExponent<u256>", 0x1003FAB0, &big::ComputePrivateExponent256);
     RH_FN("big::computeNRinverse<u128>", 0x1003FAC0, &big::ComputeNRinverse128);
     RH_FN("big::RabinMillerPrimalityTest<u128>", 0x1003FB80, &big::RabinMillerPrimalityTest128);
-    RH_METHOD("big::RSACrypt<u256>::encrypt", 0x100404B0, &big::RSACrypt256::Encrypt);
-    RH_METHOD("big::RSACrypt<u256>::decrypt", 0x10040520, &big::RSACrypt256::Decrypt);
-    RH_METHOD("big::RSACrypt<u256>::setPrivateKey", 0x10040580, &big::RSACrypt256::SetPrivateKey);
+    RH_METHOD("big::RSACrypt<u256>::encrypt", 0x100404B0, &big::RSACrypt256::EncryptImpl);
+    RH_METHOD("big::RSACrypt<u256>::decrypt", 0x10040520, &big::RSACrypt256::DecryptImpl);
+    RH_METHOD("big::RSACrypt<u256>::setPrivateKey", 0x10040580, &big::RSACrypt256::SetPrivateKeyImpl);
     RH_FN("big::generateStrongPseudoPrime<u128>", 0x10040710, &big::GenerateStrongPseudoPrime128);
-    RH_METHOD("big::RSACrypt<u256>::generateKeys", 0x10042000, &big::RSACrypt256::GenerateKeys);
+    RH_METHOD("big::RSACrypt<u256>::generateKeys", 0x10042000, &big::RSACrypt256::GenerateKeysImpl);
 }

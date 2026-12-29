@@ -11,7 +11,7 @@ namespace {
 bool& ScrollBarReady() { return samp::Var<bool>(0x10143955); }   // static bSBInit in Render, shared by all lists
 } // namespace
 
-dxut::CDXUTListBox* dxut::CDXUTListBox::Construct(CDXUTDialog* dialog) {
+dxut::CDXUTListBox* dxut::CDXUTListBox::ConstructImpl(CDXUTDialog* dialog) {
     CDXUTControl::Construct(nullptr);
     vptr = samp::VA(0x100EB520);
     m_ScrollBar.CDXUTScrollBar::Construct(dialog);
@@ -74,7 +74,7 @@ void dxut::CDXUTListBox::UpdateRects() {
 
 // ---- list items ----
 
-long dxut::CDXUTListBox::AddItem(const char* text, void* data, uint32_t color) {
+long dxut::CDXUTListBox::AddItemImpl(const char* text, void* data, uint32_t color) {
     auto* item = static_cast<DXUTListBoxItem*>(samp::crt::New(sizeof(DXUTListBoxItem)));
     if (!item) return E_OUTOFMEMORY;
     StringCchCopyA_(item->strText, sizeof item->strText, text);
@@ -92,25 +92,25 @@ long dxut::CDXUTListBox::AddItem(const char* text, void* data, uint32_t color) {
     return S_OK;
 }
 
-void dxut::CDXUTListBox::SetItemColumn(int row, int column, const char* text) {
+void dxut::CDXUTListBox::SetItemColumnImpl(int row, int column, const char* text) {
     if (row < 0 || row >= m_Items.m_nSize || column < 0 || column >= m_nColumns) return;
     char* out = m_Items.m_pData[row]->strColumns[column];
     std::memset(out, 0, 0x80);
     std::strncpy(out, text, 0x80);
 }
 
-void dxut::CDXUTListBox::RemoveAllItems() {
+void dxut::CDXUTListBox::RemoveAllItemsImpl() {
     for (int i = 0; i < m_Items.m_nSize; ++i) samp::crt::Delete(m_Items.m_pData[i]);
     m_Items.SetSize(0);
     m_ScrollBar.CDXUTScrollBar::SetTrackRange(0, 1);
 }
 
-dxut::DXUTListBoxItem* dxut::CDXUTListBox::GetItem(int index) {
+dxut::DXUTListBoxItem* dxut::CDXUTListBox::GetItemImpl(int index) {
     return index < 0 || index >= m_Items.m_nSize ? nullptr : m_Items.m_pData[index];
 }
 
 // For a multi-select list, returns the next selected row after previous.
-int dxut::CDXUTListBox::GetSelectedIndex(int previous) {
+int dxut::CDXUTListBox::GetSelectedIndexImpl(int previous) {
     if (previous < -1) return -1;
     if (!IsMultiSelect()) return m_nSelected;
     for (int i = previous + 1; i < m_Items.m_nSize; ++i)
@@ -118,7 +118,7 @@ int dxut::CDXUTListBox::GetSelectedIndex(int previous) {
     return -1;
 }
 
-void dxut::CDXUTListBox::SelectItem(int index) {
+void dxut::CDXUTListBox::SelectItemImpl(int index) {
     if (!m_Items.m_nSize) return;
     const int old = m_nSelected;
     m_nSelected = index < 0 ? 0 : index;
@@ -316,7 +316,7 @@ void dxut::CDXUTListBox::Render(void* device, float elapsed) {
 }
 
 void InjectDxutListBoxHooks() {
-    RH_METHOD("CDXUTListBox::CDXUTListBox", 0x1008E680, &dxut::CDXUTListBox::Construct);
+    RH_METHOD("CDXUTListBox::CDXUTListBox", 0x1008E680, &dxut::CDXUTListBox::ConstructImpl);
     RH_METHOD("CDXUTListBox::~CDXUTListBox", 0x1008E740, &dxut::CDXUTListBox::Destruct);
     RH_METHOD("CDXUTListBox::ScalarDelete", 0x10090CE0, &dxut::CDXUTListBox::ScalarDelete);
     RH_METHOD("CDXUTListBox::OnInit", 0x1008E730, &dxut::CDXUTListBox::OnInit);
@@ -325,10 +325,10 @@ void InjectDxutListBoxHooks() {
     RH_METHOD("CDXUTListBox::HandleMouse", 0x1008A550, &dxut::CDXUTListBox::HandleMouse);
     RH_METHOD("CDXUTListBox::CanHaveFocus", 0x1008E710, &dxut::CDXUTListBox::CanHaveFocus);
     RH_METHOD("CDXUTListBox::UpdateRects", 0x10088570, &dxut::CDXUTListBox::UpdateRects);
-    RH_METHOD("CDXUTListBox::AddItem", 0x1008A0E0, &dxut::CDXUTListBox::AddItem);
-    RH_METHOD("CDXUTListBox::SetItemColumn", 0x100886F0, &dxut::CDXUTListBox::SetItemColumn);
-    RH_METHOD("CDXUTListBox::RemoveAllItems", 0x1008C0E0, &dxut::CDXUTListBox::RemoveAllItems);
-    RH_METHOD("CDXUTListBox::GetItem", 0x1008A2B0, &dxut::CDXUTListBox::GetItem);
-    RH_METHOD("CDXUTListBox::GetSelectedIndex", 0x10088760, &dxut::CDXUTListBox::GetSelectedIndex);
-    RH_METHOD("CDXUTListBox::SelectItem", 0x1008A2E0, &dxut::CDXUTListBox::SelectItem);
+    RH_METHOD("CDXUTListBox::AddItem", 0x1008A0E0, &dxut::CDXUTListBox::AddItemImpl);
+    RH_METHOD("CDXUTListBox::SetItemColumn", 0x100886F0, &dxut::CDXUTListBox::SetItemColumnImpl);
+    RH_METHOD("CDXUTListBox::RemoveAllItems", 0x1008C0E0, &dxut::CDXUTListBox::RemoveAllItemsImpl);
+    RH_METHOD("CDXUTListBox::GetItem", 0x1008A2B0, &dxut::CDXUTListBox::GetItemImpl);
+    RH_METHOD("CDXUTListBox::GetSelectedIndex", 0x10088760, &dxut::CDXUTListBox::GetSelectedIndexImpl);
+    RH_METHOD("CDXUTListBox::SelectItem", 0x1008A2E0, &dxut::CDXUTListBox::SelectItemImpl);
 }

@@ -4,6 +4,7 @@
 #include "CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include "../net/CDownloader.h"
 #include <cstring>
 
@@ -52,7 +53,7 @@ constexpr uintptr_t kAddScore = 0x100EC5F0;              // 0x0109 "ii"
 // ---- control modes ----
 
 // 0x1009FEC0: puts back the GTA code that Unk_1009FFE0 removed, after m_65 frames.
-void CGame::Unk_1009FEC0() {
+void CGame::Unk_1009FEC0Impl() {
     if (m_nCursorMode) return;
     int& delay = m_nControlDelay;
     if (delay) {
@@ -123,23 +124,23 @@ void CGame::Unk_1009FFE0(int mode, int b) {
 }
 
 // 0x100A0180: allocates the game text buffer and checks the gta_sa.exe version.
-void CGame::Unk_100A0180() {
-    G<void*>(0x10150084) = samp::Cdecl<void*>(0x100C71BA, 1, 0x201);   // crt::Calloc
-    samp::Cdecl<void>(0x100A6B60);
-    samp::Cdecl<void>(0x1009C1C0);
-    samp::Cdecl<void>(0x100A6B40);
-    if (!samp::Cdecl<int>(0x100A9E80)) {
+void CGame::Unk_100A0180Impl() {
+    G<void*>(0x10150084) = samp::crt::Calloc(1, 0x201);
+    gamehooks::orig::ClearHookState();
+    game::orig::InitPlayerContexts();
+    game::orig::ResetPlayerColors();
+    if (!gamehooks::orig::DetectGameVersion()) {
         MessageBoxA(nullptr, "I can't determine your GTA version.\r\nSA-MP only supports GTA:SA v1.0 USA/EU", "Version Error", MB_ICONEXCLAMATION);
         ExitProcess(1);
     }
 }
 
 // 0x100A01D0
-void CGame::Unk_100A01D0() {
-    samp::Cdecl<void>(0x100AA620);
-    samp::Cdecl<void>(0x100A5BC0);
-    samp::Cdecl<void>(0x100B1CC0);
-    samp::Cdecl<void>(0x1009C7F0);
+void CGame::Unk_100A01D0Impl() {
+    gamehooks::orig::ApplyGamePatches();
+    gamehooks::orig::InstallGameHooks();
+    game::orig::InitScriptThread();
+    game::orig::InitAnimTable();
     G<int>(0x00C8D4C0) = 8;
     G<uint8_t>(0x00BA6831) = 1;
     G<uint8_t>(0x00BA67A4) = 0;
@@ -154,22 +155,22 @@ int CGame::Unk_100A0220() { return G<uint8_t>(0x00BA6831) == 0; }
 // ---- models ----
 
 // 0x100A0230
-void CGame::RequestModel(int model, int) { ScriptCommand(kRequestModel, model); }
+void CGame::RequestModelImpl(int model, int) { ScriptCommand(kRequestModel, model); }
 // 0x100A0250
-void CGame::LoadRequestedModels() { ScriptCommand(kLoadRequestedModels); }
+void CGame::LoadRequestedModelsImpl() { ScriptCommand(kLoadRequestedModels); }
 
 // 0x100A0260: a model outside 0..20000 counts as loaded.
-int CGame::IsModelLoaded(int model) {
+int CGame::IsModelLoadedImpl(int model) {
     if (model > 20000 || model < 0) return 1;
     return ScriptCommand(kHasModelLoaded, model);
 }
 
 // 0x100A0290: negative ids are CDownloader models.
-void CGame::ReleaseModel(int model, bool deletable) {
+void CGame::ReleaseModelImpl(int model, bool deletable) {
     if (model < 0) {
-        auto* dl = samp::Var<void*>(samp::addr::pDownloader);
-        if (dl && samp::Thiscall<bool>(0x1000CE10, dl, model) && !samp::Cdecl<bool>(0x100B34A0, model))
-            samp::Thiscall<void>(0x1000CE90, samp::Var<void*>(samp::addr::pDownloader), model);
+        CDownloader* dl = samp::Var<CDownloader*>(samp::addr::pDownloader);
+        if (dl && dl->IsCustomModel(model) && !game::orig::IsObjectModelUsed(model))
+            samp::Var<CDownloader*>(samp::addr::pDownloader)->Unk_1000CE90(model);
         return;
     }
     if (model >= 20000) return;
@@ -204,7 +205,7 @@ void CGame::SetWorldTime(int hour, int minute) {
 }
 
 // 0x100A03D0
-void CGame::GetWorldTime(uint8_t* hour, uint8_t* minute) {
+void CGame::GetWorldTimeImpl(uint8_t* hour, uint8_t* minute) {
     *minute = G<uint8_t>(0x00B70152);
     *hour = G<uint8_t>(0x00B70153);
 }
@@ -239,7 +240,7 @@ int CGame::Unk_100A0480() { return G<uint8_t>(0x00BA6794) != 0; }
 void CGame::Unk_100A0490() { G<uint8_t>(0x00BA6794) = 1; }
 
 // 0x100A04A0
-void CGame::Unk_100A04A0(int v) {
+void CGame::Unk_100A04A0Impl(int v) {
     m_nFpsLimit = v;
     UnprotectMemory(0xC1704C, 4);
     G<int>(0x00C1704C) = 200;
@@ -268,12 +269,12 @@ void CGame::Unk_100A0580(const char* v) {
 void CGame::Unk_100A05B0(int v) { G<uint8_t>(0x00BAA3FB) = v == 0; }
 
 // 0x100A05D0: CMessages::AddBigMessage (styles below 200).
-void CGame::DisplayGameText(const char* text, int time, int style) {
+void CGame::DisplayGameTextImpl(const char* text, int time, int style) {
     if (style > 200) return;
     ScriptCommand(0x100EC6CC);   // 0x00BE clear_prints
     char* buf = G<char*>(0x10150084);
     *reinterpret_cast<int*>(buf) = 0;
-    samp::Cdecl<void>(0x100C8030, G<char*>(0x10150084), text, 0x200);   // strncpy
+    samp::crt::StrNCpy(G<char*>(0x10150084), text, 0x200);
     samp::Cdecl<void>(0x69F2B0, G<char*>(0x10150084), time, style);
 }
 
@@ -316,7 +317,7 @@ uint8_t CGame::Unk_100A07B0() {
 
 // 0x100A07D0: draw distance (0x1011396C): 1250; 400 in an interior; otherwise 1250 − 2·z, but at least 700.
 void CGame::Unk_100A07D0() {
-    CPedGta* ped = samp::Cdecl<CPedGta*>(0x100B33D0);
+    CPedGta* ped = game::orig::FindPlayerPedGta();
     float& dist = G<float>(0x1011396C);
     if (!ped) {
         dist = 1250.0f;
@@ -335,7 +336,7 @@ void CGame::Unk_100A07D0() {
 }
 
 // 0x100A0840
-void CGame::Unk_100A0840(int v) { ScriptCommand(kAddScore, 0, v); }
+void CGame::Unk_100A0840Impl(int v) { ScriptCommand(kAddScore, 0, v); }
 // 0x100A0860
 int CGame::GetLocalMoney() { return G<int>(0x00B7CE50); }
 
@@ -344,7 +345,7 @@ int CGame::GetLocalMoney() { return G<int>(0x00B7CE50); }
 // 0x100A0AC0: a pickup (0x0213). An unknown model is replaced with 18631. *gtaId is the index in GTA's pickup pool.
 int CGame::CreatePickup(int model, int type, float x, float y, float z, int* gtaId) {
     bool load = true;
-    if (!samp::Stdcall<int>(0x100B3CE0, model)) model = 18631;
+    if (!game::orig::IsValidModel(model)) model = 18631;
     else if (model > 20000 || model < 0) load = false;
     if (load && !ScriptCommand(kHasModelLoaded, model)) {
         ScriptCommand(kRequestModel, model);
@@ -424,13 +425,13 @@ void CGame::Unk_100A0D30(int show) {
 void CGame::Unk_100A0DF0(int v) { ScriptCommand(0x100EC71C, static_cast<int>(static_cast<uint8_t>(v))); }   // 0x09BA
 
 // 0x100A0E10
-void CGame::Unk_100A0E10(int v) {
+void CGame::Unk_100A0E10Impl(int v) {
     UnprotectMemory(0xA4A474, 4);
     G<int>(0xA4A474) = static_cast<uint8_t>(v);
 }
 
 // 0x100A0E30: clears the flags of all GTA's entrances and exits.
-void CGame::Unk_100A0E30() {
+void CGame::Unk_100A0E30Impl() {
     CPoolGta* pool = G<CPoolGta*>(0x96A7D8);
     auto* objects = static_cast<CEntryExitGta*>(pool->objects);
     int n = pool->size;
@@ -440,12 +441,12 @@ void CGame::Unk_100A0E30() {
 // 0x100A0E80
 void CGame::Unk_100A0E80(int v) { samp::Cdecl<void>(0x5B8700, v); }
 // 0x100A0EA0
-uint32_t CGame::GetStreamingMemUsed() { return G<uint32_t>(0x8E4CB4); }
+uint32_t CGame::GetStreamingMemUsedImpl() { return G<uint32_t>(0x8E4CB4); }
 // 0x100A0EB0
-uint32_t CGame::GetStreamingMemTotal() { return G<uint32_t>(0x8A5A80); }
+uint32_t CGame::GetStreamingMemTotalImpl() { return G<uint32_t>(0x8A5A80); }
 
 // 0x100A0EC0: loaded vehicle models (table 0x8E6C10, stride 0x14).
-uint32_t CGame::GetLoadedVehicleModelCount() {
+uint32_t CGame::GetLoadedVehicleModelCountImpl() {
     uint32_t n = 0;
     for (uintptr_t p = 0x8E6C10; p != 0x8E7C8C; p += 0x14)
         if (G<int>(p)) ++n;
@@ -453,7 +454,7 @@ uint32_t CGame::GetLoadedVehicleModelCount() {
 }
 
 // 0x100A1020
-void CGame::Unk_100A1020(int v) {
+void CGame::Unk_100A1020Impl(int v) {
     if (m_bClockFrozen) return;
     G<int>(0x00B7CB84) = v & 0x3FFFFFFF;
     G<uint8_t>(0x101503F4) = 1;
@@ -461,7 +462,7 @@ void CGame::Unk_100A1020(int v) {
 // 0x100A1040
 int CGame::Unk_100A1040() { return G<int>(0x00B7CB84); }
 // 0x100A1050
-int CGame::GetRwObjectCount() { return G<int>(0x00B71804); }
+int CGame::GetRwObjectCountImpl() { return G<int>(0x00B71804); }
 // 0x100A1450
 void CGame::Unk_100A1450(int v) { samp::Cdecl<void>(0x5B4E60, v, 0); }
 // 0x100A1470
@@ -470,7 +471,7 @@ void CGame::Unk_100A1470(int v) { samp::Cdecl<void>(0x5B4B40, v); }
 int CGame::Unk_100A1490() { return G<uint8_t>(0x00BA6818) != 0; }
 
 // 0x100A14A0: writes "ret" at 0x60DC50 and "ret 8" at 0x60E530.
-void CGame::Unk_100A14A0() {
+void CGame::Unk_100A14A0Impl() {
     UnprotectMemory(0x60DC50, 1);
     UnprotectMemory(0x60E530, 3);
     G<uint8_t>(0x60DC50) = 0xC3;
@@ -504,7 +505,7 @@ void RecreateCheckpointMarker(int& marker, VECTOR& pos) {
 }
 
 // 0x100A16B0: the checkpoint; it is shown in CGame::Unk_100A17F0.
-void CGame::SetCheckpoint(VECTOR* pos, VECTOR* size) {
+void CGame::SetCheckpointImpl(VECTOR* pos, VECTOR* size) {
     m_checkpointPos = *pos;
     m_checkpointSize = *size;
     int& marker = m_nCheckpointMarker;
@@ -533,7 +534,7 @@ void CGame::Unk_100A1990() {
 }
 
 // 0x100A19D0
-void CGame::SetRaceCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size) {
+void CGame::SetRaceCheckpointImpl(uint8_t type, VECTOR* pos, VECTOR* next, float size) {
     m_raceCheckpointPos = *pos;
     m_raceCheckpointNext = *next;
     m_fRaceCheckpointSize = size;
@@ -551,16 +552,16 @@ int CGame::GetRadioStation() {
 }
 
 // 0x100A1B10 / 0x100A1B30 — AudioEngine (0xB6BC90).
-void CGame::Unk_100A1B10(int v) {
+void CAudio::StartRadioImpl(int v) {
     samp::Thiscall<void>(0x507DC0, reinterpret_cast<void*>(0xB6BC90), v, 0);
     NoTailCall();
 }
-void CGame::Unk_100A1B30() {
+void CAudio::StopRadioImpl() {
     samp::Thiscall<void>(0x506F70, reinterpret_cast<void*>(0xB6BC90), 0, 0);
     NoTailCall();
 }
 // 0x100A1B50
-float CGame::Unk_100A1B50() { return G<float>(0xB5FCC8); }
+float CAudio::GetRadioVolumeImpl() { return G<float>(0xB5FCC8); }
 
 // ---- CAudio (+0 mission sound state, +4 flag) ----
 
@@ -574,17 +575,17 @@ void CAudio::Unk_100A1AA0() {
     }
 }
 
-// 0x100A1B60 / 0x100A1B70 — AERadioTrackManager (0x8AC15C).
-void CAudio::StopRadio() {
+// 0x100A1B60 / 0x100A1B70 — AEAmbienceTrackManager (0x8AC15C).
+void CAudio::StopOutdoorAmbienceTrack() {
     samp::Thiscall<void>(0x4D6D60, reinterpret_cast<void*>(0x8AC15C));
     NoTailCall();
 }
-void CAudio::PlayRadioEvent(int v) {
+void CAudio::SetOutdoorAmbienceTrack(int v) {
     samp::Thiscall<void>(0x4D6D50, reinterpret_cast<void*>(0x8AC15C), v);
     NoTailCall();
 }
 
-// 0x100A1B90: 0: stop, 1: flag, <1000: radio event, <2000: sound at a point (0x018C), otherwise a mission sound (0x03CF/0x03D7).
+// 0x100A1B90: 0: stop, 1: flag, <1000: ambience track, <2000: sound at a point (0x018C), otherwise a mission sound (0x03CF/0x03D7).
 void CAudio::PlaySound(int sound, float x, float y, float z) {
     int& state = m_nState;
     if (!sound) {
@@ -592,7 +593,7 @@ void CAudio::PlaySound(int sound, float x, float y, float z) {
             ScriptCommand(0x100EC9F0, 1);
             state = 0;
         }
-        StopRadio();
+        StopOutdoorAmbienceTrack();
         m_bPlaying = 0;
         return;
     }
@@ -601,7 +602,7 @@ void CAudio::PlaySound(int sound, float x, float y, float z) {
         return;
     }
     if (sound < 1000) {
-        PlayRadioEvent(sound);
+        SetOutdoorAmbienceTrack(sound);
         return;
     }
     if (sound < 2000) {
@@ -618,26 +619,26 @@ void CAudio::PlaySound(int sound, float x, float y, float z) {
 uint8_t CAudio::Unk_100A1C70() { return m_bPlaying; }
 
 void InjectGameWorldHooks() {
-    RH_METHOD("CGame::Unk_1009FEC0",             0x1009FEC0, &CGame::Unk_1009FEC0);
+    RH_METHOD("CGame::Unk_1009FEC0",             0x1009FEC0, &CGame::Unk_1009FEC0Impl);
     RH_METHOD("CGame::Unk_1009FFE0",             0x1009FFE0, &CGame::Unk_1009FFE0);
-    RH_METHOD("CGame::Unk_100A0180",             0x100A0180, &CGame::Unk_100A0180);
-    RH_METHOD("CGame::Unk_100A01D0",             0x100A01D0, &CGame::Unk_100A01D0);
+    RH_METHOD("CGame::Unk_100A0180",             0x100A0180, &CGame::Unk_100A0180Impl);
+    RH_METHOD("CGame::Unk_100A01D0",             0x100A01D0, &CGame::Unk_100A01D0Impl);
     RH_METHOD("CGame::Unk_100A0210",             0x100A0210, &CGame::Unk_100A0210);
     RH_METHOD("CGame::Unk_100A0220",             0x100A0220, &CGame::Unk_100A0220);
-    RH_METHOD("CGame::RequestModel",             0x100A0230, &CGame::RequestModel);
-    RH_METHOD("CGame::LoadRequestedModels",      0x100A0250, &CGame::LoadRequestedModels);
-    RH_METHOD("CGame::IsModelLoaded",            0x100A0260, &CGame::IsModelLoaded);
-    RH_METHOD("CGame::ReleaseModel",             0x100A0290, &CGame::ReleaseModel);
+    RH_METHOD("CGame::RequestModel",             0x100A0230, &CGame::RequestModelImpl);
+    RH_METHOD("CGame::LoadRequestedModels",      0x100A0250, &CGame::LoadRequestedModelsImpl);
+    RH_METHOD("CGame::IsModelLoaded",            0x100A0260, &CGame::IsModelLoadedImpl);
+    RH_METHOD("CGame::ReleaseModel",             0x100A0290, &CGame::ReleaseModelImpl);
     RH_METHOD("CGame::LoadModelNow",             0x100A0320, &CGame::LoadModelNow);
     RH_METHOD("CGame::SetWorldTime",             0x100A03A0, &CGame::SetWorldTime);
-    RH_METHOD("CGame::GetWorldTime",             0x100A03D0, &CGame::GetWorldTime);
+    RH_METHOD("CGame::GetWorldTime",             0x100A03D0, &CGame::GetWorldTimeImpl);
     RH_METHOD("CGame::SetClockFrozen",           0x100A03F0, &CGame::SetClockFrozen);
     RH_METHOD("CGame::Unk_100A0430",             0x100A0430, &CGame::Unk_100A0430);
     RH_METHOD("CGame::GetWeather",               0x100A0450, &CGame::GetWeather);
     RH_METHOD("CGame::Unk_100A0460",             0x100A0460, &CGame::Unk_100A0460);
     RH_METHOD("CGame::Unk_100A0480",             0x100A0480, &CGame::Unk_100A0480);
     RH_METHOD("CGame::Unk_100A0490",             0x100A0490, &CGame::Unk_100A0490);
-    RH_METHOD("CGame::Unk_100A04A0",             0x100A04A0, &CGame::Unk_100A04A0);
+    RH_METHOD("CGame::Unk_100A04A0",             0x100A04A0, &CGame::Unk_100A04A0Impl);
     RH_METHOD("CGame::Unk_100A04D0",             0x100A04D0, &CGame::Unk_100A04D0);
     RH_METHOD("CGame::Unk_100A0500",             0x100A0500, &CGame::Unk_100A0500);
     RH_METHOD("CGame::Unk_100A0510",             0x100A0510, &CGame::Unk_100A0510);
@@ -645,13 +646,13 @@ void InjectGameWorldHooks() {
     RH_METHOD("CGame::Unk_100A0560",             0x100A0560, &CGame::Unk_100A0560);
     RH_METHOD("CGame::Unk_100A0580",             0x100A0580, &CGame::Unk_100A0580);
     RH_METHOD("CGame::Unk_100A05B0",             0x100A05B0, &CGame::Unk_100A05B0);
-    RH_METHOD("CGame::DisplayGameText",          0x100A05D0, &CGame::DisplayGameText);
+    RH_METHOD("CGame::DisplayGameText",          0x100A05D0, &CGame::DisplayGameTextImpl);
     RH_METHOD("CGame::Unk_100A0630",             0x100A0630, &CGame::Unk_100A0630);
     RH_METHOD("CGame::CreateRadarMarkerIcon",    0x100A0660, &CGame::CreateRadarMarkerIcon);
     RH_METHOD("CGame::DisableMarker",            0x100A0790, &CGame::DisableMarker);
     RH_METHOD("CGame::Unk_100A07B0",             0x100A07B0, &CGame::Unk_100A07B0);
     RH_METHOD("CGame::Unk_100A07D0",             0x100A07D0, &CGame::Unk_100A07D0);
-    RH_METHOD("CGame::Unk_100A0840",             0x100A0840, &CGame::Unk_100A0840);
+    RH_METHOD("CGame::Unk_100A0840",             0x100A0840, &CGame::Unk_100A0840Impl);
     RH_METHOD("CGame::GetLocalMoney",            0x100A0860, &CGame::GetLocalMoney);
     RH_METHOD("CGame::CreatePickup",             0x100A0AC0, &CGame::CreatePickup);
     RH_METHOD("CGame::CreateWeaponPickup",       0x100A0BA0, &CGame::CreateWeaponPickup);
@@ -664,31 +665,31 @@ void InjectGameWorldHooks() {
     RH_METHOD("CGame::DrawGangZone",             0x100A0D10, &CGame::DrawGangZone);
     RH_METHOD("CGame::Unk_100A0D30",             0x100A0D30, &CGame::Unk_100A0D30);
     RH_METHOD("CGame::Unk_100A0DF0",             0x100A0DF0, &CGame::Unk_100A0DF0);
-    RH_METHOD("CGame::Unk_100A0E10",             0x100A0E10, &CGame::Unk_100A0E10);
-    RH_METHOD("CGame::Unk_100A0E30",             0x100A0E30, &CGame::Unk_100A0E30);
+    RH_METHOD("CGame::Unk_100A0E10",             0x100A0E10, &CGame::Unk_100A0E10Impl);
+    RH_METHOD("CGame::Unk_100A0E30",             0x100A0E30, &CGame::Unk_100A0E30Impl);
     RH_METHOD("CGame::Unk_100A0E80",             0x100A0E80, &CGame::Unk_100A0E80);
-    RH_METHOD("CGame::GetStreamingMemUsed",      0x100A0EA0, &CGame::GetStreamingMemUsed);
-    RH_METHOD("CGame::GetStreamingMemTotal",     0x100A0EB0, &CGame::GetStreamingMemTotal);
-    RH_METHOD("CGame::GetLoadedVehicleModelCount", 0x100A0EC0, &CGame::GetLoadedVehicleModelCount);
-    RH_METHOD("CGame::Unk_100A1020",             0x100A1020, &CGame::Unk_100A1020);
+    RH_METHOD("CGame::GetStreamingMemUsed",      0x100A0EA0, &CGame::GetStreamingMemUsedImpl);
+    RH_METHOD("CGame::GetStreamingMemTotal",     0x100A0EB0, &CGame::GetStreamingMemTotalImpl);
+    RH_METHOD("CGame::GetLoadedVehicleModelCount", 0x100A0EC0, &CGame::GetLoadedVehicleModelCountImpl);
+    RH_METHOD("CGame::Unk_100A1020",             0x100A1020, &CGame::Unk_100A1020Impl);
     RH_METHOD("CGame::Unk_100A1040",             0x100A1040, &CGame::Unk_100A1040);
-    RH_METHOD("CGame::GetRwObjectCount",         0x100A1050, &CGame::GetRwObjectCount);
+    RH_METHOD("CGame::GetRwObjectCount",         0x100A1050, &CGame::GetRwObjectCountImpl);
     RH_METHOD("CGame::Unk_100A1450",             0x100A1450, &CGame::Unk_100A1450);
     RH_METHOD("CGame::Unk_100A1470",             0x100A1470, &CGame::Unk_100A1470);
     RH_METHOD("CGame::Unk_100A1490",             0x100A1490, &CGame::Unk_100A1490);
-    RH_METHOD("CGame::Unk_100A14A0",             0x100A14A0, &CGame::Unk_100A14A0);
+    RH_METHOD("CGame::Unk_100A14A0",             0x100A14A0, &CGame::Unk_100A14A0Impl);
     RH_METHOD("CGame::Unk_100A1680",             0x100A1680, &CGame::Unk_100A1680);
-    RH_METHOD("CGame::SetCheckpoint",            0x100A16B0, &CGame::SetCheckpoint);
+    RH_METHOD("CGame::SetCheckpoint",            0x100A16B0, &CGame::SetCheckpointImpl);
     RH_METHOD("CGame::CreateRaceCheckpoint",     0x100A1770, &CGame::CreateRaceCheckpoint);
     RH_METHOD("CGame::Unk_100A1990",             0x100A1990, &CGame::Unk_100A1990);
-    RH_METHOD("CGame::SetRaceCheckpoint",        0x100A19D0, &CGame::SetRaceCheckpoint);
+    RH_METHOD("CGame::SetRaceCheckpoint",        0x100A19D0, &CGame::SetRaceCheckpointImpl);
     RH_METHOD("CGame::GetRadioStation",          0x100A1AE0, &CGame::GetRadioStation);
-    RH_METHOD("CGame::Unk_100A1B10",             0x100A1B10, &CGame::Unk_100A1B10);
-    RH_METHOD("CGame::Unk_100A1B30",             0x100A1B30, &CGame::Unk_100A1B30);
-    RH_METHOD("CGame::Unk_100A1B50",             0x100A1B50, &CGame::Unk_100A1B50);
+    RH_METHOD("CAudio::StartRadio",              0x100A1B10, &CAudio::StartRadioImpl);
+    RH_METHOD("CAudio::StopRadio",               0x100A1B30, &CAudio::StopRadioImpl);
+    RH_METHOD("CAudio::GetRadioVolume",          0x100A1B50, &CAudio::GetRadioVolumeImpl);
     RH_METHOD("CAudio::Unk_100A1AA0",            0x100A1AA0, &CAudio::Unk_100A1AA0);
-    RH_METHOD("CAudio::StopRadio",               0x100A1B60, &CAudio::StopRadio);
-    RH_METHOD("CAudio::PlayRadioEvent",          0x100A1B70, &CAudio::PlayRadioEvent);
+    RH_METHOD("CAudio::StopOutdoorAmbienceTrack",0x100A1B60, &CAudio::StopOutdoorAmbienceTrack);
+    RH_METHOD("CAudio::SetOutdoorAmbienceTrack", 0x100A1B70, &CAudio::SetOutdoorAmbienceTrack);
     RH_METHOD("CAudio::PlaySound",               0x100A1B90, &CAudio::PlaySound);
     RH_METHOD("CAudio::Unk_100A1C70",            0x100A1C70, &CAudio::Unk_100A1C70);
 }

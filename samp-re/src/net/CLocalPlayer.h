@@ -111,30 +111,39 @@ public:
     void    ResetAllSyncAttributes();                     // 0x10002E70
     void    ProcessHeadTracking();                        // 0x10002F80
     void    ApplySpecialAction(uint8_t action);           // 0x100030C0
-    void    UpdateSurfing();                              // 0x10003460
+    void UpdateSurfing() { samp::Thiscall<void>(0x10003460, this); }
     void    ProcessSurfing();                             // 0x10003600
     uint32_t GetSendRate();                               // 0x100039F0
-    void    SetColor(uint32_t color);                     // 0x10003D50
-    uint32_t GetColorAsARGB();                            // 0x10003DA0
+    void SetColor(uint32_t color) { samp::Thiscall<void>(0x10003D50, this, color); }
+    uint32_t GetColorAsARGB() { return samp::Thiscall<uint32_t>(0x10003DA0, this); }
     void    CheckWorldBounds();                           // 0x10003DD0
     void    CheckWorldBoundsInCar();                      // 0x10003E30
-    void    SpectateVehicle(uint16_t id);                 // 0x10004080
-    void    SpectatePlayer(uint16_t id);                  // 0x100040D0
+    void SpectateVehicle(uint16_t id) { samp::Thiscall<void>(0x10004080, this, id); }
+    void SpectatePlayer(uint16_t id) { samp::Thiscall<void>(0x100040D0, this, id); }
     bool    GetCameraTargets(uint16_t* out);              // 0x10004290 object, vehicle, player, actor
     void    ProcessCameraTarget();                        // 0x10004550 RPC 168
     void    DrawCameraTargetLabels();                     // 0x100046A0 (debug)
     void    SetInterior(uint8_t interior);                // 0x10005780 RPC 118
     void    SendCommand(const char* cmd);                 // 0x10005820 RPC 50
-    void    SendEnterVehicleNotification(uint16_t vehId, int passenger); // 0x100058E0 RPC 26
-    void    SendExitVehicleNotification(uint16_t vehId);  // 0x10005A00 RPC 154
+    void SendEnterVehicleNotification(uint16_t vehId, int passenger) { samp::Thiscall<void>(0x100058E0, this, vehId, passenger); }   // RPC 26
+    void SendExitVehicleNotification(uint16_t vehId) { samp::Thiscall<void>(0x10005A00, this, vehId); }   // RPC 154
     void    UpdateVehicleDamage(uint16_t vehId);          // 0x10005BE0 RPC 106
     void    ProcessSpectating();                          // 0x10006320 ID_SPECTATOR_SYNC
-    void    SendTakeDamage(uint16_t playerId, float damage, int weapon, int bodyPart);  // 0x10006670 RPC 115
-    void    SendGiveDamage(uint16_t playerId, float damage, int weapon, int bodyPart);  // 0x10006780 RPC 115
-    void    SendGiveActorDamage(uint16_t actorId, float damage, int weapon, int bodyPart); // 0x10006890 RPC 177
+    // RPC 115
+    void SendTakeDamage(uint16_t playerId, float damage, int weapon, int bodyPart) {
+        samp::Thiscall<void>(0x10006670, this, playerId, damage, weapon, bodyPart);
+    }
+    // RPC 115
+    void SendGiveDamage(uint16_t playerId, float damage, int weapon, int bodyPart) {
+        samp::Thiscall<void>(0x10006780, this, playerId, damage, weapon, bodyPart);
+    }
+    // RPC 177
+    void SendGiveActorDamage(uint16_t actorId, float damage, int weapon, int bodyPart) {
+        samp::Thiscall<void>(0x10006890, this, actorId, damage, weapon, bodyPart);
+    }
     bool    ProcessUnoccupiedSync(uint16_t vehId, CVehicle* veh); // 0x10006BD0
     void    ProcessEnterNearestVehicle();                 // 0x10006DA0
-    void    ResetSurfing();                               // 0x1000E0E0
+    void ResetSurfing() { samp::Thiscall<void>(0x1000E0E0, this); }
 
     // old names that the code still uses
     void Unk_10002E70()        { ResetAllSyncAttributes(); }
@@ -151,6 +160,20 @@ public:
 
     static void InjectHooks();
     static void InjectMiscHooks();
+    CPlayerPed* GetPlayerPed() { return samp::Thiscall<CPlayerPed*>(0x10002D50, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void UpdateSurfingImpl();
+    void SetColorImpl(uint32_t color);
+    uint32_t GetColorAsARGBImpl();
+    void SpectateVehicleImpl(uint16_t id);
+    void SpectatePlayerImpl(uint16_t id);
+    void SendEnterVehicleNotificationImpl(uint16_t vehId, int passenger);
+    void SendExitVehicleNotificationImpl(uint16_t vehId);
+    void SendTakeDamageImpl(uint16_t playerId, float damage, int weapon, int bodyPart);
+    void SendGiveDamageImpl(uint16_t playerId, float damage, int weapon, int bodyPart);
+    void SendGiveActorDamageImpl(uint16_t actorId, float damage, int weapon, int bodyPart);
+    void ResetSurfingImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CLocalPlayer, m_incarData, 0x004);

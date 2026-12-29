@@ -63,7 +63,10 @@ public:
     NetGamePools* m_pPools;                     // +0x3DE [v]
 
     // --- startup and shutdown ---
-    CNetGame* Construct(const char* host, int port, const char* nick, const char* pass); // 0x1000B5F0 (ctor)
+    // (ctor)
+    CNetGame* Construct(const char* host, int port, const char* nick, const char* pass) {
+        return samp::Thiscall<CNetGame*>(0x1000B5F0, this, host, port, nick, pass);
+    }
     void      Destruct();                                                                // 0x10009510 (dtor)
     void InitPools();                    // 0x100081D0
 
@@ -104,8 +107,7 @@ public:
     void SwitchNametagStatus();          // 0x10008B20 (/nametagstatus)
     void RequestScoresAndPings();        // 0x10008BA0 RPC 155 at most every 3 s
 
-    CPlayerPool* GetPlayerPool() { return m_pPools->m_pPlayer; }
-    CMenuPool*   GetMenuPool();      // 0x10008180
+    CMenuPool* GetMenuPool() { return samp::Thiscall<CMenuPool*>(0x10008180, this); }
 
     // --- sync handlers (CNetGameSync.cpp) ---
     void Packet_PlayerSync(raknet::Packet* p);      // 0x1000A3E0  ID 207
@@ -120,6 +122,14 @@ public:
     static void InjectHooks();
     static void InjectSyncHooks();
 
+    CPlayerPool* GetPlayerPool() { return samp::Thiscall<CPlayerPool*>(0x10001160, this); }
+    CVehiclePool* GetVehiclePool() { return samp::Thiscall<CVehiclePool*>(0x10001170, this); }
+    CObjectPool* GetObjectPool() { return samp::Thiscall<CObjectPool*>(0x10002DF0, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CMenuPool* GetMenuPoolImpl();
+    CNetGame* ConstructImpl(const char* host, int port, const char* nick, const char* pass);
+    int GetTime() { return samp::Thiscall<int>(0x10008570, this); }   // RakNet::GetTime
 private:
     void RecreatePool(const PoolDesc& d, bool destroyOld);
     void DestroyPool(const PoolDesc& d);

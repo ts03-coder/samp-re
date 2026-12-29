@@ -5,9 +5,10 @@
 #include <cstring>
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
+#include "../core/D3DX.h"
 #include "DXUT.h"
 
-dxut::CDXUTDialogResourceManager* dxut::CDXUTDialogResourceManager::Construct() {
+dxut::CDXUTDialogResourceManager* dxut::CDXUTDialogResourceManager::ConstructImpl() {
     m_TextureCache = {};
     m_FontCache = {};
     m_pd3dDevice = nullptr;
@@ -16,18 +17,18 @@ dxut::CDXUTDialogResourceManager* dxut::CDXUTDialogResourceManager::Construct() 
     return this;
 }
 
-long dxut::CDXUTDialogResourceManager::OnCreateDevice(void* device) {
+long dxut::CDXUTDialogResourceManager::OnCreateDeviceImpl(void* device) {
     m_pd3dDevice = device;
     for (int i = 0; i < m_FontCache.m_nSize; ++i)
         if (const long hr = CreateFont_(i); hr < 0) return hr;
     for (int i = 0; i < m_TextureCache.m_nSize; ++i)
         if (const long hr = CreateTexture(i); hr < 0) return hr;
-    if (const long hr = samp::Stdcall<long>(0x100C6504, device, &m_pSprite); hr < 0) return hr;   // D3DXCreateSprite
-    samp::Cdecl<void>(0x100852D0);   // CDXUTIMEEditBox::StaticOnCreateDevice
+    if (const long hr = d3dx::CreateSprite(device, &m_pSprite); hr < 0) return hr;
+    dxut::CDXUTIMEEditBox::StaticOnCreateDevice();
     return S_OK;
 }
 
-long dxut::CDXUTDialogResourceManager::OnResetDevice() {
+long dxut::CDXUTDialogResourceManager::OnResetDeviceImpl() {
     for (int i = 0; i < m_FontCache.m_nSize; ++i)
         if (void* font = m_FontCache.m_pData[i]->pFont) ComCall<long, 0x44>(font);
     if (m_pSprite) ComCall<long, 0x34>(m_pSprite);
@@ -35,7 +36,7 @@ long dxut::CDXUTDialogResourceManager::OnResetDevice() {
     return S_OK;
 }
 
-void dxut::CDXUTDialogResourceManager::OnLostDevice() {
+void dxut::CDXUTDialogResourceManager::OnLostDeviceImpl() {
     for (int i = 0; i < m_FontCache.m_nSize; ++i)
         if (void* font = m_FontCache.m_pData[i]->pFont) ComCall<long, 0x40>(font);
     if (m_pSprite) ComCall<long, 0x30>(m_pSprite);
@@ -82,7 +83,7 @@ long dxut::CDXUTDialogResourceManager::CreateFont_(unsigned index) {
         ComCall<unsigned long, 0x08>(node->pFont);
         node->pFont = nullptr;
     }
-    samp::Stdcall<long>(0x100C650A, m_pd3dDevice, node->nHeight, 0, node->nWeight, 1, 0, 1, 0, 0, 0,   // D3DXCreateFontA
+    d3dx::CreateD3DXFont(m_pd3dDevice, node->nHeight, 0, node->nWeight, 1, 0, 1, 0, 0, 0,
                         static_cast<const char*>(node->strFace), &node->pFont);
     auto* proxy = static_cast<uintptr_t*>(samp::crt::New(8));
     if (proxy) proxy[0] = samp::VA(0x100EA3B8);
@@ -98,10 +99,11 @@ long dxut::CDXUTDialogResourceManager::CreateTexture(unsigned index) {
     DXUTTextureNode* node = m_TextureCache.m_pData[index];
     if (!node->strFilename[0]) return S_OK;
     char path[0x104];
-    long hr = samp::Cdecl<long>(0x10097120, &path[0], 0x104, static_cast<const char*>(node->strFilename));   // DXUTFindDXSDKMediaFileCch
+    long hr = dxut::DXUTFindDXSDKMediaFileCch(&path[0], 0x104, static_cast<const char*>(node->strFilename));
     if (hr < 0) return hr;
     unsigned info[7];   // D3DXIMAGE_INFO: width, height, …
-    hr = samp::Stdcall<long>(0x100C651C, m_pd3dDevice, &path[0], -1, -1, -1, 0, 0, 1, -1, -1, 0, &info[0], 0, &node->pTexture);   // D3DXCreateTextureFromFileExA
+    hr = d3dx::CreateTextureFromFileEx(m_pd3dDevice, &path[0], d3dx::kDefault, d3dx::kDefault, d3dx::kDefault, 0, 0, 1,
+                                       d3dx::kDefault, d3dx::kDefault, 0, &info[0], nullptr, &node->pTexture);
     if (hr < 0) return hr;
     node->dwWidth = info[0];
     node->dwHeight = info[1];
@@ -132,10 +134,10 @@ void InjectDxutResourceManagerHooks() {
     RH_METHOD("LocaleArray::SetSizeInternal", 0x10086670, &dxut::LocaleArray::SetSizeInternal);
     RH_METHOD("LocaleArray::SetSize", 0x10089510, &dxut::LocaleArray::SetSize);
     RH_METHOD("LocaleArray::Add", 0x10089520, &dxut::LocaleArray::Add);
-    RH_METHOD("CDXUTDialogResourceManager::CDXUTDialogResourceManager", 0x1008C5F0, &dxut::CDXUTDialogResourceManager::Construct);
-    RH_METHOD("CDXUTDialogResourceManager::OnCreateDevice", 0x1008C6D0, &dxut::CDXUTDialogResourceManager::OnCreateDevice);
-    RH_METHOD("CDXUTDialogResourceManager::OnResetDevice", 0x10086870, &dxut::CDXUTDialogResourceManager::OnResetDevice);
-    RH_METHOD("CDXUTDialogResourceManager::OnLostDevice", 0x100868D0, &dxut::CDXUTDialogResourceManager::OnLostDevice);
+    RH_METHOD("CDXUTDialogResourceManager::CDXUTDialogResourceManager", 0x1008C5F0, &dxut::CDXUTDialogResourceManager::ConstructImpl);
+    RH_METHOD("CDXUTDialogResourceManager::OnCreateDevice", 0x1008C6D0, &dxut::CDXUTDialogResourceManager::OnCreateDeviceImpl);
+    RH_METHOD("CDXUTDialogResourceManager::OnResetDevice", 0x10086870, &dxut::CDXUTDialogResourceManager::OnResetDeviceImpl);
+    RH_METHOD("CDXUTDialogResourceManager::OnLostDevice", 0x100868D0, &dxut::CDXUTDialogResourceManager::OnLostDeviceImpl);
     RH_METHOD("CDXUTDialogResourceManager::AddFont", 0x1008C760, &dxut::CDXUTDialogResourceManager::AddFont);
     RH_METHOD("CDXUTDialogResourceManager::AddTexture", 0x10089640, &dxut::CDXUTDialogResourceManager::AddTexture);
     RH_METHOD("CDXUTDialogResourceManager::CreateFont", 0x1008BFE0, &dxut::CDXUTDialogResourceManager::CreateFont_);

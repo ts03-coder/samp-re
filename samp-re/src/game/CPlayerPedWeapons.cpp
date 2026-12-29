@@ -1,6 +1,7 @@
 // CPlayerPed: bullet hit data, pad keys (SetKeys/GetKeys), blip, giving weapons,
 // aim target, shooting on behalf of a remote player, jetpack, changing the skin, dance moves.
 #include "CGame.h"
+#include "SampTask.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
@@ -12,11 +13,8 @@
 namespace {
 using game::orig::ScriptCommand;
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
-inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
+inline bool IsPedRefValid(CPlayerPed* p) { return game::orig::GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline bool PedAlive(CPedGta* g) { return g && g->vtable != kPlaceableVtable; }
-inline CPadGta* PadOf(int num) { return samp::Cdecl<CPadGta*>(0x100A6C90, num); }
-inline CPadGta* LocalPad() { return game::orig::GetPadState(); }
 // On foot and the active simple task is the jetpack (vtable 0x8705C4).
 inline bool OnJetpack(CPedGta* g) {
     if (!g || (g->pedFlags & 0x100)) return false;
@@ -29,8 +27,6 @@ inline CWeaponSlot* ActiveWeaponSlot(CPedGta* g) { return &g->weapons[g->activeW
 inline uint8_t*& CurrentPlayerNumPtr() { return G<uint8_t*>(0x10113960); }
 inline uint8_t*& CamModeBytePtr() { return G<uint8_t*>(0x1011395C); }
 inline uint16_t*& CamModeWordPtr() { return G<uint16_t*>(0x10113964); }
-inline void SwitchToPlayerContext() { samp::Cdecl<void>(0x1009C420); }
-inline void RestoreLocalContext() { samp::Cdecl<void>(0x1009C4B0); }
 
 // Switches GTA's camera and context to remote player num (prologue of 0x100AF1E0 / 0x100AF3E0).
 inline void EnterRemoteContext(uint8_t num, uint8_t& savedByte, uint16_t& savedWord) {
@@ -39,12 +35,12 @@ inline void EnterRemoteContext(uint8_t num, uint8_t& savedByte, uint16_t& savedW
     savedWord = *CamModeWordPtr();
     *CamModeWordPtr() = static_cast<uint16_t>(game::orig::GetPlayerCameraMode(num));
     if (*CamModeWordPtr() == 4) *CamModeWordPtr() = 0;
-    samp::Cdecl<void>(0x1009C0B0);
-    samp::Stdcall<void>(0x1009C140, static_cast<uint32_t>(num));
-    samp::Cdecl<void>(0x1009C230);
-    samp::Stdcall<void>(0x1009C2B0, static_cast<uint32_t>(num));
-    SwitchToPlayerContext();
-    samp::Stdcall<void>(0x1009C610, static_cast<uint32_t>(num));
+    game::orig::SaveCameraZoomAspect();
+    game::orig::ApplyPlayerZoomAspect(static_cast<uint32_t>(num));
+    game::orig::SaveLocalCameraAim();
+    game::orig::ApplyPlayerCameraAim(static_cast<uint32_t>(num));
+    game::orig::SaveLocalWeaponSkills();
+    game::orig::ApplyPlayerWeaponSkills(static_cast<uint32_t>(num));
 }
 
 using PadKey = int16_t CControllerState::*;
@@ -97,7 +93,7 @@ void CPlayerPed::ProcessBulletData(void* hitInfo) {
 
 // 0x100AEAB0: writes sync keys into the player's pad.
 void CPlayerPed::SetKeys(uint16_t keys, uint16_t lr, uint16_t ud) {
-    CPadGta* pad = PadOf(m_bytePlayerNumber);
+    CPadGta* pad = game::orig::PadOf(m_bytePlayerNumber);
     SetButton(pad, &CControllerState::leftStickX, lr);
     SetButton(pad, &CControllerState::leftStickY, ud);
     unsigned k = keys;
@@ -126,12 +122,12 @@ void CPlayerPed::SetKeys(uint16_t keys, uint16_t lr, uint16_t ud) {
     k >>= 1;
     SetAxis(pad, &CControllerState::rightStickY, k & 3);
     SetAxis(pad, &CControllerState::rightStickX, (k >> 2) & 3);
-    samp::Cdecl<void>(0x100A6C00, static_cast<int>(m_bytePlayerNumber), pad);
+    game::orig::SetPad(static_cast<int>(m_bytePlayerNumber), pad);
 }
 
 // 0x100AED40: reads sync keys from the local player's pad.
 uint16_t CPlayerPed::GetKeys(uint16_t* lr, uint16_t* ud) {
-    CPadGta* pad = LocalPad();
+    CPadGta* pad = game::orig::GetPadState();
     *lr = pad->now.leftStickX;
     *ud = pad->now.leftStickY;
     int16_t ax4 = pad->now.rightStickX, ax6 = pad->now.rightStickY;
@@ -177,19 +173,19 @@ void CPlayerPed::Unk_100AEEA0(uint16_t id) {
 // 0x100AEF00: CPed::GiveWeapon, loading the weapon model first.
 void CPlayerPed::GiveWeapon(int weapon, int ammo) {
     if (!m_pPed || !IsPedRefValid(this)) return;
-    int model = samp::Stdcall<int>(0x100B3590, weapon);
+    int model = game::orig::GetWeaponModel(weapon);
     if (model == -1) return;
     CGame* game = samp::pGame();
     if (!game->IsModelLoaded(model)) {
         game->RequestModel(model, 2);
         game->LoadRequestedModels();
-        while (!samp::pGame()->IsModelLoaded(model)) samp::Stdcall<void>(samp::Var<uintptr_t>(0x100E5254), 1);   // Sleep
+        while (!samp::pGame()->IsModelLoaded(model)) samp::imports::Sleep(1);
     }
     *CurrentPlayerNumPtr() = m_bytePlayerNumber;
-    SwitchToPlayerContext();
-    samp::Stdcall<void>(0x1009C610, static_cast<uint32_t>(m_bytePlayerNumber));
+    game::orig::SaveLocalWeaponSkills();
+    game::orig::ApplyPlayerWeaponSkills(static_cast<uint32_t>(m_bytePlayerNumber));
     samp::Thiscall<void>(0x5E6080, m_pPed, weapon, ammo, 1);
-    RestoreLocalContext();
+    game::orig::RestoreLocalWeaponSkills();
     SetArmedWeapon(weapon, 0);
     *CurrentPlayerNumPtr() = 0;
 }
@@ -213,7 +209,7 @@ void* CPlayerPed::GetSniperTarget(VECTOR* out) {
     to.Z = static_cast<float>(static_cast<double>(aim[2]) * G<float>(0x100EA5E4) + bone.Z);
     uint8_t colPoint[0x34];
     void* entity = nullptr;
-    samp::Cdecl<bool>(0x100B3280, &from, &to, colPoint, &entity, 1, 1, 1, 1, 0, 1, 0, 1);
+    game::orig::ProcessLineOfSight(&from, &to, colPoint, &entity, 1, 1, 1, 1, 0, 1, 0, 1);
     if (entity) *out = *reinterpret_cast<VECTOR*>(colPoint);
     return entity;
 }
@@ -248,20 +244,20 @@ int CPlayerPed::Unk_100AF1E0() {
     }
     if (sniper) {
         CPedGta* g = m_pPed;
-        samp::Stdcall<void>(0x100B5C80, g ? ActiveWeaponSlot(g) : nullptr, g);
+        game::orig::WeaponFireSniper(g ? ActiveWeaponSlot(g) : nullptr, g);
     } else {
         GetWeaponFirePoint(0, &target, &origin);
         CPedGta* g = m_pPed;
-        samp::Stdcall<void>(0x100B5C50, g ? ActiveWeaponSlot(g) : nullptr, g, &target, &origin, 0, 0, 0, 0, 1);
+        game::orig::WeaponFire(g ? ActiveWeaponSlot(g) : nullptr, g, &target, &origin, 0, 0, 0, 0, 1);
     }
     G<CPlayerPed*>(0x1015151C) = nullptr;
     G<void*>(0x10151520) = nullptr;
     if (m_bytePlayerNumber) {
         *CamModeBytePtr() = savedByte;
         *CamModeWordPtr() = savedWord;
-        samp::Cdecl<void>(0x1009C0D0);
-        samp::Cdecl<void>(0x1009C250);
-        RestoreLocalContext();
+        game::orig::RestoreCameraZoomAspect();
+        game::orig::RestoreLocalCameraAim();
+        game::orig::RestoreLocalWeaponSkills();
     }
     return 1;
 }
@@ -279,7 +275,7 @@ void CPlayerPed::GetAimTarget(VECTOR* firePoint, VECTOR* target) {
     if (*CamModeBytePtr() == 0x37) {
         MATRIX4X4 m;
         GetNodeMatrix(&m, m_pPed->bones[6]->nodeId);
-        samp::Cdecl<void>(0x100B4E60, firePoint, off, &m);
+        game::orig::TransformPoint(firePoint, off, &m);
     } else {
         if (PedAlive(m_pPed)) samp::Thiscall<void*>(0x5E4280, m_pPed, firePoint, 0x18, 0);
         firePoint->Z = static_cast<float>(static_cast<double>(off[2]) + firePoint->Z + G<float>(0x100ED238));
@@ -290,9 +286,9 @@ void CPlayerPed::GetAimTarget(VECTOR* firePoint, VECTOR* target) {
     if (m_bytePlayerNumber) {
         *CamModeBytePtr() = savedByte;
         *CamModeWordPtr() = savedWord;
-        RestoreLocalContext();
-        samp::Cdecl<void>(0x1009C0D0);
-        samp::Cdecl<void>(0x1009C250);
+        game::orig::RestoreLocalWeaponSkills();
+        game::orig::RestoreCameraZoomAspect();
+        game::orig::RestoreLocalCameraAim();
     }
 }
 
@@ -302,7 +298,7 @@ void CPlayerPed::Unk_100AF5D0() {
     if (g && (g->goggles || m_bUsingGoggles)) return;
     if (!FindWeaponSlot(0x2C) && !FindWeaponSlot(0x2D)) GiveWeapon(0x2C, 1);
     void* mem = samp::crt::New(0x10);
-    void* task = mem ? samp::Thiscall<void*>(0x100B1FD0, mem) : nullptr;
+    void* task = mem ? static_cast<CSampTask*>(mem)->ConstructC() : nullptr;
     using Fn = void(__thiscall*)(void*, CPlayerPed*);
     (*reinterpret_cast<Fn**>(task))[3](task, this);
     m_bUsingGoggles = 1;
@@ -320,7 +316,7 @@ void CPlayerPed::Unk_100AF680() {
 void CPlayerPed::SetModelIndex(int model) {
     CPedGta* g = m_pPed;
     if (!IsPedRefValid(this)) return;
-    if (!samp::Stdcall<int>(0x100B3540, model)) model = 0;
+    if (!game::orig::IsPedModel(model)) model = 0;
     if (!g) return;
     game::orig::UnprotectMemory(0x5A82C0, 1);
     G<uint8_t>(0x5A82C0) = 0xC3;
@@ -352,7 +348,7 @@ void CPlayerPed::SetWeaponAmmo(uint8_t weapon, uint16_t ammo) {
 // 0x100AF820: dancing: moves on arrows/button (16 variants); when waiting, the style's idle animation.
 void CPlayerPed::Unk_100AF820() {
     if (!m_bDancing || !m_pPed || !Unk_1009ECC0() || m_bytePlayerNumber) return;
-    CPadGta* pad = LocalPad();
+    CPadGta* pad = game::orig::GetPadState();
     int16_t ud = pad->previous.leftStickY;
     int16_t lr = pad->previous.leftStickX;
     if (!Unk_100AD170()) ApplyAnimation(DanceIdleAnim(this), DanceLib(this), 4.0f, 1, 0, 0, 0, 0);

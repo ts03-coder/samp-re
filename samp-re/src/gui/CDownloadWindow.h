@@ -54,16 +54,22 @@ public:
     uint32_t m_nBytes;              // +0x258 [v] bytes during the current second
     float    m_fSpeed;              // +0x25C [v] KB/s
 
-    CDownloadWindow* Construct(void* device);   // 0x1006A860
-    void     Recalc();                          // 0x10069FF0 centers it in the game window
+    CDownloadWindow* Construct(void* device) { return samp::Thiscall<CDownloadWindow*>(0x1006A860, this, device); }
+    void Recalc() { samp::Thiscall<void>(0x10069FF0, this); }   // centers it in the game window
     RECT*    GetRect(RECT* r);                  // 0x1006A0D0
     void     Show(int total);                   // 0x1006A100
-    void     Draw();                            // 0x1006A1A0
-    void     Create(dxut::CDXUTDialog* dialog); // 0x1006A350
+    void Draw() { samp::Thiscall<void>(0x1006A1A0, this); }
+    void Create(dxut::CDXUTDialog* dialog) { samp::Thiscall<void>(0x1006A350, this, dialog); }
     void     Clear();                           // 0x1006A530
     void     UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint32_t done, uint32_t total,
                          int error, const char* errorText);   // 0x1006A570
     void     Hide();                            // 0x1006A960
+
+    // Implementations of the methods above that are called through their original addresses.
+    CDownloadWindow* ConstructImpl(void* device);
+    void RecalcImpl();
+    void DrawImpl();
+    void CreateImpl(dxut::CDXUTDialog* dialog);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(DownloadEntry, 0x12);

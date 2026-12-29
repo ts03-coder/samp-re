@@ -56,13 +56,13 @@ public:
     void Cap()               { samp::Thiscall<void>(0x10084CF0, this); }
     void UpdateThumbRect()   { samp::Thiscall<void>(0x10084C10, this); }
     void SetTrackRange(int start, int end) { samp::Thiscall<void>(0x10088540, this, start, end); }
+    void Scroll(int delta)   { samp::Thiscall<void>(0x100880A0, this, delta); }
     void SetTrackPos(int pos);        // 0x10066960 (inlined into the chat module)
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CDXUTScrollBar, m_nPosition, 0x8E);
 inline void DialogAddControl(void* dialog, void* control) { samp::Thiscall<void>(0x1008BFB0, dialog, control); }
 }
-
 
 inline constexpr int MAX_CHAT_MESSAGES = 100;
 enum eChatMessageType : int { CHAT_TYPE_NONE = 0, CHAT_TYPE_CHAT = 2, CHAT_TYPE_MESSAGE = 4, CHAT_TYPE_SYSTEM = 8 };
@@ -110,31 +110,46 @@ public:
     int        m_nFontHeight;        // +0x63E2 [v]
     int        m_nTimestampWidth;    // +0x63E6 [v]
 
-    CChat* Construct(void* device, CFonts* fonts, const char* logPath);  // 0x10067C00
+    CChat* Construct(void* device, CFonts* fonts, const char* logPath) {
+        return samp::Thiscall<CChat*>(0x10067C00, this, device, fonts, logPath);
+    }
     void   UpdateFontMetrics();                                          // 0x100669A0
     void   OnLostDevice();                                               // 0x10066A20
     void   UpdateScrollBar();                                            // 0x10066A80
-    void   SetPageSize(int lines);                                       // 0x10066B20
-    void   ToggleMode();                                                 // 0x10060B50 (WndProc.cpp)
-    void   Scroll(int lines);                                            // 0x10066C40 (WndProc.cpp)
+    void SetPageSize(int lines) { samp::Thiscall<void>(0x10066B20, this, lines); }
+    void ToggleMode() { samp::Thiscall<void>(0x10060B50, this); }
+    void Scroll(int lines) { samp::Thiscall<void>(0x10066C40, this, lines); }
     void   PageUp();                                                     // 0x10066B50
     void   PageDown();                                                   // 0x10066BB0
     void   ScrollToBottom();                                             // 0x10066C10
     void   FilterInvalidChars(char* text);                               // 0x10066CA0
     void   RenderText(const char* text, RECT rect, uint32_t color);      // 0x10066CF0
     void   WriteLog(int type, const char* text, const char* prefix);     // 0x10067050
-    void   CreateScrollBar(dxut::CDXUTDialog* dialog);                  // 0x10067120
+    void CreateScrollBar(dxut::CDXUTDialog* dialog) { samp::Thiscall<void>(0x10067120, this, dialog); }
     void   RenderEntries();                                              // 0x100671C0
     void   AddEntry(int type, const char* text, const char* prefix, uint32_t textColor, uint32_t prefixColor); // 0x10067460
-    void   Draw();                                                       // 0x10067680
+    void Draw() { samp::Thiscall<void>(0x10067680, this); }
     void   RenderToSurface();                                            // 0x10067750
-    void   AddChatMessage(const char* prefix, uint32_t color, const char* text); // 0x100678A0 (changes text in place)
-    void   AddMessage(uint32_t color, const char* text);                 // 0x100679F0 (changes text in place)
+    // (changes text in place)
+    void AddChatMessage(const char* prefix, uint32_t color, const char* text) {
+        samp::Thiscall<void>(0x100678A0, this, prefix, color, text);
+    }
+    void AddMessage(uint32_t color, const char* text) { samp::Thiscall<void>(0x100679F0, this, color, text); }   // (changes text in place)
     void   OnResetDevice();                                              // 0x10067A50
 
     // 0x10067970 / 0x100678F0: __cdecl(CChat*, fmt, ...), so they are free functions.
     template <typename... Args> void AddInfoMessage(const char* fmt, Args... args)  { samp::Cdecl<void>(0x10067970, this, fmt, args...); }
     template <typename... Args> void AddDebugMessage(const char* fmt, Args... args) { samp::Cdecl<void>(0x100678F0, this, fmt, args...); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void ToggleModeImpl();
+    void SetPageSizeImpl(int lines);
+    void ScrollImpl(int lines);
+    void CreateScrollBarImpl(dxut::CDXUTDialog* dialog);
+    void DrawImpl();
+    void AddChatMessageImpl(const char* prefix, uint32_t color, const char* text);
+    void AddMessageImpl(uint32_t color, const char* text);
+    CChat* ConstructImpl(void* device, CFonts* fonts, const char* logPath);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(ChatEntry, 0xFC);

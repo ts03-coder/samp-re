@@ -3,46 +3,25 @@
 // +60 Message_Block_Index, +64 Computed, +65 Corrupted.
 #include "../core/Base.h"
 #include "../core/Hook.h"
-
-struct SHA1 {
-    uintptr_t vtbl;
-    uint32_t H[5];
-    uint32_t Length_Low;
-    uint32_t Length_High;
-    uint8_t Message_Block[64];
-    int Message_Block_Index;
-    bool Computed;
-    bool Corrupted;
-
-    SHA1* Construct();
-    void Destruct();
-    SHA1* ScalarDelete(uint8_t flags);
-    void Reset();
-    bool Result(uint32_t* message_digest_array);
-    void Input(const uint8_t* message_array, unsigned length);
-    void InputChars(const char* message_array, unsigned length);
-    void ProcessMessageBlock();
-    void PadMessage();
-    uint32_t CircularShift(int bits, uint32_t word);
-};
-VALIDATE_SIZE(SHA1, 0x68);
+#include "../core/OrigCrt.h"
+#include "Sha1.h"
 
 namespace {
 inline uint32_t Rol(int bits, uint32_t word) { return (word << bits) | (word >> (32 - bits)); }
 }
 
 // 0x100633D0
-SHA1* SHA1::Construct() {
+SHA1* SHA1::ConstructImpl() {
     vtbl = samp::VA(0x100E993C);
     Reset();
     return this;
 }
 // 0x10063360
-void SHA1::Destruct() { vtbl = samp::VA(0x100E993C); }
+void SHA1::DestructImpl() { vtbl = samp::VA(0x100E993C); }
 // 0x100633E0
 SHA1* SHA1::ScalarDelete(uint8_t flags) {
     SHA1::Destruct();
-    if (flags & 1) samp::Cdecl<void>(0x100C6CC3, this);   // crt::Delete samp.dll
+    if (flags & 1) samp::crt::Delete(this);
     return this;
 }
 // 0x10063370
@@ -59,7 +38,7 @@ void SHA1::Reset() {
     Corrupted = false;
 }
 // 0x10063AF0
-bool SHA1::Result(uint32_t* message_digest_array) {
+bool SHA1::ResultImpl(uint32_t* message_digest_array) {
     if (Corrupted) return false;
     if (!Computed) {
         PadMessage();
@@ -87,7 +66,7 @@ void SHA1::Input(const uint8_t* message_array, unsigned length) {
     }
 }
 // 0x10063BB0: Input(const char*, unsigned), a jmp to the unsigned char version.
-void SHA1::InputChars(const char* message_array, unsigned length) {
+void SHA1::InputCharsImpl(const char* message_array, unsigned length) {
     Input(reinterpret_cast<const uint8_t*>(message_array), length);
 }
 // 0x10063400
@@ -150,14 +129,14 @@ void SHA1::PadMessage() {
 uint32_t SHA1::CircularShift(int bits, uint32_t word) { return Rol(bits, word); }
 
 void InjectSha1Hooks() {
-    RH_METHOD("SHA1::~SHA1", 0x10063360, &SHA1::Destruct);
+    RH_METHOD("SHA1::~SHA1", 0x10063360, &SHA1::DestructImpl);
     RH_METHOD("SHA1::Reset", 0x10063370, &SHA1::Reset);
     RH_METHOD("SHA1::CircularShift", 0x100633B0, &SHA1::CircularShift);
-    RH_METHOD("SHA1::SHA1", 0x100633D0, &SHA1::Construct);
+    RH_METHOD("SHA1::SHA1", 0x100633D0, &SHA1::ConstructImpl);
     RH_METHOD("SHA1::ScalarDelete", 0x100633E0, &SHA1::ScalarDelete);
     RH_METHOD("SHA1::ProcessMessageBlock", 0x10063400, &SHA1::ProcessMessageBlock);
     RH_METHOD("SHA1::PadMessage", 0x10063A30, &SHA1::PadMessage);
-    RH_METHOD("SHA1::Result", 0x10063AF0, &SHA1::Result);
+    RH_METHOD("SHA1::Result", 0x10063AF0, &SHA1::ResultImpl);
     RH_METHOD("SHA1::Input", 0x10063B40, &SHA1::Input);
-    RH_METHOD("SHA1::Input(char)", 0x10063BB0, &SHA1::InputChars);
+    RH_METHOD("SHA1::Input(char)", 0x10063BB0, &SHA1::InputCharsImpl);
 }

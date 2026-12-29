@@ -11,13 +11,13 @@ constexpr uint32_t ByteSwap(uint32_t v) { return (Rol(v, 24) & 0xFF00FF00) | (Ro
 } // namespace
 
 // 0x10053060
-raknet::CSHA1* raknet::CSHA1::Construct() {
+raknet::CSHA1* raknet::CSHA1::ConstructImpl() {
     vtbl = samp::VA(0x100E9358);
     Reset();
     return this;
 }
 // 0x10053070
-void raknet::CSHA1::Destruct() {
+void raknet::CSHA1::DestructImpl() {
     vtbl = samp::VA(0x100E9358);
     Reset();
 }
@@ -28,7 +28,7 @@ raknet::CSHA1* raknet::CSHA1::ScalarDeletingDestructor(unsigned flags) {
     return this;
 }
 // 0x10050FB0
-void raknet::CSHA1::Reset() {
+void raknet::CSHA1::ResetImpl() {
     state[0] = 0x67452301;
     state[1] = 0xEFCDAB89;
     state[2] = 0x98BADCFE;
@@ -64,7 +64,7 @@ void raknet::CSHA1::Transform(uint32_t* pState, const uint8_t* pBuffer) {
     pState[4] += e;
 }
 // 0x10052C00
-void raknet::CSHA1::Update(const uint8_t* data, unsigned length) {
+void raknet::CSHA1::UpdateImpl(const uint8_t* data, unsigned length) {
     unsigned j = (count[0] >> 3) & 63;
     count[0] += length << 3;
     if (count[0] < length << 3) count[1]++;
@@ -80,7 +80,7 @@ void raknet::CSHA1::Update(const uint8_t* data, unsigned length) {
     memcpy(&buffer[j], &data[i], length - i);
 }
 // 0x10052DB0
-void raknet::CSHA1::Final() {
+void raknet::CSHA1::FinalImpl() {
     uint8_t finalcount[8];
     for (unsigned i = 0; i < 8; i++) finalcount[i] = static_cast<uint8_t>(count[i >= 4 ? 0 : 1] >> ((3 - (i & 3)) * 8));
     Update(reinterpret_cast<const uint8_t*>("\200"), 1);
@@ -95,15 +95,15 @@ void raknet::CSHA1::Final() {
     Transform(state, buffer);
 }
 // 0x10053050
-uint8_t* raknet::CSHA1::GetHash() { return digest; }
+uint8_t* raknet::CSHA1::GetHashImpl() { return digest; }
 
 void InjectCSHA1Hooks() {
-    RH_METHOD("CSHA1::CSHA1", 0x10053060, &raknet::CSHA1::Construct);
-    RH_METHOD("CSHA1::~CSHA1", 0x10053070, &raknet::CSHA1::Destruct);
+    RH_METHOD("CSHA1::CSHA1", 0x10053060, &raknet::CSHA1::ConstructImpl);
+    RH_METHOD("CSHA1::~CSHA1", 0x10053070, &raknet::CSHA1::DestructImpl);
     RH_METHOD("CSHA1::ScalarDeletingDestructor", 0x10053080, &raknet::CSHA1::ScalarDeletingDestructor);
-    RH_METHOD("CSHA1::Reset", 0x10050FB0, &raknet::CSHA1::Reset);
+    RH_METHOD("CSHA1::Reset", 0x10050FB0, &raknet::CSHA1::ResetImpl);
     RH_METHOD("CSHA1::Transform", 0x10050FE0, &raknet::CSHA1::Transform);
-    RH_METHOD("CSHA1::Update", 0x10052C00, &raknet::CSHA1::Update);
-    RH_METHOD("CSHA1::Final", 0x10052DB0, &raknet::CSHA1::Final);
-    RH_METHOD("CSHA1::GetHash", 0x10053050, &raknet::CSHA1::GetHash);
+    RH_METHOD("CSHA1::Update", 0x10052C00, &raknet::CSHA1::UpdateImpl);
+    RH_METHOD("CSHA1::Final", 0x10052DB0, &raknet::CSHA1::FinalImpl);
+    RH_METHOD("CSHA1::GetHash", 0x10053050, &raknet::CSHA1::GetHashImpl);
 }

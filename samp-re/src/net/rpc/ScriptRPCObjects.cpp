@@ -3,6 +3,8 @@
 #include "RpcCommon.h"
 #include "../../gui/CObjectEdit.h"
 #include "../../game/GameObjects.h"
+#include "../../core/Functions.h"
+#include "../Functions.h"
 
 using namespace raknet;
 using namespace rpc;
@@ -22,7 +24,6 @@ CPlayerPed** PedSlotFor(CPlayerPool* pool, uint16_t pid, bool* found) {
     return reinterpret_cast<CPlayerPed**>(info ? info->m_pPlayer : nullptr);
 }
 inline constexpr uintptr_t kCmd_AttachObjectToChar = 0x100E61F8;
-uint8_t Checksum(uintptr_t ptr, uint32_t len) { return samp::Cdecl<uint8_t>(0x1000E740, ptr, len); }
 } // namespace
 
 namespace rpc {
@@ -50,15 +51,15 @@ void __cdecl CreateObject(RPCParameters* p) {
     }
     bs.ReadBits(&matCount, 8);
     CObjectPool* pool = Pools()->m_pObject;
-    samp::Thiscall<void>(0x10012580, pool, id, model, pos, rot, drawDist);          // CObjectPool::New (vectors by value)
+    pool->New(static_cast<uint16_t>(id), model, pos, rot, drawDist);   // vectors by value
     CObject* obj = ObjectAt(pool, static_cast<uint16_t>(id));
     if (static_cast<uint16_t>(attObj) != 0xFFFF) {
-        if (obj) samp::Thiscall<void>(0x100A7880, obj, attObj, &attOff, &attRot);  // AttachToObject
+        if (obj) obj->SetAttachedVehicle(static_cast<uint16_t>(attObj), &attOff, &attRot);   // AttachToObject
     } else if (static_cast<uint16_t>(attVeh) != 0xFFFF && obj) {
-        samp::Thiscall<void>(0x100A7910, obj, attVeh, &attOff, &attRot, sync);     // AttachToVehicle
+        obj->SetAttachedObject(static_cast<uint16_t>(attVeh), &attOff, &attRot, static_cast<uint8_t>(sync));   // AttachToVehicle
     }
     if (static_cast<uint8_t>(matCount) > 0)
-        samp::Cdecl<void>(0x1001A980, matCount, obj, &bs);                        // materials from the same stream
+        util::orig::ReadObjectMaterials(static_cast<uint8_t>(matCount), obj, &bs);   // materials from the same stream
     if (obj && noCamCol) obj->m_byteUnk53 = 1;
 }
 
@@ -111,7 +112,7 @@ void __cdecl SetObjectMaterial(RPCParameters* p) {
         bs.ReadBits(&color, 32);
         if (std::strlen(txd) < 0x20 && std::strlen(texture) < 0x20) {
             const uint32_t m = model == 0xFFFF ? 0xFFFFFFFFu : model;
-            if (obj) samp::Thiscall<void>(0x100A7CA0, obj, m, index, txd, texture, color);   // SetMaterial
+            if (obj) obj->SetMaterial(m, index, txd, texture, color);
         }
     } else if (type == 2) {
         uint32_t index = 0, size = 0, fontSize = 0, bold = 0, align = 0, fontColor, backColor;
@@ -125,7 +126,8 @@ void __cdecl SetObjectMaterial(RPCParameters* p) {
         bs.ReadBits(&align, 8);
         DecodeString(text, 0x800, &bs);
         if (std::strlen(font) < 0x20 && std::strlen(text) != 0 && obj)
-            samp::Thiscall<void>(0x100A7E20, obj, index, text, size, font, fontSize, bold, fontColor, backColor, align); // SetMaterialText
+            obj->SetMaterialText(index, text, static_cast<uint8_t>(size), font, static_cast<uint8_t>(fontSize),
+                                 static_cast<uint8_t>(bold), fontColor, backColor, static_cast<uint8_t>(align));
     }
 }
 
@@ -170,9 +172,8 @@ void __cdecl ApplyAnimation(RPCParameters* p) {
         slot = &rp->m_pPed;
     }
     if (*slot)
-        samp::Thiscall<void>(0x100AC9A0, *slot, a.name, a.lib, a.delta, static_cast<uint32_t>(a.loop),
-                             static_cast<uint32_t>(a.lockX), static_cast<uint32_t>(a.lockY),
-                             static_cast<uint32_t>(a.freeze), a.time);
+        (*slot)->ApplyAnimation(a.name, a.lib, a.delta, static_cast<uint32_t>(a.loop), static_cast<uint32_t>(a.lockX),
+                                 static_cast<uint32_t>(a.lockY), static_cast<uint32_t>(a.freeze), a.time);
 }
 
 void __cdecl ApplyActorAnimation(RPCParameters* p) {
@@ -182,9 +183,9 @@ void __cdecl ApplyActorAnimation(RPCParameters* p) {
     AnimParams a;
     a.Read(bs);
     if (a.id < 1000 && pool->m_bNotEmpty[a.id] && pool->m_pObject[a.id])
-        samp::Thiscall<void>(0x1009BD50, pool->m_pObject[a.id], a.name, a.lib, a.delta,
-                             static_cast<uint32_t>(a.loop), static_cast<uint32_t>(a.lockX),
-                             static_cast<uint32_t>(a.lockY), static_cast<uint32_t>(a.freeze), a.time);
+        pool->m_pObject[a.id]->ApplyAnimation(a.name, a.lib, a.delta, static_cast<uint32_t>(a.loop),
+                                              static_cast<uint32_t>(a.lockX), static_cast<uint32_t>(a.lockY),
+                                              static_cast<uint32_t>(a.freeze), a.time);
 }
 
 // 87 ClearAnimations: the ped is placed where it already stands, which resets the animation.
@@ -218,11 +219,11 @@ void __cdecl SetPlayerVelocity(RPCParameters* p) {
     bs.ReadBits(&v.Z, 32);
     CPlayerPed* ped = samp::pGame()->FindPlayerPed();
     if (!ped) return;
-    if (samp::Thiscall<int>(0x100ACFD0, ped)) {
-        const uint32_t s = samp::Thiscall<uint32_t>(0x100AB540, ped);
-        samp::Thiscall<void>(0x100AB560, ped, s ^ 3);
+    if (ped->Unk_100ACFD0()) {
+        const uint32_t s = ped->GetPedFlags();
+        ped->SetPedFlags(s ^ 3);
     }
-    samp::Thiscall<void>(0x1009E600, ped, v);              // CEntity::SetMoveSpeed (vector by value)
+    ped->SetMoveSpeedVector(v);   // vector by value
 }
 
 // 91 SetVehicleVelocity
@@ -240,8 +241,8 @@ void __cdecl SetVehicleVelocity(RPCParameters* p) {
     const uint16_t vid = vp->FindIDFromGtaPtr(ped->GetGtaVehicle());
     if (vid == 0xFFFF || vid >= MAX_VEHICLES || !vp->m_bNotEmpty[vid] || !vp->m_pObject[vid]) return;
     CVehicle* veh = vp->m_pObject[vid];
-    if (turn == 0) samp::Thiscall<void>(0x1009E600, veh, v);          // SetMoveSpeed
-    else if (turn == 1) samp::Thiscall<void>(0x1009E750, veh, v);     // SetTurnSpeed
+    if (turn == 0) veh->SetMoveSpeedVector(v);
+    else if (turn == 1) veh->SetTurnSpeedVector(v);
 }
 
 // 99 MoveObject
@@ -258,7 +259,7 @@ void __cdecl MoveObject(RPCParameters* p) {
     if (edit && edit->m_bEnabled && edit->m_nObjectId == id)
         return;                                              // the object is being edited right now
     if (CObject* obj = ObjectAt(Pools()->m_pObject, id))
-        samp::Thiscall<void>(0x100A9340, obj, to[0], to[1], to[2], speed, rot[0], rot[1], rot[2]);
+        obj->MoveTo(to[0], to[1], to[2], speed, rot[0], rot[1], rot[2]);
 }
 
 // 105 TextDrawSetString / 134 ShowTextDraw
@@ -280,18 +281,18 @@ void __cdecl TextDrawSetString(RPCParameters* p) {
 void __cdecl ShowTextDraw(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint32_t len = 0;
-    void* pool = Pools()->m_pTextDraw;
+    CTextDrawPool* pool = Pools()->m_pTextDraw;
     if (!pool) return;
     uint32_t id = 0;
-    uint8_t transmit[0x3F];
+    TEXTDRAW_TRANSMIT transmit;
     char text[0x320];
     bs.ReadBits(&id, 16);
-    bs.Read(reinterpret_cast<char*>(transmit), sizeof(transmit));
+    bs.Read(reinterpret_cast<char*>(&transmit), sizeof(transmit));
     bs.ReadBits(&len, 16);
     if (static_cast<uint16_t>(len) < 800) {
         bs.Read(text, static_cast<uint16_t>(len));
         text[static_cast<uint16_t>(len)] = '\0';
-        samp::Thiscall<void>(0x1001E1C0, pool, id, transmit, text);                         // CTextDrawPool::New
+        pool->New(static_cast<uint16_t>(id), &transmit, text);
     } else if (samp::pChat()) {
         samp::pChat()->AddDebugMessage("Warning: ignoring large TextDraw size=%u", static_cast<unsigned>(static_cast<uint16_t>(len)));
     }
@@ -311,7 +312,7 @@ void __cdecl PlayCrimeReport(RPCParameters* p) {
     bs.ReadBits(&pos.X, 32);
     bs.ReadBits(&pos.Y, 32);
     bs.ReadBits(&pos.Z, 32);
-    samp::Thiscall<void>(0x100A1060, samp::pGame(), crime, &pos, inVehicle, vehModel, vehColor);
+    samp::pGame()->Unk_100A1060(crime, &pos, inVehicle, vehModel, vehColor);
 }
 
 // 113 SetPlayerAttachedObject
@@ -343,7 +344,7 @@ void __cdecl SetPlayerSkin(RPCParameters* p) {
     uint32_t pid;
     bs.ReadBits(&pid, 32);
     bs.ReadBits(&skin, 32);
-    if (!samp::Stdcall<int>(0x100B3540, skin)) {                              // IsValidPedModel
+    if (!game::orig::IsPedModel(skin)) {
         if (samp::pChat()) samp::pChat()->AddDebugMessage("Warning: SetPlayerSkin %d isn't a valid ped model.", skin);
         return;
     }
@@ -353,9 +354,9 @@ void __cdecl SetPlayerSkin(RPCParameters* p) {
     } else {
         const uint16_t id = static_cast<uint16_t>(pid);
         if (id >= MAX_PLAYERS || !pool->m_bNotEmpty[id]) return;
-        auto* rp = samp::Thiscall<CRemotePlayer*>(0x100010F0, pool, pid);     // GetAt
+        auto* rp = pool->GetAt(static_cast<uint16_t>(pid));
         if (!rp->m_pPed || !rp->m_byteUnk10A) return;
-        ped = samp::Thiscall<CRemotePlayer*>(0x100010F0, pool, pid)->m_pPed;
+        ped = pool->GetAt(static_cast<uint16_t>(pid))->m_pPed;
         if (!ped) return;
     }
     ped->SetModelIndex(static_cast<int>(skin));
@@ -372,12 +373,13 @@ void __cdecl ClientCheck(RPCParameters* p) {
     bs.ReadBits(&len, 16);
     if (static_cast<uint16_t>(offset) > 0x100 || static_cast<uint16_t>(len) > 0x100 || static_cast<uint16_t>(len) < 2) return;
     const uint32_t off = static_cast<uint16_t>(offset);
-    auto respond = [](int t, uint32_t a, uint32_t r) { samp::Cdecl<void>(0x10011640, t, a, r); };
+    auto respond = [](int t, uint32_t a, uint32_t r) { net::orig::SendClientCheckResponse(static_cast<uint8_t>(t), a, static_cast<uint8_t>(r)); };
 
     switch (type) {
     case 'F':                                                                  // model info
-        if (samp::Stdcall<int>(0x100B3520, arg)) {
-            if (uintptr_t mi = samp::Stdcall<uintptr_t>(0x100A71B0, arg)) result = Checksum(off + mi, len);
+        if (game::orig::IsModelInfoPresent(arg)) {
+            if (CModelInfoGta* mi = game::orig::GetModelInfo(arg))
+                result = net::orig::ClientCheckChecksum(off + reinterpret_cast<uintptr_t>(mi), static_cast<uint16_t>(len));
         }
         respond(0x46, arg, result);
         break;
@@ -396,31 +398,32 @@ void __cdecl ClientCheck(RPCParameters* p) {
         break;
     }
     case 'G':                                                                  // model collision (loads the model if needed)
-        if (samp::Stdcall<int>(0x100B3520, arg)) {
+        if (game::orig::IsModelInfoPresent(arg)) {
             CGame* game = samp::pGame();
             int tries = 0;
-            if (!samp::Thiscall<int>(0x100A0260, game, arg)) {                 // IsModelLoaded
-                samp::Thiscall<void>(0x100A0230, game, arg, 2);                // RequestModel
-                samp::Thiscall<void>(0x100A0250, game);                        // LoadRequestedModels
-                while (!samp::Thiscall<int>(0x100A0260, game, arg) && ++tries < 1001) Sleep(1);
+            if (!game->IsModelLoaded(arg)) {
+                game->RequestModel(arg, 2);
+                game->LoadRequestedModels();
+                while (!game->IsModelLoaded(arg) && ++tries < 1001) Sleep(1);
             }
-            if (samp::Thiscall<int>(0x100A0260, game, arg)) {
-                if (uintptr_t col = samp::Stdcall<uintptr_t>(0x100B3E40, arg)) result = Checksum(off + col, len);
-                if (samp::Stdcall<int16_t>(0x100B3E70, arg) == 0)
-                    samp::Thiscall<void>(0x100A0290, game, arg, 0);            // unload the model
+            if (game->IsModelLoaded(arg)) {
+                if (CColModelGta* col = game::orig::GetModelColInfo(arg))
+                    result = net::orig::ClientCheckChecksum(off + reinterpret_cast<uintptr_t>(col), static_cast<uint16_t>(len));
+                if (game::orig::GetModelRefCount(arg) == 0)
+                    game->ReleaseModel(arg, 0);
             }
         }
         respond(0x47, arg, result);
         break;
     case 5:                                                                    // gta_sa.exe memory
         if (arg < 0x400000 || arg > 0x856E00) return;
-        if (arg) result = Checksum(off + arg, len);
+        if (arg) result = net::orig::ClientCheckChecksum(off + arg, static_cast<uint16_t>(len));
         respond(5, arg, result);
         break;
     case 'E': {                                                                // samp.dll memory
         if (arg > 800000) return;
         const uintptr_t sampBase = samp::Var<uintptr_t>(0x1026E880);
-        if (sampBase + arg) result = Checksum(off + sampBase + arg, len);
+        if (sampBase + arg) result = net::orig::ClientCheckChecksum(off + sampBase + arg, static_cast<uint16_t>(len));
         respond(0x45, arg, result);
         break;
     }

@@ -7,16 +7,29 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/Msvc71String.h"
+#include "../core/D3DX.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "../raknet/BitStream.h"
 #include "../raknet/RakClient.h"
 #include "../audio/CAudioStream.h"
 #include "CChat.h"
+#include "CChatBubble.h"
+#include "CKeyHelp.h"
 #include "CDeathWindow.h"
 #include "CFonts.h"
 #include "CScoreboard.h"
 #include "CSnapshot.h"
+#include "CDialog.h"
+#include "CDownloadWindow.h"
+#include "CInput.h"
+#include "CNetStats.h"
+#include "CObjectEdit.h"
+#include "CObjectEditPanel.h"
+#include "CObjectSelection.h"
+#include "Functions.h"
+#include "../dxut/DXUT.h"
+#include "CPlayerTags.h"
 #include <cstdio>
 
 using game::orig::ScriptCommand;
@@ -39,24 +52,6 @@ int g_rpcClickMap = 119;   // 0x100E9B44 RPC_ClickMap
 }
 
 // CPlayerTags: +0 IDirect3DDevice9*, +4 IDirect3DStateBlock9* (bars), +8 ID3DXSprite* (text).
-class CPlayerTags {
-public:
-    void* m_pDevice;
-    void* m_pStates;
-    void* m_pSprite;
-
-    CPlayerTags* Construct(void* device);                                      // 0x1006C580
-    void Destruct();                                                           // 0x1006C5B0
-    void EndHealthBar();                                                       // 0x1006C5E0
-    void BeginLabel();                                                         // 0x1006C610
-    void EndLabel();                                                           // 0x1006C620
-    void DrawLabel(VECTOR* pos, const char* text, uint32_t color, float distToCam,
-                   uint8_t drawStatus, int status);                            // 0x1006C630
-    void DrawHealthBar(VECTOR* pos, float health, float armour, float distToCam);   // 0x1006C930
-    void OnLostDevice();                                                       // 0x1006CEE0
-    void OnResetDevice();                                                      // 0x1006CF10
-    void BeginHealthBar();                                                     // 0x1006CF40
-};
 namespace {
 inline CPlayerTags* Tags() { return G<CPlayerTags*>(0x1026E890); }
 // Projects a point above the head: z += dist * 0.0475 + 0.2 (with the projection/view matrices samp saved).
@@ -65,17 +60,17 @@ bool ProjectTag(void* dev, const VECTOR* pos, float distToCam, float out[3]) {
     uint8_t vp[0x18];   // D3DVIEWPORT9
     VCall(dev, 0xC0, static_cast<void*>(vp));   // GetViewport
     float world[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    samp::Stdcall<void*>(0x100C6510, out, &in, vp, &G<float>(0x10140B00), &G<float>(0x10140AC0), world);   // D3DXVec3Project
+    d3dx::Vec3Project(out, &in, vp, &G<float>(0x10140B00), &G<float>(0x10140AC0), world);
     return !(out[2] > 1.0f);
 }
 }
 
 // 0x1006C580: ctor(device): D3DX sprite; the state block is created later.
-CPlayerTags* CPlayerTags::Construct(void* device) {
+CPlayerTags* CPlayerTags::ConstructImpl(void* device) {
     m_pDevice = device;
     m_pStates = nullptr;
     m_pSprite = nullptr;
-    samp::Stdcall<long>(0x100C6504, device, &m_pSprite);   // D3DXCreateSprite
+    d3dx::CreateSprite(device, &m_pSprite);
     return this;
 }
 // 0x1006C5B0: dtor: Release for the state block, but the original frees the sprite with operator delete (kept as is).
@@ -177,7 +172,7 @@ void CPlayerTags::DrawHealthBar(VECTOR* pos, float health, float armour, float d
     for (int b = 0; b < 3; ++b) VCall(m_pDevice, 0x14C, 6, 2u, static_cast<void*>(v + b * 4), 0x14u);
 }
 // 0x1006CEE0: device lost.
-void CPlayerTags::OnLostDevice() {
+void CPlayerTags::OnLostDeviceImpl() {
     if (m_pStates) {
         VCall(m_pStates, 0x08);
         m_pStates = nullptr;
@@ -185,7 +180,7 @@ void CPlayerTags::OnLostDevice() {
     if (m_pSprite) VCall(m_pSprite, 0x30);
 }
 // 0x1006CF10: device restored: the sprite and a block of all states (D3DSBT_ALL).
-void CPlayerTags::OnResetDevice() {
+void CPlayerTags::OnResetDeviceImpl() {
     if (m_pSprite) VCall(m_pSprite, 0x34);
     if (!m_pStates) VCall(m_pDevice, 0xEC, 1, &m_pStates);   // CreateStateBlock
 }
@@ -214,7 +209,7 @@ void CSnapshot::DrawDebug() {
     if (!tex) return;
     uint32_t color = 0xFFFFFFFF;
     struct { float left, bottom, right, top; } rect{0.0f, 512.0f, 512.0f, 0.0f};
-    samp::Cdecl<void>(0x100B2410, tex, &rect, &color);   // DrawSprite
+    game::orig::DrawSprite(tex, &rect, &color);
 }
 // 0x1006C570: CDeathWindow: the SAMPAUX3 fonts exist.
 int CDeathWindow::IsAuxFontInited() { return m_bAuxFontInited; }
@@ -325,7 +320,7 @@ void __cdecl TakeScreenshot() {
     G<int>(0x1012DD3C) = 0;
     msvc71::string path;
     path.init();
-    int index = samp::Cdecl<int>(0x10061B00, &path);   // next free file number
+    int index = wnd::orig::GetScreenshotPath(&path);   // next free file number
     void* dev = Device();
     void* surf = nullptr;
     int h = GetSystemMetrics(SM_CYSCREEN);
@@ -343,7 +338,7 @@ void __cdecl TakeScreenshot() {
         r.right += pt.x;
         r.top += pt.y;
         r.bottom += pt.y;
-        samp::Stdcall<long>(0x100C653A, path.c_str(), 3, surf, static_cast<void*>(nullptr), &r);   // D3DXSaveSurfaceToFileA(PNG)
+        d3dx::SaveSurfaceToFile(path.c_str(), 3, surf, nullptr, &r);
         samp::pChat()->AddDebugMessage(reinterpret_cast<const char*>(samp::VA(0x100EA75C)), index);   // "Screenshot Taken - sa-mp-%03i.png"
     }
     if (path.capacity >= 16) samp::crt::Delete(path._bx.ptr);
@@ -394,14 +389,14 @@ long __stdcall Present(void* /*proxy*/, const RECT* src, const RECT* dst, HWND w
                     common = false;
                 } else if (GetAsyncKeyState(VK_F5) && samp::pNetGame()->m_nGameState == 5) {
                     Game()->Unk_100A1680(0);
-                    if (void* ns = G<void*>(0x1026E8B4)) samp::Thiscall<void>(0x100605F0, ns);   // CNetStats::Draw
+                    if (CNetStats* ns = G<CNetStats*>(0x1026E8B4)) ns->Draw();
                     common = false;
                 } else if (GetAsyncKeyState(VK_F10)) {
                     Game()->Unk_100A1680(0);
-                    if (void* ss = G<void*>(0x1026E8B8)) samp::Thiscall<void>(0x10070B70, ss);   // CSrvNetStats::Draw
+                    if (CSrvNetStats* ss = G<CSrvNetStats*>(0x1026E8B8)) ss->Draw();
                     common = false;
                 } else if (samp::pNetGame() && GetAsyncKeyState(VK_F1)) {
-                    if (void* kh = G<void*>(0x1026E8BC)) samp::Thiscall<void>(0x1006B3C0, kh);   // CKeyHelp::Show
+                    if (CKeyHelp* kh = G<CKeyHelp*>(0x1026E8BC)) kh->Show();
                 }
             }
         }
@@ -409,25 +404,25 @@ long __stdcall Present(void* /*proxy*/, const RECT* src, const RECT* dst, HWND w
             Game()->Unk_100A1680(samp::pChat()->m_nMode ? 1 : 0);
             if (Game() && Game()->FindPlayerPed() && Game()->FindPlayerPed()->GetDrunkLevel() > 5000)
                 Game()->Unk_100A1680(0);
-            if (void* cb = G<void*>(0x1026E8C0)) samp::Thiscall<void>(0x10066760, cb);   // CChatBubble::Draw
+            if (CChatBubble* cb = G<CChatBubble*>(0x1026E8C0)) cb->Draw();
             if (CNetGame* ng = samp::pNetGame())
-                if (CLabelPool* lp = ng->m_pPools->m_pLabel) samp::Thiscall<void>(0x10001340, lp);   // CLabelPool::Draw
-            if (CChat* chat = samp::pChat()) samp::Thiscall<void>(0x10067680, chat);   // CChat::Draw
-            if (CInput* in = samp::pInput()) samp::Thiscall<void>(0x10068F80, in);     // CInput::Unk_10068F80
+                if (CLabelPool* lp = ng->m_pPools->m_pLabel) lp->Draw();
+            if (CChat* chat = samp::pChat()) chat->Draw();
+            if (CInput* in = samp::pInput()) in->Unk_10068F80();
             if (CDeathWindow* dw = samp::pDeathWindow()) dw->Draw();
             if (samp::pNetGame()) {
-                if (CDialog* dlg = samp::pDialog()) samp::Thiscall<void>(0x1006F140, dlg);   // CDialog::Draw
+                if (CDialog* dlg = samp::pDialog()) dlg->Draw();
                 if (samp::pNetGame()) {
-                    if (void* w = G<void*>(0x1026E89C)) samp::Thiscall<void>(0x100713D0, w);
+                    if (CObjectEditPanel* w = G<CObjectEditPanel*>(0x1026E89C)) w->Draw();
                     if (samp::pNetGame())
-                        if (void* dl = samp::pDownloadWindow()) samp::Thiscall<void>(0x1006A1A0, dl);   // CDownloadWindow::Draw
+                        if (CDownloadWindow* dl = samp::pDownloadWindow()) dl->Draw();
                 }
             }
-            if (void* d = G<void*>(0x1026E96C)) samp::Thiscall<long>(0x100901D0, d, 10.0f);   // dlg::OnRender
-            if (void* d = G<void*>(0x1026E974)) samp::Thiscall<long>(0x100901D0, d, 10.0f);
-            if (void* oe = G<void*>(0x1026E8A8)) samp::Thiscall<void>(0x10073090, oe);   // CObjectEdit::Render
-            if (void* os = G<void*>(0x1026E8AC)) samp::Thiscall<void>(0x1006D490, os);   // CObjectSelection::Render
-            if (void* ts = G<void*>(0x1026E8B0)) samp::Thiscall<void>(0x10070D20, ts);   // CTextDrawSelection::Render
+            if (dxut::CDXUTDialog* d = G<dxut::CDXUTDialog*>(0x1026E96C)) d->OnRender(10.0f);
+            if (dxut::CDXUTDialog* d = G<dxut::CDXUTDialog*>(0x1026E974)) d->OnRender(10.0f);
+            if (CObjectEdit* oe = G<CObjectEdit*>(0x1026E8A8)) oe->Render();
+            if (CObjectSelection* os = G<CObjectSelection*>(0x1026E8AC)) os->Render();
+            if (CTextDrawSelection* ts = G<CTextDrawSelection*>(0x1026E8B0)) ts->Render();
         }
     } else if (Game()->Unk_100A0210() && samp::pNetGame() && Abs<int>(0xBA6774) && (GetAsyncKeyState(VK_RBUTTON) & 1) &&
                !Abs<uint8_t>(0xBA8298)) {
@@ -448,24 +443,24 @@ long __stdcall Present(void* /*proxy*/, const RECT* src, const RECT* dst, HWND w
         bs.WriteBits(&z, 32, true);
         samp::pNetGame()->m_pRakClient->RPC(&g_rpcClickMap, &bs, raknet::HIGH_PRIORITY, raknet::RELIABLE, 0, false);
     }
-    if (G<int>(0x1026DD30)) samp::Cdecl<void>(0x1009DD80);   // game::ProcessDebugMode
-    samp::Cdecl<void>(0x1009D1A0);                            // game::CheckPoolIntegrity
+    if (G<int>(0x1026DD30)) game::orig::ProcessDebugMode();
+    game::orig::CheckPoolIntegrity();
     long hr = VCall(Device(), 0x44, src, dst, wnd, dirty);   // IDirect3DDevice9::Present
-    samp::Cdecl<void>(0x1009D1A0);
+    game::orig::CheckPoolIntegrity();
     return hr;
 }
 } // namespace tags
 
 void InjectPlayerTagsHooks() {
-    RH_METHOD("CPlayerTags::CPlayerTags",     0x1006C580, &CPlayerTags::Construct);
+    RH_METHOD("CPlayerTags::CPlayerTags",     0x1006C580, &CPlayerTags::ConstructImpl);
     RH_METHOD("CPlayerTags::~CPlayerTags",    0x1006C5B0, &CPlayerTags::Destruct);
     RH_METHOD("CPlayerTags::EndHealthBar",    0x1006C5E0, &CPlayerTags::EndHealthBar);
     RH_METHOD("CPlayerTags::BeginLabel",      0x1006C610, &CPlayerTags::BeginLabel);
     RH_METHOD("CPlayerTags::EndLabel",        0x1006C620, &CPlayerTags::EndLabel);
     RH_METHOD("CPlayerTags::DrawLabel",       0x1006C630, &CPlayerTags::DrawLabel);
     RH_METHOD("CPlayerTags::DrawHealthBar",   0x1006C930, &CPlayerTags::DrawHealthBar);
-    RH_METHOD("CPlayerTags::OnLostDevice",    0x1006CEE0, &CPlayerTags::OnLostDevice);
-    RH_METHOD("CPlayerTags::OnResetDevice",   0x1006CF10, &CPlayerTags::OnResetDevice);
+    RH_METHOD("CPlayerTags::OnLostDevice",    0x1006CEE0, &CPlayerTags::OnLostDeviceImpl);
+    RH_METHOD("CPlayerTags::OnResetDevice",   0x1006CF10, &CPlayerTags::OnResetDeviceImpl);
     RH_METHOD("CPlayerTags::BeginHealthBar",  0x1006CF40, &CPlayerTags::BeginHealthBar);
     RH_METHOD("CSnapshot::DrawDebug",         0x1006C500, &CSnapshot::DrawDebug);
     RH_METHOD("CDeathWindow::IsAuxFontInited",0x1006C570, &CDeathWindow::IsAuxFontInited);

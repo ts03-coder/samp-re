@@ -53,8 +53,8 @@ __declspec(naked) void Hook4C3870() {
         jmp edx
     }
 }
-static void __cdecl FogOff() { samp::Cdecl<void>(0x100C45B0, 0); }   // game::SetFogEnabled
-static void __cdecl FogRestore() { samp::Cdecl<void>(0x100C45B0, G<int>(0x1026E924) ? 1 : 0); }
+static void __cdecl FogOff() { game::orig::SetFogEnabled(0); }
+static void __cdecl FogRestore() { game::orig::SetFogEnabled(G<int>(0x1026E924) ? 1 : 0); }
 // 0x100A3720: 0x5E7680 without fog, then fog according to setting 0x1026E924.
 __declspec(naked) void NoFogCall5E7680() {
     __asm {
@@ -103,7 +103,7 @@ __declspec(naked) void PedSayHook() {
 }
 static void __cdecl DrawGangZonesBody() {
     if (CNetGame* ng = samp::pNetGame())
-        if (void* gz = ng->m_pPools->m_pGangZone) samp::Thiscall<void>(0x10002250, gz);   // CGangZonePool::Draw
+        if (CGangZonePool* gz = ng->m_pPools->m_pGangZone) gz->Draw();
 }
 // 0x100A37F0: draws the gang zones (all registers are kept).
 __declspec(naked) void DrawGangZonesHook() {
@@ -136,8 +136,8 @@ static void __cdecl PickupBody(uint32_t pickup) {
     G<uint32_t>(0x101506B0) = pickup;
     CNetGame* ng = samp::pNetGame();
     if (!ng) return;
-    if (void* pp = ng->m_pPools->m_pPickup)
-        samp::Thiscall<void>(0x100130F0, pp, (G<uint32_t>(0x101506B0) + 0xFF687740u) >> 5);
+    if (CPickupPool* pp = ng->m_pPools->m_pPickup)
+        pp->PickedUp((G<uint32_t>(0x101506B0) + 0xFF687740u) >> 5);
 }
 // 0x100A3830: called at 0x4579C0 (continues at 0x4579CB after cmp [esi+0x1C], 6).
 __declspec(naked) void PickupHook() {
@@ -233,9 +233,9 @@ static uint32_t __cdecl GxtLookupBody(const char* key) {
     if (!samp::pNetGame()) return 0;
     const char* k = G<const char*>(0x10151378);
     if (k[0] != 'S' || k[1] != 'A' || k[2] != 'M' || k[3] != 'P') return 0;
-    if (!samp::Thiscall<void*>(0x10008180, samp::pNetGame())) return 0;   // CNetGame::GetMenuPool
-    void* menus = samp::Thiscall<void*>(0x10008180, samp::pNetGame());
-    G<uint32_t>(0x10150484) = samp::Thiscall<uint32_t>(0x10007CF0, menus, G<const char*>(0x10151378) + 4);   // CMenuPool::GetTextPointer
+    if (!samp::pNetGame()->GetMenuPool()) return 0;
+    CMenuPool* menus = samp::pNetGame()->GetMenuPool();
+    G<char*>(0x10150484) = menus->GetTextPointer(G<const char*>(0x10151378) + 4);
     return G<uint32_t>(0x10150484);
 }
 // 0x100A3920: CText::Get (0x6A0050): our own keys are answered right away (ret 4), the rest go to 0x6A0059.
@@ -295,7 +295,7 @@ __declspec(naked) void Hook54DFB0() {
 static uint32_t __cdecl Hook4C8840Body(uint32_t a, uint32_t b) {
     G<uint32_t>(0x10150968) = a;
     G<uint32_t>(0x10151208) = b;
-    samp::Cdecl<void>(0x100A9C30, 0x6D64F0u, 1u);   // game::UnprotectMemory
+    game::orig::UnprotectMemory(0x6D64F0u, 1u);
     Abs<uint8_t>(0x6D64F0) = 0xC3;
     return G<uint32_t>(0x10150968);
 }

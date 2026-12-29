@@ -155,7 +155,7 @@ void dxut::CDXUTSlider::Render(void*, float elapsed) {
 
 // ---- CDXUTScrollBar ----
 
-dxut::CDXUTScrollBar* dxut::CDXUTScrollBar::Construct(CDXUTDialog* dialog) {
+dxut::CDXUTScrollBar* dxut::CDXUTScrollBar::ConstructImpl(CDXUTDialog* dialog) {
     CDXUTControl::Construct(nullptr);
     vptr = samp::VA(0x100EB4D0);
     m_Type = CONTROL_SCROLLBAR;
@@ -214,7 +214,7 @@ void dxut::CDXUTScrollBar::Cap() {
     else if (m_nPosition + m_nPageSize > m_nEnd) m_nPosition = m_nEnd - m_nPageSize;   // later SDKs add + 1 here
 }
 
-void dxut::CDXUTScrollBar::Scroll(int delta) {
+void dxut::CDXUTScrollBar::ScrollImpl(int delta) {
     m_nPosition += delta;
     Cap();
     UpdateThumbRect();
@@ -349,7 +349,7 @@ void InjectDxutSliderAndScrollBarHooks() {
     RH_METHOD("CDXUTSlider::ValueFromPos", 0x10084B80, &dxut::CDXUTSlider::ValueFromPos);
     RH_METHOD("CDXUTSlider::SetValueInternal", 0x10084BD0, &dxut::CDXUTSlider::SetValueInternal);
     RH_METHOD("CDXUTSlider::SetRange", 0x10087F10, &dxut::CDXUTSlider::SetRange);
-    RH_METHOD("CDXUTScrollBar::CDXUTScrollBar", 0x1008E5C0, &dxut::CDXUTScrollBar::Construct);
+    RH_METHOD("CDXUTScrollBar::CDXUTScrollBar", 0x1008E5C0, &dxut::CDXUTScrollBar::ConstructImpl);
     RH_METHOD("CDXUTScrollBar::~CDXUTScrollBar", 0x1008E670, &dxut::CDXUTScrollBar::Destruct);
     RH_METHOD("CDXUTScrollBar::ScalarDelete", 0x10090CC0, &dxut::CDXUTScrollBar::ScalarDelete);
     RH_METHOD("CDXUTScrollBar::Render", 0x10088340, &dxut::CDXUTScrollBar::Render);
@@ -358,7 +358,7 @@ void InjectDxutSliderAndScrollBarHooks() {
     RH_METHOD("CDXUTScrollBar::UpdateRects", 0x10088020, &dxut::CDXUTScrollBar::UpdateRects);
     RH_METHOD("CDXUTScrollBar::UpdateThumbRect", 0x10084C10, &dxut::CDXUTScrollBar::UpdateThumbRect);
     RH_METHOD("CDXUTScrollBar::Cap", 0x10084CF0, &dxut::CDXUTScrollBar::Cap);
-    RH_METHOD("CDXUTScrollBar::Scroll", 0x100880A0, &dxut::CDXUTScrollBar::Scroll);
+    RH_METHOD("CDXUTScrollBar::Scroll", 0x100880A0, &dxut::CDXUTScrollBar::ScrollImpl);
     RH_METHOD("CDXUTScrollBar::ShowItem", 0x10084CA0, &dxut::CDXUTScrollBar::ShowItem);
     RH_METHOD("CDXUTScrollBar::SetTrackRange", 0x10088540, &dxut::CDXUTScrollBar::SetTrackRange);
 }

@@ -2,6 +2,7 @@
 #include "CInput.h"
 #include "../dxut/DXUT.h"
 #include "CChat.h"
+#include "CDeathWindow.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/CConfig.h"
@@ -9,6 +10,7 @@
 #include "../raknet/BitStream.h"
 #include "../raknet/RakClient.h"
 #include "../game/CGame.h"
+#include "../main/Functions.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,25 +28,14 @@ inline void UpdateRects(void* e)        { dx::VCall<void, 0x4C>(e); }
 inline void OnFocusIn(void* e)          { dx::VCall<void, 0x20>(e); }   // [~]
 inline void OnFocusOut(void* e)         { dx::VCall<void, 0x24>(e); }   // [~]
 inline void SetTextColor(void* e, uint32_t c) { dx::VCall<void, 0x48>(e, c); }
-inline const char* GetText(void* e)     { return samp::Thiscall<const char*>(0x10084F40, e); }
-inline void SetText(void* e, const char* t, bool selected) { samp::Thiscall<void>(0x10084E70, e, t, selected); }
-inline bool Unk_10085CD0(void* e)       { return samp::Thiscall<bool>(0x10085CD0, e); }
 }
-namespace dialog {
-inline dxut::DXUTFontNode* GetFont(void* d, int index) { return samp::Thiscall<dxut::DXUTFontNode*>(0x100869B0, d, index); }
-inline void  RequestFocus(void* d, void* control) { samp::Thiscall<void>(0x10084320, d, control); }
-inline long  AddEditBox(void* d, int id, const char* text, int x, int y, int w, int h, int isDefault, dxut::CDXUTEditBox** out) {
-    return samp::Thiscall<long>(0x100909A0, d, id, text, x, y, w, h, isDefault, out);
-}
-}
-inline void EnableImeSystem(int v) { samp::Cdecl<void>(0x100857B0, v); }
-inline void ImeStaticInit()        { samp::Cdecl<void>(0x100852D0); }
+inline void ImeStaticInit()        { dxut::CDXUTIMEEditBox::StaticOnCreateDevice(); }
 inline HWND GameWindow()           { return *reinterpret_cast<HWND*>(0x00C97C1C); }
 int g_rpcServerCommand = 50;       // 0x100EA290
 }
 
 // 0x10068C60
-CInput* CInput::Construct(void* device) {
+CInput* CInput::ConstructImpl(void* device) {
     m_pDevice = device;
     m_bEnabled = 0;
     m_nCommandCount = 0;
@@ -71,12 +62,12 @@ void CInput::Open() {
         m_pEditBox->m_x = 40;
         m_pEditBox->m_y = chatBottom;
         eb::UpdateRects(m_pEditBox);
-        dxut::DXUTFontNode* font = dialog::GetFont(m_pDialog, 0);
+        dxut::DXUTFontNode* font = m_pDialog->GetFont(0);
         int h = static_cast<int>(static_cast<double>(font->nHeight) * -1.5f);
         m_pEditBox->m_width = width;
         m_pEditBox->m_height = 14 - h;
         eb::UpdateRects(m_pEditBox);
-        dialog::RequestFocus(m_pDialog, m_pEditBox);
+        m_pDialog->RequestFocus(m_pEditBox);
         eb::OnFocusIn(m_pEditBox);
         int bottom = samp::pChat()->m_nWindowBottom;
         m_pDialog->m_width = width + 100;
@@ -108,26 +99,26 @@ void CInput::AddToHistory(const char* text) {
 void CInput::HistoryUp() {
     if (m_nHistoryPos >= m_nHistoryCount - 1) return;
     if (m_nHistoryPos == -1) {
-        std::strncpy(m_szCurrentBuffer, eb::GetText(m_pEditBox), MAX_CMD_INPUT);
+        std::strncpy(m_szCurrentBuffer, m_pEditBox->GetText(), MAX_CMD_INPUT);
         m_szCurrentBuffer[MAX_CMD_INPUT] = 0;
     }
     ++m_nHistoryPos;
-    eb::SetText(m_pEditBox, m_history[m_nHistoryPos], false);
+    m_pEditBox->SetText(m_history[m_nHistoryPos], false);
 }
 
 // 0x10068F30
 void CInput::HistoryDown() {
     --m_nHistoryPos;
     if (m_nHistoryPos >= 0) {
-        eb::SetText(m_pEditBox, m_history[m_nHistoryPos], false);
+        m_pEditBox->SetText(m_history[m_nHistoryPos], false);
         return;
     }
-    if (m_nHistoryPos == -1) eb::SetText(m_pEditBox, m_szCurrentBuffer, false);
+    if (m_nHistoryPos == -1) m_pEditBox->SetText(m_szCurrentBuffer, false);
     m_nHistoryPos = -1;
 }
 
 // 0x10068F80
-void CInput::Unk_10068F80() {
+void CInput::Unk_10068F80Impl() {
     if (m_bEnabled) samp::pGame()->Unk_1009FFE0(2, 0);
 }
 
@@ -152,20 +143,20 @@ void CInput::AddCommand(const char* name, CMDPROC proc) {
 // 0x100690A0
 bool CInput::Unk_100690A0() {
     if (!m_pEditBox) return false;
-    return eb::Unk_10085CD0(m_pEditBox);
+    return dxut::CDXUTIMEEditBox::IsImeActive();
 }
 
 // 0x100690D0: edit box id 1 (10, 175, 570×40); with IME if sa-mp.cfg has "ime".
-void CInput::CreateEditBox(dxut::CDXUTDialog* dlg) {
+void CInput::CreateEditBoxImpl(dxut::CDXUTDialog* dlg) {
     m_pDialog = dlg;
     if (!dlg) return;
-    dialog::AddEditBox(dlg, 1, "", 10, 0xAF, 0x23A, 0x28, 1, &m_pEditBox);
+    dlg->AddEditBox(1, "", 10, 0xAF, 0x23A, 0x28, true, &m_pEditBox);
     if (samp::pConfig()->GetIntValue("ime")) {
-        EnableImeSystem(1);
+        dxut::CDXUTIMEEditBox::EnableImeSystem(true);
         ImeStaticInit();
     }
     dxut::CDXUTElement* element0 = m_pEditBox->m_Elements.m_pData[0];
-    samp::Thiscall<void>(0x10085D00, &element0->TextureColor, 0xF0050505u, 0xC8808080u, 0u);   // TextureColor.Init
+    element0->TextureColor.Init(0xF0050505u, 0xC8808080u, 0u);
     eb::SetTextColor(m_pEditBox, 0xFFFFFFFF);
     m_pEditBox->m_CaretColor = 0xFF969696;
     m_pEditBox->m_SelBkColor = 0xFFB92228;
@@ -187,7 +178,7 @@ void CInput::SendServerCommand(const char* text) {
 // 0x10069260: Enter: text without "/" goes to the chat, "/command" to a client handler or to the server.
 void CInput::ProcessInput() {
     if (!m_pEditBox) return;
-    std::strncpy(m_szInput, eb::GetText(m_pEditBox), MAX_CMD_INPUT);
+    std::strncpy(m_szInput, m_pEditBox->GetText(), MAX_CMD_INPUT);
     m_szInput[MAX_CMD_INPUT] = 0;
     if (std::strlen(m_szInput)) {
         AddToHistory(m_szInput);
@@ -215,7 +206,7 @@ void CInput::ProcessInput() {
             }
         }
         m_szInput[0] = 0;
-        eb::SetText(m_pEditBox, "", false);
+        m_pEditBox->SetText("", false);
     }
     if (m_bEnabled) {
         if (CChat* chat = samp::pChat()) chat->ScrollToBottom();
@@ -230,11 +221,10 @@ namespace cmd {
 namespace {
 CChat* Chat() { return samp::pChat(); }
 CConfig* Config() { return samp::pConfig(); }
-void* DeathWindow() { return samp::Var<void*>(samp::addr::pDeathWindow); }
+CDeathWindow* DeathWindow() { return samp::Var<CDeathWindow*>(samp::addr::pDeathWindow); }
 void DeathWindowAdd(const char* killer, const char* victim, uint32_t kc, uint32_t vc, uint8_t reason) {
-    samp::Thiscall<void>(0x10069F40, DeathWindow(), killer, victim, kc, vc, static_cast<uint32_t>(reason));
+    DeathWindow()->AddMessage(killer, victim, kc, vc, reason);
 }
-const char* UserFilesDir() { return samp::Cdecl<const char*>(0x100C4350); }
 inline constexpr uintptr_t kCmd_GetCarHeading  = 0x100E9D40; // { 0x0174, "iv" }
 inline constexpr uintptr_t kCmd_GetCharHeading = 0x100E9D68; // { 0x0172, "iv" }
 inline constexpr uintptr_t kCmd_GetActiveInterior = 0x100E9D54; // { 0x077E, "v" }
@@ -246,7 +236,7 @@ void __cdecl Default(const char* text) {
 }
 
 // 0x10068270
-void __cdecl Quit(const char*) { samp::Cdecl<void>(0x100C4700); }   // [~] exit the game
+void __cdecl Quit(const char*) { game::orig::QuitGame(); }
 
 // 0x10067D90: tests the kill list.
 void __cdecl TestDeathWindow(const char*) {
@@ -285,13 +275,13 @@ void __cdecl FontSize(const char* params) {
         long n = std::atol(params);
         if (n > -4 && n < 6) {
             if (Config()) Config()->SetIntValue("fontsize", n, 0);
-            if (void* fonts = samp::Var<void*>(samp::addr::pFonts)) samp::Thiscall<void>(0x1006B170, fonts);
+            if (CFonts* fonts = samp::Var<CFonts*>(samp::addr::pFonts)) fonts->Reset();
             if (Chat()) {
                 Chat()->OnResetDevice();
                 Chat()->UpdateScrollBar();
             }
-            if (DeathWindow()) samp::Thiscall<void>(0x100699E0, DeathWindow());
-            samp::Cdecl<void>(0x100C5CC0);   // [~] recreate the rest of the GUI
+            if (DeathWindow()) DeathWindow()->ResetFonts();
+            game::orig::RecalcDialogs();   // [~] recreate the rest of the GUI
             return;
         }
     }
@@ -362,7 +352,7 @@ void __cdecl FpsLimit(const char* params) {
     if (!*params) return;
     uint32_t n = static_cast<uint32_t>(std::atol(params));
     if (n > 19 && n < 91) {
-        samp::Thiscall<void>(0x100A04A0, samp::pGame(), n);   // CGame::SetFrameLimit [~]
+        samp::pGame()->Unk_100A04A0(n);   // CGame::SetFrameLimit [~]
         if (Config()) Config()->SetIntValue("fpslimit", static_cast<int>(n), 0);
         Chat()->AddDebugMessage("-> Frame Limiter: %u", n);
         return;
@@ -393,7 +383,7 @@ void __cdecl CmpStat(const char*) {}
 void __cdecl Save(const char* comment) {
     CPlayerPed* ped = samp::pGame()->FindPlayerPed();
     char path[0x104];
-    std::sprintf(path, "%s\\savedpositions.txt", UserFilesDir());
+    std::sprintf(path, "%s\\savedpositions.txt", game::orig::UserFilesDir());
     FILE* f = std::fopen(path, "a");
     if (!f) {
         Chat()->AddInfoMessage("I can't open the savepositions.txt file for append.");
@@ -440,7 +430,7 @@ void __cdecl RawSave(const char* comment) {
         CPedGta* gtaPed = ped->m_pPed;
         game::orig::ScriptCommand(kCmd_GetCharHeading, ped->GtaHandle(), &heading);
         char path[0x104];
-        std::sprintf(path, "%s\\rawpositions.txt", UserFilesDir());
+        std::sprintf(path, "%s\\rawpositions.txt", game::orig::UserFilesDir());
         if (FILE* f = std::fopen(path, "a")) {
             const VECTOR& pos = gtaPed->matrix->pos;
             std::fprintf(f, "%.4f,%.4f,%.4f,%.4f ; %s\n", pos.X, pos.Y, pos.Z, heading, comment);
@@ -481,8 +471,8 @@ void __cdecl Vehicle(const char* params) {
         Chat()->AddInfoMessage("game not loaded.");
         return;
     }
-    samp::Thiscall<void>(0x100A0230, samp::pGame(), model, 2);   // request the model
-    samp::Thiscall<void>(0x100A0250, samp::pGame());              // load what was requested
+    samp::pGame()->RequestModel(model, 2);
+    samp::pGame()->LoadRequestedModels();
     CPlayerPed* ped = samp::pGame()->FindPlayerPed();
     if (!ped) {
         Chat()->AddInfoMessage("I couldn't find the player actor.");
@@ -498,7 +488,7 @@ void __cdecl Vehicle(const char* params) {
 
 // 0x10068740
 void __cdecl VehicleSelect(const char*) {
-    if (DebugCommands()) samp::Cdecl<void>(0x1009D990, 0, 0, 10);
+    if (DebugCommands()) game::orig::SetDebugMode(0, 0, 10);
 }
 
 // 0x10068760
@@ -559,18 +549,18 @@ void __cdecl Rcon(const char* params) {
 
 void InjectInputHooks() {
     RH_FN("RegisterCommands", 0x100689A0, &RegisterCommands);
-    RH_METHOD("CInput::CInput",             0x10068C60, &CInput::Construct);
+    RH_METHOD("CInput::CInput",             0x10068C60, &CInput::ConstructImpl);
     RH_METHOD("CInput::Open",               0x10068D10, &CInput::Open);
     RH_METHOD("CInput::Close",              0x10068E10, &CInput::Close);
     RH_METHOD("CInput::AddToHistory",       0x10068E60, &CInput::AddToHistory);
     RH_METHOD("CInput::HistoryUp",          0x10068EC0, &CInput::HistoryUp);
     RH_METHOD("CInput::HistoryDown",        0x10068F30, &CInput::HistoryDown);
-    RH_METHOD("CInput::Unk_10068F80",       0x10068F80, &CInput::Unk_10068F80);
+    RH_METHOD("CInput::Unk_10068F80",       0x10068F80, &CInput::Unk_10068F80Impl);
     RH_METHOD("CInput::GetCommandHandler",  0x10068FA0, &CInput::GetCommandHandler);
     RH_METHOD("CInput::SetDefaultCommand",  0x10068FF0, &CInput::SetDefaultCommand);
     RH_METHOD("CInput::AddCommand",         0x10069000, &CInput::AddCommand);
     RH_METHOD("CInput::Unk_100690A0",       0x100690A0, &CInput::Unk_100690A0);
-    RH_METHOD("CInput::CreateEditBox",      0x100690D0, &CInput::CreateEditBox);
+    RH_METHOD("CInput::CreateEditBox",      0x100690D0, &CInput::CreateEditBoxImpl);
     RH_METHOD("CInput::SendServerCommand",  0x10069190, &CInput::SendServerCommand);
     RH_METHOD("CInput::ProcessInput",       0x10069260, &CInput::ProcessInput);
 

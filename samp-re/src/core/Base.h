@@ -28,7 +28,10 @@ inline uintptr_t VA(uintptr_t origAddr) {
 
 template <typename T> inline T& Var(uintptr_t origAddr) { return *reinterpret_cast<T*>(VA(origAddr)); }
 
-// Calls to original functions that haven't been rebuilt yet.
+// Calls by original address. The address holds a jump to our function (or the original one, if its hook is switched off
+// in samp-re.ini), so hooks that other plugins put there keep working.
+// The calls are wrapped once and used by name: X() in a class goes through the address and XImpl() is our code for it;
+// free functions have a wrapper with the same name in the nested namespace "orig".
 template <typename Ret = void, typename... Args>
 inline Ret Cdecl(uintptr_t origAddr, Args... args) {
     return reinterpret_cast<Ret(__cdecl*)(Args...)>(VA(origAddr))(args...);

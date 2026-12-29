@@ -10,10 +10,7 @@
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
-inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
-inline int GetTaskType(void* task) { return samp::Cdecl<int>(0x100B3810, task); }
-inline void* GetSubTask(void* task) { return samp::Cdecl<void*>(0x100B37C0, task); }
+inline bool IsPedRefValid(CPlayerPed* p) { return game::orig::GetPedFromRef(p->GtaHandle()) != nullptr; }
 
 // The GTA ped is alive (not the "empty" vtable 0x863C40) and has an RwObject.
 inline void* PedClump(CPlayerPed* p) {
@@ -49,7 +46,7 @@ struct HandBone { int node; float q[4]; };
 // 0x100AD9E0: driver: the vehicle's horn flag follows the pad button.
 void CPlayerPed::Unk_100AD9E0() {
     if (!m_pPed || !IsPedRefValid(this)) return;
-    CPadGta* pad = m_bytePlayerNumber ? samp::Cdecl<CPadGta*>(0x100A6C90, static_cast<int>(m_bytePlayerNumber))
+    CPadGta* pad = m_bytePlayerNumber ? game::orig::PadOf(static_cast<int>(m_bytePlayerNumber))
                                    : game::orig::GetPadState();
     CPedGta* g = m_pPed;
     CVehicleGta* veh = g->vehicle;
@@ -75,7 +72,7 @@ int CPlayerPed::Unk_100ADAA0() {
 }
 
 // 0x100ADAF0: copies a string (up to 31 characters) into the static buffer 0x1026B138 and points the GTA ped's +0x78C at it.
-void CPlayerPed::Unk_100ADAF0(const char* s) {
+void CPlayerPed::Unk_100ADAF0Impl(const char* s) {
     if (!m_pPed || !IsPedRefValid(this)) return;
     CPedGta* g = m_pPed;
     if (!s || !std::strlen(s)) {
@@ -90,11 +87,11 @@ void CPlayerPed::Unk_100ADAF0(const char* s) {
 }
 
 // 0x100ADBC0: weapon skill (the local player, or a remote one by number).
-void CPlayerPed::SetWeaponSkill(int skill, uint16_t level) {
+void CPlayerPed::SetWeaponSkillImpl(int skill, uint16_t level) {
     if (!m_bytePlayerNumber)
-        samp::Stdcall<void>(0x1009C330, skill, static_cast<uint32_t>(level));
+        game::orig::SetLocalWeaponSkill(skill, level);
     else
-        samp::Stdcall<void>(0x1009C300, static_cast<int>(m_bytePlayerNumber), skill, static_cast<uint32_t>(level));
+        game::orig::SetPlayerWeaponSkill(static_cast<int>(m_bytePlayerNumber), skill, level);
 }
 
 // 0x100ADBF0 — CPed::GetBonePosition.
@@ -117,7 +114,7 @@ void* CPlayerPed::Unk_100ADCA0(int a, int b) {
     if (!m_pPed) return nullptr;
     void* rw = GetRwObject();
     if (!rw) return nullptr;
-    return samp::Cdecl<void*>(0x100B1510, rw, a, b);
+    return rw::orig::ClumpUpdateAnimations(rw, a, b);
 }
 
 // 0x100ADCD0: CAnimManager::AddAnimation (1) / BlendAnimation (2) on the ped's clump.
@@ -132,14 +129,14 @@ void* CPlayerPed::Unk_100ADCD0(int type, int group, int anim, float delta) {
 // 0x100ADD40
 int CPlayerPed::Unk_100ADD40() {
     if (!m_bytePlayerNumber) return 0;
-    return samp::Stdcall<int>(0x100B3B40, static_cast<uint32_t>(m_bytePlayerNumber));
+    return reinterpret_cast<int>(game::orig::GetPedSlotData(static_cast<uint32_t>(m_bytePlayerNumber)));
 }
 
 // 0x100ADD60: packs a named animation task into a sync dword:
 // [0..15] animation id, [16..23] blend delta, [24] flag 2, [25] flag 0x40, [26] flag 0x80, [27] !flag 8, [28..29] sign of the time.
 uint32_t CPlayerPed::EncodeAnimTask(void* task) {
     auto* t = static_cast<CTaskNamedAnimGta*>(task);
-    int id = samp::Cdecl<int>(0x1009C6E0, t->library, t->animation);
+    int id = game::orig::GetAnimIndex(t->library, t->animation);
     uint8_t delta = static_cast<uint8_t>(static_cast<int>(t->blendDelta));
     uint8_t flags = t->animFlags;
     uint32_t b24 = (flags & 2) ? 1 : 0;
@@ -155,8 +152,8 @@ uint32_t CPlayerPed::EncodeAnimTask(void* task) {
 
 // 0x100ADE10: the default animation (from globals 0x101513A8..B0) with flag 0x80000000.
 uint32_t CPlayerPed::EncodeDefaultAnim() {
-    int a = samp::Stdcall<int>(0x100B3BA0, G<int>(0x101513A8), G<int>(0x101513AC));
-    int id = samp::Cdecl<int>(0x1009C8C0, a);
+    int a = game::orig::GetAnimHash(G<int>(0x101513A8), G<int>(0x101513AC));
+    int id = game::orig::FindAnimByValue(a);
     uint8_t delta = static_cast<uint8_t>(static_cast<int>(G<float>(0x101513B0)));
     return ((static_cast<uint32_t>(delta) | 0xFFFF8000u) << 16) | static_cast<uint32_t>(static_cast<int>(static_cast<int16_t>(id)));
 }
@@ -165,8 +162,8 @@ uint32_t CPlayerPed::EncodeDefaultAnim() {
 void* CPlayerPed::FindNamedAnimTask() {
     void* t = m_pPed->intelligence->tasks[TASK_PRIMARY];
     while (t) {
-        if (GetTaskType(t) == 0x191 || GetTaskType(t) == 0x3A6) return t;
-        t = GetSubTask(t);
+        if (game::orig::GetTaskType(t) == 0x191 || game::orig::GetTaskType(t) == 0x3A6) return t;
+        t = game::orig::GetSubTask(t);
     }
     return nullptr;
 }
@@ -194,7 +191,7 @@ void CPlayerPed::PlayAnimationById(uint32_t anim) {
         case 1: time = -1; break;
         default: break;
     }
-    const char* name = samp::Cdecl<const char*>(0x1009C7C0, anim);
+    const char* name = game::orig::GetAnimName(static_cast<int16_t>(anim));
     char lib[0x20] = {};
     char animName[0x20] = {};
     if (name) {
@@ -252,7 +249,7 @@ void* CPlayerPed::GetFrameData(int i) {
 }
 
 // 0x100AE380 / 0x100AE3C0: matrix of a ped bone.
-void CPlayerPed::GetBoneMatrix(MATRIX4X4* out, int bone) { GetNodeMatrix(out, GetBoneNodeId(bone)); }
+void CPlayerPed::GetBoneMatrixImpl(MATRIX4X4* out, int bone) { GetNodeMatrix(out, GetBoneNodeId(bone)); }
 void CPlayerPed::SetBoneMatrix(MATRIX4X4* in, int bone) { SetNodeMatrix(in, GetBoneNodeId(bone)); }
 
 // 0x100AE400
@@ -277,7 +274,7 @@ void CPlayerPed::Unk_100AE4D0() {
     MATRIX4X4 m5 = {}, m6 = {};
     GetNodeMatrix(&m5, GetBoneNodeId(5));
     GetNodeMatrix(&m6, GetBoneNodeId(6));
-    samp::Stdcall<void>(0x100B40E0, m5.pos.X, m5.pos.Y, m5.pos.Z, m6.pos.X, m6.pos.Y, m6.pos.Z);
+    game::orig::Distance3D(m5.pos.X, m5.pos.Y, m5.pos.Z, m6.pos.X, m6.pos.Y, m6.pos.Z);
 }
 
 // 0x100AE5A0: has at least one attached object.
@@ -386,7 +383,7 @@ float CPlayerPed::Unk_100AE990() {
     if (!fd) return G<float>(0x100E5940);
     float f = 0.0f;
     VECTOR v = {0.0f, 0.0f, 0.0f};
-    samp::Cdecl<void>(0x100B5010, fd, &v, &f);
+    game::orig::QuaternionToAxisAngle(fd, &v, &f);
     return static_cast<float>(G<float>(0x100E5B2C) - static_cast<double>(v.Z));
 }
 
@@ -395,8 +392,8 @@ void InjectPlayerPedAnimHooks() {
     RH_METHOD("CPlayerPed::Unk_100ADA50",               0x100ADA50, &CPlayerPed::Unk_100ADA50);
     RH_METHOD("CPlayerPed::Unk_100ADA70",               0x100ADA70, &CPlayerPed::Unk_100ADA70);
     RH_METHOD("CPlayerPed::Unk_100ADAA0",               0x100ADAA0, &CPlayerPed::Unk_100ADAA0);
-    RH_METHOD("CPlayerPed::Unk_100ADAF0",               0x100ADAF0, &CPlayerPed::Unk_100ADAF0);
-    RH_METHOD("CPlayerPed::SetWeaponSkill",             0x100ADBC0, &CPlayerPed::SetWeaponSkill);
+    RH_METHOD("CPlayerPed::Unk_100ADAF0",               0x100ADAF0, &CPlayerPed::Unk_100ADAF0Impl);
+    RH_METHOD("CPlayerPed::SetWeaponSkill",             0x100ADBC0, &CPlayerPed::SetWeaponSkillImpl);
     RH_METHOD("CPlayerPed::GetBonePosition",            0x100ADBF0, &CPlayerPed::GetBonePosition);
     RH_METHOD("CPlayerPed::GetTransformedBonePosition", 0x100ADC40, &CPlayerPed::GetTransformedBonePosition);
     RH_METHOD("CPlayerPed::Unk_100ADC90",               0x100ADC90, &CPlayerPed::Unk_100ADC90);
@@ -415,7 +412,7 @@ void InjectPlayerPedAnimHooks() {
     RH_METHOD("CPlayerPed::GetNodeMatrix",              0x100AE1F0, &CPlayerPed::GetNodeMatrix);
     RH_METHOD("CPlayerPed::SetNodeMatrix",              0x100AE280, &CPlayerPed::SetNodeMatrix);
     RH_METHOD("CPlayerPed::GetFrameData",               0x100AE320, &CPlayerPed::GetFrameData);
-    RH_METHOD("CPlayerPed::GetBoneMatrix",              0x100AE380, &CPlayerPed::GetBoneMatrix);
+    RH_METHOD("CPlayerPed::GetBoneMatrix",              0x100AE380, &CPlayerPed::GetBoneMatrixImpl);
     RH_METHOD("CPlayerPed::SetBoneMatrix",              0x100AE3C0, &CPlayerPed::SetBoneMatrix);
     RH_METHOD("CPlayerPed::UpdateRpHAnim",              0x100AE400, &CPlayerPed::UpdateRpHAnim);
     RH_METHOD("CPlayerPed::ApplyHandPose",              0x100AE420, &CPlayerPed::ApplyHandPose);

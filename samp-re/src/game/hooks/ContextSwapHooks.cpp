@@ -39,6 +39,13 @@ inline void WriteNops(uintptr_t addr, size_t n) {
 }
 
 namespace gamehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline void SaveLocalPad() { samp::Cdecl<void>(0x100A6B80); }
+inline void RestoreLocalPad() { samp::Cdecl<void>(0x100A6BC0); }
+inline void ApplyPlayerPad(int slot) { samp::Cdecl<void>(0x100A6C20, slot); }
+}
+
 // ---- pads: GTA's local pad (0x4D words) and two flag bytes; player pads at 0x10152650, 0x134 bytes each ----
 // 0x100A6B80: saves the local pad.
 void __cdecl SaveLocalPad() {
@@ -62,12 +69,12 @@ void __cdecl ApplyPlayerPad(int slot) {
 
 // Switches the camera and pad to player slot (shared by the ped hooks).
 static void EnterPadCam(uint8_t slot) {
-    samp::Cdecl<void>(0x100A6B80);              // SaveLocalPad
-    samp::Cdecl<void>(0x100A6C20, slot);        // ApplyPlayerPad
+    orig::SaveLocalPad();
+    orig::ApplyPlayerPad(slot);
     SavedCamByte() = CamModeByte();
-    CamModeByte() = samp::Cdecl<uint8_t>(0x1009C1A0, slot);   // GetPlayerCameraMode
+    CamModeByte() = game::orig::GetPlayerCameraMode(slot);
     SavedCamWord() = CamModeWord();
-    CamModeWord() = samp::Cdecl<uint8_t>(0x1009C1A0, slot);
+    CamModeWord() = game::orig::GetPlayerCameraMode(slot);
     if (CamModeWord() == 4) CamModeWord() = 0;
 }
 
@@ -85,29 +92,29 @@ static void __cdecl ProcessPedBody(CPedGta* ecx) {
     CPedGta* ped = G<CPedGta*>(0x10151368);
     G<CPedGta*>(0x10150418) = ped;
     CtxSavedNum() = CurPlayerNum();
-    CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, ped);   // FindPedSlot
+    CtxSlot() = game::orig::FindPedSlot(ped);
     if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
         EnterPadCam(CtxSlot());
-        samp::Cdecl<void>(0x1009C0B0);                        // SaveCameraZoomAspect
-        samp::Cdecl<void>(0x1009C140, CtxSlot());             // ApplyPlayerZoomAspect
-        samp::Cdecl<void>(0x1009C230);                        // SaveLocalCameraAim
-        samp::Cdecl<void>(0x1009C2B0, CtxSlot());             // ApplyPlayerCameraAim
-        samp::Cdecl<void>(0x1009C420);                        // SaveLocalWeaponSkills
-        samp::Cdecl<void>(0x1009C610, CtxSlot());             // ApplyPlayerWeaponSkills
+        game::orig::SaveCameraZoomAspect();
+        game::orig::ApplyPlayerZoomAspect(CtxSlot());
+        game::orig::SaveLocalCameraAim();
+        game::orig::ApplyPlayerCameraAim(CtxSlot());
+        game::orig::SaveLocalWeaponSkills();
+        game::orig::ApplyPlayerWeaponSkills(CtxSlot());
         CurPlayerNum() = CtxSlot();
         G<float>(0x10150778) = CtxPed()->health;
-        samp::Cdecl<void>(0x100A9C30, 0x5E92F4u, 5u);         // UnprotectMemory
+        game::orig::UnprotectMemory(0x5E92F4u, 5u);
         WriteNops(0x5E92F4, 5);
-        samp::Cdecl<void>(0x100A2090);                        // ProcessPedGuarded
+        game::orig::ProcessPedGuarded();
         Abs<uint32_t>(0x5E92F4) = G<uint32_t>(0x10113A98);
         Abs<uint8_t>(0x5E92F8) = G<uint8_t>(0x10113A9C);
-        samp::Cdecl<void>(0x1009C4B0);                        // RestoreLocalWeaponSkills
+        game::orig::RestoreLocalWeaponSkills();
         CamModeByte() = SavedCamByte();
         CamModeWord() = SavedCamWord();
-        samp::Cdecl<void>(0x1009C0D0);                        // RestoreCameraZoomAspect
+        game::orig::RestoreCameraZoomAspect();
         CurPlayerNum() = 0;
-        samp::Cdecl<void>(0x100A6BC0);                        // RestoreLocalPad
-        samp::Cdecl<void>(0x1009C250);                        // RestoreLocalCameraAim
+        orig::RestoreLocalPad();
+        game::orig::RestoreLocalCameraAim();
         return;
     }
     if (CNetGame* ng = samp::pNetGame()) {
@@ -118,7 +125,7 @@ static void __cdecl ProcessPedBody(CPedGta* ecx) {
                 !samp::pGame()->Unk_100A07B0()) {
                 uint32_t f = CtxPed()->pedFlags;
                 if (!(f & 0x100) && (f & 3)) {
-                    CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);   // GetPadState
+                    CPadGta* pad = game::orig::GetPadState();
                     G<CPadGta*>(0x101507EC) = pad;
                     pad->now.square = 0xFF;
                     G<CPadGta*>(0x101507EC)->previous.square = 0;
@@ -133,7 +140,7 @@ static void __cdecl ProcessPedBody(CPedGta* ecx) {
             {&CPlayerPed::m_bSprintDisabled, &CControllerState::cross}};
         for (const auto& l : locks) {
             if (!(samp::pGame()->FindPlayerPed()->*l.disabled)) continue;
-            CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+            CPadGta* pad = game::orig::GetPadState();
             G<CPadGta*>(0x101507EC) = pad;
             pad->now.*l.button = 0;
             G<CPadGta*>(0x101507EC)->previous.*l.button = 0;
@@ -202,17 +209,17 @@ struct PedHooksA {
         CPedGta* ped = G<CPedGta*>(0x10151368);
         G<CPedGta*>(0x10150418) = ped;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, ped);
+        CtxSlot() = game::orig::FindPedSlot(ped);
         if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
-            samp::Cdecl<void>(0x1009C420);
-            samp::Cdecl<void>(0x1009C610, CtxSlot());
+            game::orig::SaveLocalWeaponSkills();
+            game::orig::ApplyPlayerWeaponSkills(CtxSlot());
             G<int>(0x101513D8) = 1;
         }
         CPedGta* p = G<CPedGta*>(0x10151368);
         uint32_t weapon = p->weapons[static_cast<int8_t>(p->activeWeapon)].type;
         G<int>(0x101513D4) = samp::Thiscall<int>(0x5E3B60, G<CPedGta*>(0x10151368), weapon);
         if (G<int>(0x101513D8)) {
-            samp::Cdecl<void>(0x1009C4B0);
+            game::orig::RestoreLocalWeaponSkills();
             G<int>(0x101513D8) = 0;
         }
         return G<int>(0x101513D4);
@@ -222,24 +229,24 @@ struct PedHooksA {
         G<void*>(0x10151378) = this;
         G<CPedGta*>(0x10151368) = ped;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        CtxSlot() = game::orig::FindPedSlot(G<CPedGta*>(0x10151368));
         if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
             EnterPadCam(CtxSlot());
-            samp::Cdecl<void>(0x1009C0B0);
-            samp::Cdecl<void>(0x1009C140, CtxSlot());
-            samp::Cdecl<void>(0x1009C230);
-            samp::Cdecl<void>(0x1009C2B0, CtxSlot());
-            samp::Cdecl<void>(0x1009C420);
-            samp::Cdecl<void>(0x1009C610, CtxSlot());
+            game::orig::SaveCameraZoomAspect();
+            game::orig::ApplyPlayerZoomAspect(CtxSlot());
+            game::orig::SaveLocalCameraAim();
+            game::orig::ApplyPlayerCameraAim(CtxSlot());
+            game::orig::SaveLocalWeaponSkills();
+            game::orig::ApplyPlayerWeaponSkills(CtxSlot());
             CurPlayerNum() = CtxSlot();
             samp::Thiscall<void>(0x624ED0, G<void*>(0x10151378), G<CPedGta*>(0x10151368));
             CamModeByte() = SavedCamByte();
             CamModeWord() = SavedCamWord();
-            samp::Cdecl<void>(0x1009C4B0);
-            samp::Cdecl<void>(0x1009C0D0);
+            game::orig::RestoreLocalWeaponSkills();
+            game::orig::RestoreCameraZoomAspect();
             CurPlayerNum() = 0;
-            samp::Cdecl<void>(0x1009C250);
-            samp::Cdecl<void>(0x100A6BC0);
+            game::orig::RestoreLocalCameraAim();
+            orig::RestoreLocalPad();
             return;
         }
         G<int>(0x101513DC) = 1;
@@ -250,7 +257,7 @@ struct PedHooksA {
     int Call62A380Hook(CPedGta* ped) {
         G<void*>(0x10151378) = this;
         G<CPedGta*>(0x10151368) = ped;
-        samp::Cdecl<void>(0x100A9C30, 0x858EF0u, 4u);   // UnprotectMemory
+        game::orig::UnprotectMemory(0x858EF0u, 4u);
         G<uint32_t>(0x10150440) = Abs<uint32_t>(0x858EF0);
         Abs<uint32_t>(0x858EF0) = 0x40000000;          // 2.0f
         G<int>(0x10151234) = samp::Thiscall<int>(0x62A380, G<void*>(0x10151378), G<CPedGta*>(0x10151368));
@@ -264,12 +271,12 @@ struct PedHooksA {
         G<uint32_t>(0x10150400) = a;
         G<uint32_t>(0x1015121C) = b;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        CtxSlot() = game::orig::FindPedSlot(G<CPedGta*>(0x10151368));
         if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
-            samp::Cdecl<void>(0x1009C420);
-            samp::Cdecl<void>(0x1009C610, CtxSlot());
+            game::orig::SaveLocalWeaponSkills();
+            game::orig::ApplyPlayerWeaponSkills(CtxSlot());
             samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<CPedGta*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
-            samp::Cdecl<void>(0x1009C4B0);
+            game::orig::RestoreLocalWeaponSkills();
             return;
         }
         samp::Thiscall<void>(0x6857E0, G<void*>(0x10151344), G<CPedGta*>(0x10151368), G<uint32_t>(0x10150400), G<uint32_t>(0x1015121C));
@@ -279,12 +286,12 @@ struct PedHooksA {
         G<CPedGta*>(0x10151368) = ped;
         G<void*>(0x10151344) = this;
         CtxSavedNum() = CurPlayerNum();
-        CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, G<CPedGta*>(0x10151368));
+        CtxSlot() = game::orig::FindPedSlot(G<CPedGta*>(0x10151368));
         if (G<CPedGta*>(0x10151368) && CtxSlot() && !CtxSavedNum()) {
-            samp::Cdecl<void>(0x1009C420);
-            samp::Cdecl<void>(0x1009C610, CtxSlot());
+            game::orig::SaveLocalWeaponSkills();
+            game::orig::ApplyPlayerWeaponSkills(CtxSlot());
             samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<CPedGta*>(0x10151368));
-            samp::Cdecl<void>(0x1009C4B0);
+            game::orig::RestoreLocalWeaponSkills();
             return;
         }
         samp::Thiscall<void>(0x688810, G<void*>(0x10151344), G<CPedGta*>(0x10151368));
@@ -324,14 +331,14 @@ static void __cdecl ProcessVehicleBody(CVehicleGta* veh) {
     CtxSavedNum() = Abs<uint8_t>(0xB7CD74);
     CPedGta* drv = V()->driver;
     if (drv) {
-        if (!drv->pedType && drv != samp::Cdecl<CPedGta*>(0x100B33D0) && !CtxSavedNum()) {   // FindPlayerPedGta
-            CtxSlot() = samp::Stdcall<uint8_t>(0x100B3AD0, drv);
+        if (!drv->pedType && drv != game::orig::FindPlayerPedGta() && !CtxSavedNum()) {
+            CtxSlot() = game::orig::FindPedSlot(drv);
             EnterPadCam(CtxSlot());
-            samp::Cdecl<void>(0x1009C230);
-            samp::Cdecl<void>(0x1009C2B0, CtxSlot());
+            game::orig::SaveLocalCameraAim();
+            game::orig::ApplyPlayerCameraAim(CtxSlot());
             if (!(V()->flags1 & 0x10)) {
                 if (isBoat) V()->typeAndStatus |= 0x20;
-                CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+                CPadGta* pad = game::orig::GetPadState();
                 G<CPadGta*>(0x101507EC) = pad;
                 pad->now.square = 0;
                 G<CPadGta*>(0x101507EC)->previous.square = 0;
@@ -353,7 +360,7 @@ static void __cdecl ProcessVehicleBody(CVehicleGta* veh) {
             SaveMatrixAndSpeed(V());
             CallProcess();
             bool keepZ = false;
-            if (V()->matrix && !samp::Stdcall<int>(0x100B60C0, V()) && !samp::Stdcall<int>(0x100B3F80, V())) {   // IsNearPlayer, IsTrainModel
+            if (V()->matrix && !game::orig::IsNearPlayer(V()) && !game::orig::IsTrainModel(V())) {
                 V()->matrix->pos.Z = SavedMatrix().pos.Z;
                 keepZ = true;
             } else if (MATRIX4X4* m = V()->matrix) {
@@ -374,18 +381,18 @@ static void __cdecl ProcessVehicleBody(CVehicleGta* veh) {
                 else if (to < from) v->leanAngle = from - (from - to) * k;
             }
             CurPlayerNum() = 0;
-            samp::Cdecl<void>(0x100A6BC0);
+            orig::RestoreLocalPad();
             CamModeByte() = SavedCamByte();
             CamModeWord() = SavedCamWord();
-            samp::Cdecl<void>(0x1009C250);
+            game::orig::RestoreLocalCameraAim();
             return;
         }
-        if (drv && !drv->pedType && V()->driver == samp::Cdecl<CPedGta*>(0x100B33D0)) {
+        if (drv && !drv->pedType && V()->driver == game::orig::FindPlayerPedGta()) {
             if (!(V()->flags1 & 0x10)) {
                 if (isBoat) V()->typeAndStatus |= 0x20;
                 G<int>(0x101513E0) = 1;
-                samp::Cdecl<void>(0x100A6B80);
-                CPadGta* pad = samp::Cdecl<CPadGta*>(0x100A6C70);
+                orig::SaveLocalPad();
+                CPadGta* pad = game::orig::GetPadState();
                 G<CPadGta*>(0x101507EC) = pad;
                 pad->now.square = 0;
                 G<CPadGta*>(0x101507EC)->previous.square = 0;
@@ -398,12 +405,12 @@ static void __cdecl ProcessVehicleBody(CVehicleGta* veh) {
             CallProcess();
             if (G<int>(0x101513E0)) {
                 G<int>(0x101513E0) = 0;
-                samp::Cdecl<void>(0x100A6BC0);
+                orig::RestoreLocalPad();
             }
             return;
         }
     }
-    if (samp::Stdcall<int>(0x100B3FD0, V()) || samp::Stdcall<int>(0x100B3F80, V()) || samp::Stdcall<int>(0x100B60C0, V())) {
+    if (game::orig::IsTowedByOccupiedVehicle(V()) || game::orig::IsTrainModel(V()) || game::orig::IsNearPlayer(V())) {
         SaveMatrixAndSpeed(V());
         samp::Thiscall<void>(0x502280, &V()->audio);
         CallProcess();

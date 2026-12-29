@@ -3,7 +3,9 @@
 #include "CGame.h"
 #include "GameObjects.h"
 #include "../Globals.h"
+#include "../gui/CChat.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include <cstring>
 
 using game::orig::ScriptCommand;
@@ -13,7 +15,7 @@ template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(sa
 inline uint32_t* PlayerColors() { return &G<uint32_t>(0x10151578); }   // 4000 colors
 inline uint8_t* Pads() { return &G<uint8_t>(0x10152650); }              // player pads, 0x134 bytes each
 inline void** CustomModelInfos() { return G<void**>(0x10114AF0); }
-inline void* Chat() { return G<void*>(0x1026E8C8); }
+inline CChat* Chat() { return samp::pChat(); }
 // Writes call/jmp rel32 to a samp.dll function into GTA code (VirtualProtect only while writing).
 void PatchRel32(uintptr_t at, uint8_t op, uintptr_t sampTarget) {
     DWORD old, tmp;
@@ -55,6 +57,13 @@ __declspec(naked) void InsertNumbers() {
 } // namespace font
 
 namespace game {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+// ---- Player colors, pads and model info ----
+inline int RedirectModelInfoRefs() { return samp::Cdecl<int>(0x100A70E0); }
+inline void* ClonePedModelInfo(int base, int id) { return samp::Cdecl<void*>(0x100A71F0, base, id); }
+}
+
 // 0x100A68D0: patches calls in GTA code to go to samp's handlers (0x100A50D0, 0x100A4EF0, 0x100A5190, 0x100A51E0).
 void __cdecl InstallGtaCallPatches() {
     PatchRel32(0x742495, 0xE8, 0x100A50D0);
@@ -102,10 +111,10 @@ int __cdecl RedirectModelInfoRefs() {
         }
         if (op != *code) continue;
         if (op == 0x8B || op == 0x89 || op == 0x39) {
-            samp::Cdecl<void>(0x100A9C30, code + 3, 4);   // game::UnprotectMemory
+            orig::UnprotectMemory(reinterpret_cast<uintptr_t>(code + 3), 4);
             *reinterpret_cast<void***>(code + 3) = CustomModelInfos();
         } else if (op == 0xBE || op == 0xBF) {
-            samp::Cdecl<void>(0x100A9C30, code + 1, 4);   // game::UnprotectMemory
+            orig::UnprotectMemory(reinterpret_cast<uintptr_t>(code + 1), 4);
             *reinterpret_cast<void***>(code + 1) = CustomModelInfos();
         }
     }
@@ -117,8 +126,8 @@ int __cdecl RedirectModelInfoRefs() {
 int __cdecl InitCustomModelInfos() {
     std::memset(&G<uint8_t>(0x10162300), 0, 0xFFFF * 4);
     std::memcpy(CustomModelInfos(), reinterpret_cast<void*>(0xA9B0C8), 0x4E20 * 4);
-    samp::Cdecl<int>(0x100A70E0);   // game::RedirectModelInfoRefs
-    samp::Cdecl<void>(0x100A68B0);  // gamehooks::InstallStreamingIndexHook
+    orig::RedirectModelInfoRefs();
+    gamehooks::orig::InstallStreamingIndexHook();
     return 1;
 }
 // 0x100A71B0: CModelInfo by id: from our model table (0x10114AF0) if it is enabled, otherwise from GTA's.
@@ -130,9 +139,9 @@ void* __stdcall GetModelInfo(int id) {
 // 0x100A71F0: clones the CPedModelInfo (0x44 bytes) of model base under a new id. Uses samp's CRT memory,
 // which isn't freed on failure, same as in the original.
 void* __cdecl ClonePedModelInfo(int base, int id) {
-    void* mem = samp::Cdecl<void*>(0x100C71BA, 1, 0x44);   // SampCalloc
+    void* mem = samp::crt::Calloc(1, 0x44);
     void* src = GetModelInfo(base);
-    if (!src || !samp::Stdcall<int>(0x100B3540, base)) return nullptr;   // game::IsPedModel
+    if (!src || !orig::IsPedModel(base)) return nullptr;
     std::memcpy(mem, src, 0x44);
     CustomModelInfos()[id] = mem;
     return mem;
@@ -140,9 +149,9 @@ void* __cdecl ClonePedModelInfo(int base, int id) {
 // 0x100A7240: clones the CAtomicModelInfo (0x20 bytes) of model base under a new id (if it doesn't exist yet). Uses samp's CRT memory.
 void* __cdecl CloneAtomicModelInfo(int base, int id) {
     if (void* mi = CustomModelInfos()[id]) return mi;
-    void* mem = samp::Cdecl<void*>(0x100C71BA, 1, 0x20);
+    void* mem = samp::crt::Calloc(1, 0x20);
     void* src = GetModelInfo(base);
-    if (!src || !samp::Stdcall<int>(0x100B3C50, src)) return nullptr;   // ModelHasDrawDist; mem leaks, same as in the original
+    if (!src || !orig::ModelHasDrawDist(src)) return nullptr;   // ModelHasDrawDist; mem leaks, same as in the original
     std::memcpy(mem, src, 0x20);
     CustomModelInfos()[id] = mem;
     return mem;
@@ -150,30 +159,30 @@ void* __cdecl CloneAtomicModelInfo(int base, int id) {
 // 0x100A72A0: frees our CModelInfo for an id.
 void __cdecl FreeCustomModelInfo(int id) {
     if (void* mi = CustomModelInfos()[id]) {
-        samp::Cdecl<void>(0x100C7275, mi);   // crt::free
+        samp::crt::Free(mi);
         CustomModelInfos()[id] = nullptr;
     }
 }
 // 0x100A72D0: TXD of a model: finds the slot by name, or adds one and loads it from a file, then makes it current.
 bool __cdecl LoadModelTxd(int model, const char* txd, const char* path) {
-    int slot = samp::Cdecl<int>(0x100B2FF0, txd);   // TxdFindSlot
+    int slot = orig::TxdFindSlot(txd);
     if (slot == -1) {
-        slot = samp::Cdecl<int>(0x100B3010, txd);   // TxdAddSlot
-        if (!samp::Cdecl<int>(0x100B5530, path)) return false;   // FileExists
-        samp::Cdecl<int>(0x100B3030, slot, path);  // TxdLoad
+        slot = orig::TxdAddSlot(txd);
+        if (!orig::FileExists(path)) return false;
+        orig::TxdLoad(slot, path);
     }
-    samp::Stdcall<void>(0x100B3DD0, model, slot);  // SetModelTxd
-    samp::Cdecl<int>(0x100B3080);                  // TxdPushCurrent
-    samp::Cdecl<int>(0x100B30A0, slot);            // TxdSetCurrent
+    orig::SetModelTxd(model, slot);
+    orig::TxdPushCurrent();
+    orig::TxdSetCurrent(slot);
     return true;
 }
 // 0x100A7340: custom ped model: clones base -> id, TXD, clump from a DFF in memory.
 int __cdecl LoadCustomPedModel(int base, int id, const char* txd, const void* dff, const char* txdPath) {
-    if (!samp::Cdecl<void*>(0x100A71F0, base, id)) return 0;   // game::ClonePedModelInfo
+    if (!orig::ClonePedModelInfo(base, id)) return 0;
     if (!LoadModelTxd(id, txd, txdPath)) return 0;
-    void* clump = samp::Cdecl<void*>(0x100B1680, dff);   // rw::LoadClumpFromMemory
+    void* clump = rw::orig::LoadClumpFromMemory(dff);
     if (!clump) return 0;
-    samp::Stdcall<void>(0x100B3D40, id, clump);   // game::Unk_100B3D40
+    orig::SetModelClump(id, clump);
     return 1;
 }
 // 0x100A73A0: custom object model: clones base -> id, TXD, atomic from a DFF in memory.
@@ -181,40 +190,40 @@ int __cdecl LoadCustomObjectModel(int base, int id, const char* txd, const void*
     G<int>(0x101A2300) = id;
     if (!CloneAtomicModelInfo(base, id)) return 0;
     if (!LoadModelTxd(id, txd, txdPath)) {
-        if (Chat()) samp::Cdecl<void>(0x10067970, Chat(), "[error] Failed to load texture for model ID: %d", id);
+        if (Chat()) Chat()->AddInfoMessage("[error] Failed to load texture for model ID: %d", id);
         return 0;
     }
-    if (samp::Cdecl<void*>(0x100B1730, dff, id)) return 1;   // rw::LoadAtomicFromMemory
-    if (Chat()) samp::Cdecl<void>(0x10067970, Chat(), "[error] Failed to load model ID: %d", id);
+    if (rw::orig::LoadAtomicFromMemory(dff, id)) return 1;
+    if (Chat()) Chat()->AddInfoMessage("[error] Failed to load model ID: %d", id);
     return 0;
 }
 // 0x100A7430: reads collision chunk 0x253F2FF from an RW stream (up to 256 KB): COL3 goes to model G(0x101A2300).
 int __cdecl ReadCustomCollision(void* stream, uint32_t size) {
     if (size > 0x40000) return 0;
-    uint8_t* buf = samp::Cdecl<uint8_t*>(0x100C71BA, 1, size);   // SampCalloc
-    samp::Cdecl<void>(0x100B15B0, stream, buf, size);   // rw::StreamRead
+    auto* buf = static_cast<uint8_t*>(samp::crt::Calloc(1, size));
+    rw::orig::StreamRead(stream, buf, size);
     if (*reinterpret_cast<uint32_t*>(buf) != 0x334C4F43) {   // 'COL3'
-        if (Chat()) samp::Cdecl<void>(0x10067970, Chat(), "[Error] not a COL3 collision");
-        samp::Cdecl<void>(0x100C7275, buf);   // crt::free
+        if (Chat()) Chat()->AddInfoMessage("[Error] not a COL3 collision");
+        samp::crt::Free(buf);
         return 0;
     }
-    if (void* col = samp::Cdecl<void*>(0x100B5FC0)) {   // game::Unk_100B5FC0: a new CColModel
-        if (samp::Cdecl<int>(0x100B5FF0, buf, size, col)) {   // game::Unk_100B5FF0
-            samp::Stdcall<void>(0x100B3DA0, G<int>(0x101A2300), col);   // game::Unk_100B3DA0
-            samp::Cdecl<void>(0x100C7275, buf);   // crt::free
+    if (void* col = orig::NewColModel()) {
+        if (orig::LoadColModel(buf, size, col)) {
+            orig::SetModelColModel(G<int>(0x101A2300), col);
+            samp::crt::Free(buf);
             return 1;
         }
-        if (Chat()) samp::Cdecl<void>(0x10067970, Chat(), "[Error] model loader failed to load col.");
+        if (Chat()) Chat()->AddInfoMessage("[Error] model loader failed to load col.");
     } else {
-        if (Chat()) samp::Cdecl<void>(0x10067970, Chat(), "[Error] model loader failed to allocated a new col.");
+        if (Chat()) Chat()->AddInfoMessage("[Error] model loader failed to allocated a new col.");
     }
-    samp::Cdecl<void>(0x100C7275, buf);   // crt::free
+    samp::crt::Free(buf);
     return 0;
 }
 // 0x100A7500: registers a plugin for chunk 0x253F2FF with reader 0x100A7430.
 void __cdecl RegisterCollisionChunk() {
-    samp::Cdecl<void>(0x100B1910, 0x253F2FF);   // rw::Unk_100B1910
-    samp::Cdecl<void>(0x100B1970, 0x253F2FF, samp::VA(0x100A7430));   // rw::Unk_100B1970, game::ReadCustomCollision
+    rw::orig::RegisterCollisionPlugin(0x253F2FF);
+    rw::orig::RegisterCollisionPluginStream(0x253F2FF, samp::VA(0x100A7430));   // rw::RegisterCollisionPluginStream, game::ReadCustomCollision
 }
 } // namespace game
 
@@ -237,8 +246,8 @@ CMenu* CMenu::ConstructImpl(const char* title, float x, float y, uint32_t column
     m_nGtaMenu = 0;
     return this;
 }
-void CMenu::SetItem(uint8_t column, uint8_t row, const char* text) { std::strcpy(m_szItem[row][column], text); }
-void CMenu::SetColumnHeader(uint8_t column, const char* text) { std::strcpy(m_szColumnHeader[column], text); }
+void CMenu::SetItemImpl(uint8_t column, uint8_t row, const char* text) { std::strcpy(m_szItem[row][column], text); }
+void CMenu::SetColumnHeaderImpl(uint8_t column, const char* text) { std::strcpy(m_szColumnHeader[column], text); }
 char* CMenu::GetItemImpl(uint8_t column, uint8_t row) { return m_szItem[row][column]; }
 char* CMenu::GetTitleImpl() { return m_szTitle; }
 char* CMenu::GetColumnTitleImpl(uint8_t column) { return m_szColumnHeader[column]; }
@@ -301,8 +310,8 @@ void InjectFontMenuPadHooks() {
     RH_FN("game::PadOf",                0x100A6C90, &game::PadOf);
     RH_FN("game::ClearPad",             0x100A6CA0, &game::ClearPad);
     RH_METHOD("CMenu::Construct",       0x100A6CE0, &CMenu::ConstructImpl);
-    RH_METHOD("CMenu::SetItem",         0x100A6D80, &CMenu::SetItem);
-    RH_METHOD("CMenu::SetColumnHeader", 0x100A6DB0, &CMenu::SetColumnHeader);
+    RH_METHOD("CMenu::SetItem",         0x100A6D80, &CMenu::SetItemImpl);
+    RH_METHOD("CMenu::SetColumnHeader", 0x100A6DB0, &CMenu::SetColumnHeaderImpl);
     RH_METHOD("CMenu::GetItem",         0x100A6E00, &CMenu::GetItemImpl);
     RH_METHOD("CMenu::GetTitle",        0x100A6E20, &CMenu::GetTitleImpl);
     RH_METHOD("CMenu::GetColumnTitle",  0x100A6E30, &CMenu::GetColumnTitleImpl);

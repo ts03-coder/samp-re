@@ -71,7 +71,7 @@ const char* msvc71::runtime_error::What() { return text.c_str(); }
 ttmath::RuntimeError* ttmath::RuntimeError::ConstructError(const char* fileName, int lineNumber) {
     msvc71::string message;
     message.init();
-    samp::Thiscall<void*>(0x1000B470, &message, "internal error", 14u);   // assign
+    message.assign_ptr("internal error", 14u);
     msvc71::runtime_error& parent = base;
     parent.Construct(&message);
     message.tidy();
@@ -96,7 +96,7 @@ ttmath::RuntimeError* ttmath::RuntimeError::ScalarDeleteError(uint8_t flags) {
 void ttmath::ThrowRuntimeError(uintptr_t fileName, int line) {
     ttmath::RuntimeError error;
     error.ConstructError(reinterpret_cast<const char*>(samp::VA(fileName)), line);
-    samp::Stdcall<void>(0x100C7E05, &error, reinterpret_cast<void*>(samp::VA(0x100FB47C)));   // _CxxThrowException
+    samp::crt::ThrowException(&error, samp::VA(0x100FB47C));
 }
 
 // ---------------- words and vectors ----------------

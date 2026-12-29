@@ -3,11 +3,11 @@
 #include "../CGame.h"
 #include "../../Globals.h"
 #include "../../core/Hook.h"
+#include "../../core/OrigCrt.h"
 #include <cmath>
 
 namespace {
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }   // a gta_sa.exe address
-inline void* GetModelInfo(int model) { return samp::Stdcall<void*>(0x100A71B0, model); }
 }
 
 namespace game {
@@ -43,9 +43,9 @@ int __cdecl TxdRemoveByName(const char* name) {
     if (slot == -1) return -1;
     return samp::Cdecl<int>(0x731CD0, slot);
 }
-// 0x100B3120 / 0x100B3140: 0x731E90 / 0x731CD0 for a slot (except -1).
-int __cdecl TxdUnk_100B3120(int slot) { return slot != -1 ? samp::Cdecl<int>(0x731E90, slot) : slot; }
-int __cdecl TxdUnk_100B3140(int slot) { return slot != -1 ? samp::Cdecl<int>(0x731CD0, slot) : slot; }
+// 0x100B3120 / 0x100B3140 — CTxdStore::RemoveTxd / RemoveTxdSlot (-1 is skipped).
+int __cdecl TxdRemove(int slot) { return slot != -1 ? samp::Cdecl<int>(0x731E90, slot) : slot; }
+int __cdecl TxdRemoveSlot(int slot) { return slot != -1 ? samp::Cdecl<int>(0x731CD0, slot) : slot; }
 // 0x100B3160: CTxdStore::GetNumRefs (-1 for -1).
 int __cdecl TxdGetNumRefs(int slot) { return slot != -1 ? samp::Cdecl<int>(0x731AA0, slot) : -1; }
 
@@ -54,7 +54,7 @@ double __cdecl Asin(float v) { return std::asin(static_cast<double>(v)); }
 
 // ---- world and pools ----
 // 0x100B3280: jumps to 0x56BA00 with the same arguments.
-__declspec(naked) void Unk_100B3280() {
+__declspec(naked) void ProcessLineOfSight() {
     __asm {
         mov eax, 0x56BA00
         jmp eax
@@ -67,7 +67,7 @@ int __stdcall WorldRemove(void* e) { return samp::Cdecl<int>(0x563280, e); }
 void __cdecl Unk_100B32D0() {}
 // 0x100B32E0 / 0x100B3310: ped pool (0xB74490): ped by handle / handle of a ped (0x4442D0).
 void* __stdcall GetPedFromRef(int h) { return samp::Thiscall<void*>(0x404910, Abs<void*>(0xB74490), h); }
-int __stdcall Unk_100B3310(int h) { return samp::Thiscall<int>(0x4442D0, Abs<void*>(0xB74490), h); }
+int __stdcall GetPedRef(int h) { return samp::Thiscall<int>(0x4442D0, Abs<void*>(0xB74490), h); }
 // 0x100B3340 / 0x100B3370: vehicle pool (0xB74494): vehicle by handle / handle of a vehicle.
 void* __stdcall GetVehicleFromRef(int h) { return samp::Thiscall<void*>(0x4048E0, Abs<void*>(0xB74494), h); }
 int __stdcall GetVehicleRef(void* v) { return samp::Thiscall<int>(0x424160, Abs<void*>(0xB74494), v); }
@@ -103,11 +103,11 @@ bool __cdecl IsObjectModelUsed(int model) {
 // 0x100B3500: thiscall 0x403EC0(a, b).
 int __cdecl Unk_100B3500(void* self, int a) { return samp::Thiscall<int>(0x403EC0, self, a); }
 // 0x100B3520: the model info exists.
-int __stdcall IsModelInfoPresent(int model) { return GetModelInfo(model) ? 1 : 0; }
+int __stdcall IsModelInfoPresent(int model) { return game::orig::GetModelInfo(model) ? 1 : 0; }
 // 0x100B3540: is a ped model (0..30000, vtable CPedModelInfo 0x85BDC0).
 int __stdcall IsPedModel(int model) {
     if (model < 0 || model > 30000) return 0;
-    void* mi = GetModelInfo(model);
+    void* mi = game::orig::GetModelInfo(model);
     return mi && *static_cast<uintptr_t*>(mi) == 0x85BDC0 ? 1 : 0;
 }
 // 0x100B3570: free model slots (null pointers in 0xA9C068…0xAAE948).
@@ -188,10 +188,10 @@ void CMemReader::Reset() {
 uint8_t CMemReader::IsEnd() { return m_bEnd; }
 CMemReader* CMemReader::ScalarDelete(uint8_t flags) {
     if (m_bOwnsBuffer && m_pBuffer) {
-        samp::Cdecl<void>(0x100C7275, m_pBuffer);   // crt::Free samp.dll
+        samp::crt::Free(m_pBuffer);
         m_pBuffer = nullptr;
     }
-    if (flags & 1) samp::Cdecl<void>(0x100C6CC3, this);   // crt::Delete samp.dll
+    if (flags & 1) samp::crt::Delete(this);
     return this;
 }
 
@@ -207,8 +207,8 @@ void InjectTxdAndPoolsHooks() {
     RH_FN("game::SpriteTextureRead",    0x100B30B0, &game::SpriteTextureRead);
     RH_FN("game::TextureDestroy",       0x100B30D0, &game::TextureDestroy);
     RH_FN("game::TxdRemoveByName",      0x100B30F0, &game::TxdRemoveByName);
-    RH_FN("game::TxdUnk_100B3120",      0x100B3120, &game::TxdUnk_100B3120);
-    RH_FN("game::TxdUnk_100B3140",      0x100B3140, &game::TxdUnk_100B3140);
+    RH_FN("game::TxdRemove",      0x100B3120, &game::TxdRemove);
+    RH_FN("game::TxdRemoveSlot",      0x100B3140, &game::TxdRemoveSlot);
     RH_FN("game::TxdGetNumRefs",        0x100B3160, &game::TxdGetNumRefs);
     RH_FN("game::Asin",                 0x100B3190, &game::Asin);
     RH_METHOD("CMemReader::Construct",  0x100B31A0, &CMemReader::Construct);
@@ -219,12 +219,12 @@ void InjectTxdAndPoolsHooks() {
     RH_METHOD("CMemReader::Reset",      0x100B3260, &CMemReader::Reset);
     RH_METHOD("CMemReader::IsEnd",      0x100B3270, &CMemReader::IsEnd);
     RH_METHOD("CMemReader::ScalarDelete", 0x100B6030, &CMemReader::ScalarDelete);
-    RH_FN("game::Unk_100B3280",         0x100B3280, &game::Unk_100B3280);
+    RH_FN("game::ProcessLineOfSight",         0x100B3280, &game::ProcessLineOfSight);
     RH_FN("game::WorldAdd",             0x100B3290, &game::WorldAdd);
     RH_FN("game::WorldRemove",          0x100B32B0, &game::WorldRemove);
     RH_FN("game::Unk_100B32D0",         0x100B32D0, &game::Unk_100B32D0);
     RH_FN("game::GetPedFromRef",        0x100B32E0, &game::GetPedFromRef);
-    RH_FN("game::Unk_100B3310",         0x100B3310, &game::Unk_100B3310);
+    RH_FN("game::GetPedRef",         0x100B3310, &game::GetPedRef);
     RH_FN("game::GetVehicleFromRef",    0x100B3340, &game::GetVehicleFromRef);
     RH_FN("game::GetVehicleRef",        0x100B3370, &game::GetVehicleRef);
     RH_FN("game::GetObjectFromHandle",  0x100B33A0, &game::GetObjectFromHandle);

@@ -6,6 +6,8 @@
 #include <cstdint>
 #include "../core/Base.h"
 #include "DataStructures.h"
+#include "DataBlockEncryptor.h"
+#include "InternalPacketPool.h"
 #include "RakClient.h"
 
 namespace raknet {
@@ -65,6 +67,11 @@ using InternalPacketLinkedList = LinkedList<InternalPacket*>;
 using OrderingList = List<OrderingStream*>;
 using SplitPacketList = List<InternalPacket*>;
 using InternalPacketQueueT = Queue<InternalPacket*>;
+// samp.dll has these methods of Queue<InternalPacket*> as separate functions (InternalPacketPool.cpp).
+template <> inline InternalPacketQueueT* InternalPacketQueueT::Construct() { return samp::Thiscall<InternalPacketQueueT*>(0x1002E1B0, this); }
+template <> inline void InternalPacketQueueT::Destruct() { samp::Thiscall<void>(0x1002E1E0, this); }
+template <> inline void InternalPacketQueueT::Push(InternalPacket* const& input) { samp::Thiscall<void>(0x1002E200, this, &input); }
+template <> inline void InternalPacketQueueT::ClearAndForceAllocation(int size) { samp::Thiscall<void>(0x1002E310, this, size); }
 using HasReceivedPacketQueue = Queue<uint64_t>;
 using DelayList = List<DataAndTime*>;
 struct PluginInterface;
@@ -236,42 +243,52 @@ static_assert(sizeof(ResendTree) == 0x18);
 class ReliabilityLayer {
 public:
     // ---- ReliabilityLayerBasics.cpp ----
-    void SetEncryptionKey(const uint8_t* key);                                  // 0x10043560
-    void SetTimeoutTime(unsigned time);                                         // 0x100435A0
-    unsigned GetTimeoutTime();                                                  // 0x100435B0
+    void SetEncryptionKey(const uint8_t* key) { samp::Thiscall<void>(0x10043560, this, key); }
+    void SetTimeoutTime(unsigned time) { samp::Thiscall<void>(0x100435A0, this, time); }
+    unsigned GetTimeoutTime() { return samp::Thiscall<unsigned>(0x100435B0, this); }
     void SendBitStream(unsigned s, PlayerID playerId, BitStream* bitStream);    // 0x100435D0
-    void ApplyNetworkSimulator(double maxSendBPS, unsigned minExtraPing, unsigned extraPingVariance);   // 0x100436E0
-    void SetSplitMessageProgressInterval(int interval);                         // 0x10043720
-    void SetUnreliableTimeout(unsigned timeoutMS);                              // 0x10043730
+    void ApplyNetworkSimulator(double maxBPS, unsigned minPing, unsigned pingVariance) {
+        samp::Thiscall<void>(0x100436E0, this, maxBPS, minPing, pingVariance);
+    }
+    void SetSplitMessageProgressInterval(int interval) { samp::Thiscall<void>(0x10043720, this, interval); }
+    void SetUnreliableTimeout(unsigned timeoutMS) { samp::Thiscall<void>(0x10043730, this, timeoutMS); }
     int GetBitStreamHeaderLength(const InternalPacket* internalPacket);         // 0x10043780
     bool IsOlderOrderedPacket(uint16_t newPacketOrderingIndex, uint16_t waitingForPacketOrderingIndex);   // 0x100438C0
-    bool IsCheater();                                                           // 0x10043900
-    bool IsDeadConnection();                                                    // 0x10043910
+    bool IsCheater() { return samp::Thiscall<bool>(0x10043900, this); }
+    bool IsDeadConnection() { return samp::Thiscall<bool>(0x10043910, this); }
     void UpdateNextActionTime();                                                // 0x10043930
     void UpdateThreadedMemory();                                                // 0x10043970
     OrderingStream* GetOrderingListAtOrderingStream(uint8_t orderingChannel);   // 0x10045410
     void InsertPacketIntoResendList(InternalPacket* internalPacket, uint64_t time, bool makeCopyOfInternalPacket,
                                     bool firstResend);                          // 0x10045430
-    void SetPing(unsigned i);                                                   // 0x100454C0
+    void SetPing(unsigned i) { samp::Thiscall<void>(0x100454C0, this, i); }
     void InitializeVariables();                                                 // 0x10047040
     void AddToOrderingList(InternalPacket* internalPacket);                     // 0x10047200
-    bool IsDataWaiting();                                                       // 0x10046570
-    bool AreAcksWaiting();                                                      // 0x10046610
+    bool IsDataWaiting() { return samp::Thiscall<bool>(0x10046570, this); }
+    bool AreAcksWaiting() { return samp::Thiscall<bool>(0x10046610, this); }
     unsigned GetResendListDataSize();                                           // 0x10046790
     void FreeMemory(bool freeAllImmediately);                                   // 0x10049A80
-    void Reset(bool resetVariables);                                            // 0x10049BB0
+    void Reset(bool resetVariables) { samp::Thiscall<void>(0x10049BB0, this, resetVariables); }
 
     // ---- ReliabilityLayer.cpp ----
-    ReliabilityLayer* Construct();                                              // 0x100486D0
-    void Destruct();                                                            // 0x10049AB0
+    ReliabilityLayer* Construct() { return samp::Thiscall<ReliabilityLayer*>(0x100486D0, this); }
+    void Destruct() { samp::Thiscall<void>(0x10049AB0, this); }
     void FreeThreadSafeMemory();                                                // 0x100487E0
-    int Receive(uint8_t** data);                                                // 0x10044D70
-    bool Send(const uint8_t* data, int bitLength, int priority, int reliability, uint8_t orderingChannel, bool makeDataCopy,
-              int MTUSize, int64_t currentTime);                                // 0x100463C0
-    void* GetStatistics(bool skipResendList);                                   // 0x10047290
-    void Update(unsigned s, PlayerID playerId, int MTUSize, int64_t time, PluginList* messageHandlerList);   // 0x100493A0
-    bool HandleSocketReceiveFromConnectedPlayer(const char* buffer, int length, PlayerID playerId, PluginList* messageHandlerList,
-                                                int MTUSize, bool* shouldBanPeer);                           // 0x10048B10
+    int Receive(uint8_t** data) { return samp::Thiscall<int>(0x10044D70, this, data); }
+    bool Send(const uint8_t* data, int bitLength, int priority, int reliability, uint8_t orderingChannel,
+              bool makeDataCopy, int MTUSize, int64_t currentTime) {
+        return samp::Thiscall<bool>(0x100463C0, this, data, bitLength, priority, reliability, orderingChannel, makeDataCopy, MTUSize, currentTime);
+    }
+    RakNetStatisticsStruct* GetStatistics(bool skipResendList) {
+        return samp::Thiscall<RakNetStatisticsStruct*>(0x10047290, this, skipResendList);
+    }
+    void Update(unsigned s, PlayerID playerId, int MTUSize, int64_t time, PluginList* messageHandlerList) {
+        samp::Thiscall<void>(0x100493A0, this, s, playerId, MTUSize, time, messageHandlerList);
+    }
+    bool HandleSocketReceiveFromConnectedPlayer(const char* buffer, int length, PlayerID playerId,
+                                                PluginList* messageHandlerList, int MTUSize, bool* shouldBanPeer) {
+        return samp::Thiscall<bool>(0x10048B10, this, buffer, length, playerId, messageHandlerList, MTUSize, shouldBanPeer);
+    }
     unsigned GenerateDatagram(BitStream* output, int MTUSize, bool* reliableDataSent, int64_t time, PlayerID playerId,
                               PluginList* messageHandlerList);                  // 0x10047930
     int WriteToBitStreamFromInternalPacket(BitStream* bitStream, const InternalPacket* internalPacket);      // 0x10044DF0
@@ -324,7 +341,7 @@ public:
     double currentBandwidth;                            // +0x452
     double availableBandwidth;                           // +0x45A
     bool bandwidthExceeded;                             // +0x462
-    uint8_t encryptor[0x262];                           // +0x463 DataBlockEncryptor
+    DataBlockEncryptor encryptor;                       // +0x463
     unsigned sendPacketCount;                           // +0x6C5
     unsigned receivePacketCount;                        // +0x6C9
     int64_t ackTimeIncrement;                           // +0x6CD microseconds
@@ -333,7 +350,7 @@ public:
     double maxSendBPS;                                  // +0x6E2
     unsigned minExtraPing;                              // +0x6EA
     unsigned extraPingVariance;                         // +0x6EE
-    uint8_t internalPacketPool[0x10];                   // +0x6F2 InternalPacketPool
+    InternalPacketPool internalPacketPool;              // +0x6F2
 
     // The RakNetStatisticsStruct fields this code uses.
     template <class T>
@@ -377,7 +394,33 @@ public:
     static constexpr unsigned kStatReceivedThisSecond = 0x114;    // unsigned
     static constexpr unsigned kStatReceivedLastSecond = 0x118;    // unsigned
     static constexpr unsigned kStatAckedMessages = 0x120;         // unsigned
+
+    // Implementations of the methods above that are called through their original addresses.
+    void SetEncryptionKeyImpl(const uint8_t* key);
+    void SetTimeoutTimeImpl(unsigned time);
+    unsigned GetTimeoutTimeImpl();
+    void ApplyNetworkSimulatorImpl(double maxBPS, unsigned minPing, unsigned pingVariance);
+    void SetSplitMessageProgressIntervalImpl(int interval);
+    void SetUnreliableTimeoutImpl(unsigned timeoutMS);
+    bool IsCheaterImpl();
+    bool IsDeadConnectionImpl();
+    int ReceiveImpl(uint8_t** data);
+    void SetPingImpl(unsigned i);
+    bool SendImpl(const uint8_t* data, int bitLength, int priority, int reliability, uint8_t orderingChannel, bool makeDataCopy,
+                  int MTUSize, int64_t currentTime);
+    bool IsDataWaitingImpl();
+    bool AreAcksWaitingImpl();
+    void* GetStatisticsImpl(bool skipResendList);
+    ReliabilityLayer* ConstructImpl();
+    bool HandleSocketReceiveFromConnectedPlayerImpl(const char* buffer, int length, PlayerID playerId,
+                                                    PluginList* messageHandlerList, int MTUSize, bool* shouldBanPeer);
+    void UpdateImpl(unsigned s, PlayerID playerId, int MTUSize, int64_t time, PluginList* messageHandlerList);
+    void DestructImpl();
+    void ResetImpl(bool resetVariables);
 };
 #pragma pack(pop)
 static_assert(sizeof(ReliabilityLayer) == 0x702);
+namespace orig {
+inline int RangeNodeComp(const uint16_t& a, const RangeNode& b) { return samp::Cdecl<int>(0x10044390, &a, &b); }
+}
 } // namespace raknet

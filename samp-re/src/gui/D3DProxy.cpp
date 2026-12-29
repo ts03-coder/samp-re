@@ -11,7 +11,9 @@
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "CChat.h"
+#include "CPlayerTags.h"
 #include "../core/OrigCrt.h"
+#include "../core/D3DX.h"
 #include "CDeathWindow.h"
 #include "CFonts.h"
 #include "CInput.h"
@@ -20,6 +22,7 @@
 #include "CSampLogo.h"
 #include "CScoreboard.h"
 #include "../dxut/DXUT.h"
+#include "CMaterialTextGenerator.h"
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
@@ -1182,26 +1185,13 @@ __declspec(naked) void CreateDepthStencilSurface() {
 }
 
 // 0x1006B480 / 0x1006B490: sprite OnLostDevice / OnResetDevice.
-void CLabelRenderer::OnLostDevice() { if (void* s = m_pSprite) VCall(s, 0x30); }
-void CLabelRenderer::OnResetDevice() { if (void* s = m_pSprite) VCall(s, 0x34); }
+void CLabelRenderer::OnLostDeviceImpl() { if (void* s = m_pSprite) VCall(s, 0x30); }
+void CLabelRenderer::OnResetDeviceImpl() { if (void* s = m_pSprite) VCall(s, 0x34); }
 
-// CMaterialTextGenerator (0x1026E8EC)
-class CMaterialTextGenerator {
-public:
-    void* m_pDevice;    // +0x0 IDirect3DDevice9
-    void* m_pSprite;    // +0x4 ID3DXSprite
-    void* m_pSprite2;   // +0x8 ID3DXSprite (never used for drawing)
-
-    CMaterialTextGenerator* Construct(void* device);   // 0x10070190
-    void OnLostDevice();                                // 0x10070140
-    void OnResetDevice();                               // 0x10070170
-    void* Generate(const char* text, const char* face, int fontSize, int width, int height, uint32_t fontColor,
-                   uint32_t bgColor, int bold, uint8_t align);   // 0x100701C0
-};
 // 0x100701C0: object material text (SetObjectMaterialText) into a new width×height texture: rendered through
 // ID3DXRenderToSurface with font face (using samp's ID3DXFont proxy). Returns an IDirect3DTexture9 or nullptr.
 // Same as in the original, the font proxy (8 bytes) is never freed, and neither is the texture if the font fails.
-void* CMaterialTextGenerator::Generate(const char* text, const char* face, int fontSize, int width, int height,
+void* CMaterialTextGenerator::GenerateImpl(const char* text, const char* face, int fontSize, int width, int height,
                                        uint32_t fontColor, uint32_t bgColor, int bold, uint8_t align) {
     void* device = m_pDevice;
     if (!device || !G<void*>(0x1026E8E4)) return nullptr;   // g_pFonts
@@ -1247,7 +1237,7 @@ void* CMaterialTextGenerator::Generate(const char* text, const char* face, int f
     if (rts) VCall(rts, 0x08);
     return texture;
 }
-void CMaterialTextGenerator::OnLostDevice() {
+void CMaterialTextGenerator::OnLostDeviceImpl() {
     for (void** s : {&m_pSprite2, &m_pSprite}) {
         if (*s) {
             VCall(*s, 0x08);
@@ -1255,11 +1245,11 @@ void CMaterialTextGenerator::OnLostDevice() {
         }
     }
 }
-void CMaterialTextGenerator::OnResetDevice() {
+void CMaterialTextGenerator::OnResetDeviceImpl() {
     dx::CreateSprite(m_pDevice, &m_pSprite);
     dx::CreateSprite(m_pDevice, &m_pSprite2);
 }
-CMaterialTextGenerator* CMaterialTextGenerator::Construct(void* device) {
+CMaterialTextGenerator* CMaterialTextGenerator::ConstructImpl(void* device) {
     m_pDevice = device;
     m_pSprite = nullptr;
     m_pSprite2 = nullptr;
@@ -1267,7 +1257,7 @@ CMaterialTextGenerator* CMaterialTextGenerator::Construct(void* device) {
     return this;
 }
 // 0x1006E270: closes the scoreboard (restore gives control back to the player).
-void CScoreboard::Close(uint8_t restore) {
+void CScoreboard::CloseImpl(uint8_t restore) {
     if (!m_bIsToggled || !m_pDialog) return;
     m_pDialog->m_bVisible = false;
     VThis(m_pListBox, 0x38, 0);   // SetEnabled(false)
@@ -1286,16 +1276,23 @@ void* __cdecl GetRenderedMaterialTexture() {
 }
 
 namespace d3dproxy {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline void* GetRenderedMaterialTexture() { return samp::Cdecl<void*>(0x100A3D60); }
+inline void OnDeviceLost() { samp::Cdecl<void>(0x100C47D0); }
+inline void OnDeviceReset() { samp::Cdecl<void>(0x100C4A30); }
+}
+
 static constexpr void* CDeathWindow::*kDeathWindowFonts[5] = {&CDeathWindow::m_pFont, &CDeathWindow::m_pWeaponFont1, &CDeathWindow::m_pWeaponFont2,
                                                               &CDeathWindow::m_pAuxFont1, &CDeathWindow::m_pAuxFont2};
 // 0x100C47D0: device lost: releases the D3D resources of all samp objects, closes the input and scoreboard.
 void __cdecl OnDeviceLost() {
-    if (void* t = G<void*>(0x1026E890)) samp::Thiscall<void>(0x1006CEE0, t);   // CPlayerTags::OnLostDevice
+    if (CPlayerTags* t = G<CPlayerTags*>(0x1026E890)) t->OnLostDevice();
     if (CFonts* f = G<CFonts*>(0x1026E8E4)) f->OnLostDevice();
     if (CSampLogo* l = G<CSampLogo*>(0x1026E8D8)) l->OnLostDevice();
-    if (void* r = G<void*>(0x1026E8A4)) samp::Thiscall<void>(0x1006B480, r);   // CLabelRenderer::OnLostDevice
-    if (void* p = G<void*>(0x1026E8E8)) samp::Thiscall<void>(0x1006D040, p);   // CLicensePlate::Release
-    if (void* m = G<void*>(0x1026E8EC)) samp::Thiscall<void>(0x10070140, m);   // CMaterialTextGenerator::OnLostDevice
+    if (CLabelRenderer* r = G<CLabelRenderer*>(0x1026E8A4)) r->OnLostDevice();
+    if (CLicensePlate* p = G<CLicensePlate*>(0x1026E8E8)) p->Release();
+    if (CMaterialTextGenerator* m = G<CMaterialTextGenerator*>(0x1026E8EC)) m->OnLostDevice();
     if (CNetGame* ng = samp::pNetGame())
         if (CObjectPool* op = ng->m_pPools->m_pObject) op->Unk_10012800();
     for (auto font : kDeathWindowFonts) {
@@ -1318,8 +1315,8 @@ void __cdecl OnDeviceLost() {
     if (CInput* in = samp::pInput())
         if (in->m_bEnabled) in->Close();
     if (CScoreboard* sb = samp::pScoreboard())
-        if (sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
-    if (void* rm = G<void*>(0x1026E968)) samp::Thiscall<void>(0x100868D0, rm);   // CDXUTDialogResourceManager::OnD3D9LostDevice
+        if (sb->m_bIsToggled) sb->Close(1);
+    if (dxut::CDXUTDialogResourceManager* rm = G<dxut::CDXUTDialogResourceManager*>(0x1026E968)) rm->OnLostDevice();
     if (void*& cur = G<void*>(0x1026E984)) {   // surface of the mouse.png cursor
         VCall(cur, 0x08);
         cur = nullptr;
@@ -1338,13 +1335,13 @@ void __cdecl OnDeviceLost() {
 // 0x100C4A30: device restored: resources again, cursor from mouse.png, scoreboard layout and control mode.
 void __cdecl OnDeviceReset() {
     SetCursor(nullptr);
-    if (void* rm = G<void*>(0x1026E968)) samp::Thiscall<long>(0x10086870, rm);   // CDXUTDialogResourceManager::OnD3D9ResetDevice
-    if (void* t = G<void*>(0x1026E890)) samp::Thiscall<void>(0x1006CF10, t);     // CPlayerTags::OnResetDevice
+    if (dxut::CDXUTDialogResourceManager* rm = G<dxut::CDXUTDialogResourceManager*>(0x1026E968)) rm->OnResetDevice();
+    if (CPlayerTags* t = G<CPlayerTags*>(0x1026E890)) t->OnResetDevice();
     if (CFonts* f = G<CFonts*>(0x1026E8E4)) f->OnResetDevice();
     if (CSampLogo* l = G<CSampLogo*>(0x1026E8D8)) l->OnResetDevice();
-    if (void* r = G<void*>(0x1026E8A4)) samp::Thiscall<void>(0x1006B490, r);     // CLabelRenderer::OnResetDevice
-    if (void* p = G<void*>(0x1026E8E8)) samp::Thiscall<void>(0x1006D090, p);     // CLicensePlate::Init
-    if (void* m = G<void*>(0x1026E8EC)) samp::Thiscall<void>(0x10070170, m);     // CMaterialTextGenerator::OnResetDevice
+    if (CLabelRenderer* r = G<CLabelRenderer*>(0x1026E8A4)) r->OnResetDevice();
+    if (CLicensePlate* p = G<CLicensePlate*>(0x1026E8E8)) p->Init();
+    if (CMaterialTextGenerator* m = G<CMaterialTextGenerator*>(0x1026E8EC)) m->OnResetDevice();
     for (auto font : kDeathWindowFonts) {
         CDeathWindow* dw = samp::pDeathWindow();
         if (!dw) break;
@@ -1363,8 +1360,8 @@ void __cdecl OnDeviceReset() {
         if ((c = samp::pChat()) && c->m_pSprite2) VCall(c->m_pSprite2, 0x34);
     }
     VCall(Device(), 0x90, 0x20u, 0x20u, 0x15u, 2u, &G<void*>(0x1026E984), static_cast<void*>(nullptr));   // SYSTEMMEM
-    samp::Stdcall<long>(0x100C6606, G<void*>(0x1026E984), nullptr, nullptr,
-                        reinterpret_cast<const char*>(samp::VA(0x100ED8B8)), nullptr, 1u, 0u, nullptr);   // D3DXLoadSurfaceFromFileA("mouse.png")
+    d3dx::LoadSurfaceFromFile(G<void*>(0x1026E984), nullptr, nullptr, reinterpret_cast<const char*>(samp::VA(0x100ED8B8)), nullptr,
+                              1u, 0u, nullptr);
     if (void* cur = G<void*>(0x1026E984)) VCall(Device(), 0x28, 0u, 0u, cur);   // SetCursorProperties
     if (CScoreboard* sb = samp::pScoreboard()) sb->Recalc();
     if (!samp::pGame()->Unk_100A0210()) {
@@ -1379,16 +1376,16 @@ void __cdecl OnDeviceReset() {
 
 // 0x10073ED0 — Reset.
 long __stdcall Reset(void* /*proxy*/, void* params) {
-    samp::Cdecl<void>(0x100C47D0);   // d3dproxy::OnDeviceLost
+    orig::OnDeviceLost();
     long hr = VCall(Device(), 0x40, params);
-    if (hr >= 0) samp::Cdecl<void>(0x100C4A30);   // d3dproxy::OnDeviceReset
+    if (hr >= 0) orig::OnDeviceReset();
     return hr;
 }
 // 0x10074130: EndScene between two checks of the GTA pools.
 long __stdcall EndScene(void* /*proxy*/) {
-    samp::Cdecl<void>(0x1009D1A0);   // game::CheckPoolIntegrity
+    game::orig::CheckPoolIntegrity();
     long hr = VCall(Device(), 0xA8);
-    samp::Cdecl<void>(0x1009D1A0);
+    game::orig::CheckPoolIntegrity();
     return hr;
 }
 // 0x10074180: SetTransform: copies of the view (2), projection (3) and world (0x100) matrices for the GUI's D3DXVec3Project.
@@ -1416,16 +1413,16 @@ long __stdcall SetTexture(void* /*proxy*/, uint32_t stage, void* tex) {
                     return VCall(Device(), 0x104, stage, obj->m_pTextTexture[i]);
         }
     }
-    void* cur = samp::Cdecl<void*>(0x100A3D60);   // game::GetRenderedMaterialTexture
+    void* cur = orig::GetRenderedMaterialTexture();
     if (cur && cur == tex && samp::pNetGame()) {
         if (CVehiclePool* vp = samp::pNetGame()->m_pPools->m_pVehicle) {
             CVehicle* v = vp->GetAt(vp->FindIDFromGtaPtr(G<void*>(0x10151428)));
             if (v && v->m_pPlateTexture) {
-                samp::Cdecl<void>(0x100C46A0, 9, 2);   // game::RwRenderStateSet(TEXTUREFILTER, LINEAR)
+                game::orig::RwRenderStateSet(9, 2);
                 return VCall(Device(), 0x104, stage, v->m_pPlateTexture);
             }
             if (G<CLicensePlate*>(0x1026E8E8)->m_pDefaultTexture) {
-                samp::Cdecl<void>(0x100C46A0, 9, 2);
+                game::orig::RwRenderStateSet(9, 2);
                 return VCall(Device(), 0x104, stage, G<CLicensePlate*>(0x1026E8E8)->m_pDefaultTexture);
             }
         }
@@ -1557,11 +1554,11 @@ void InjectD3DProxyHooks() {
     RH_FN("d3dproxy::OnDeviceLost",               0x100C47D0, &d3dproxy::OnDeviceLost);
     RH_FN("d3dproxy::OnDeviceReset",             0x100C4A30, &d3dproxy::OnDeviceReset);
     RH_FN("game::GetRenderedMaterialTexture",    0x100A3D60, &game::GetRenderedMaterialTexture);
-    RH_METHOD("CLabelRenderer::OnLostDevice",    0x1006B480, &CLabelRenderer::OnLostDevice);
-    RH_METHOD("CLabelRenderer::OnResetDevice",   0x1006B490, &CLabelRenderer::OnResetDevice);
-    RH_METHOD("CMaterialTextGenerator::OnLostDevice",  0x10070140, &CMaterialTextGenerator::OnLostDevice);
-    RH_METHOD("CMaterialTextGenerator::OnResetDevice", 0x10070170, &CMaterialTextGenerator::OnResetDevice);
-    RH_METHOD("CMaterialTextGenerator::CMaterialTextGenerator", 0x10070190, &CMaterialTextGenerator::Construct);
-    RH_METHOD("CMaterialTextGenerator::Generate", 0x100701C0, &CMaterialTextGenerator::Generate);
-    RH_METHOD("CScoreboard::Close",              0x1006E270, &CScoreboard::Close);
+    RH_METHOD("CLabelRenderer::OnLostDevice",    0x1006B480, &CLabelRenderer::OnLostDeviceImpl);
+    RH_METHOD("CLabelRenderer::OnResetDevice",   0x1006B490, &CLabelRenderer::OnResetDeviceImpl);
+    RH_METHOD("CMaterialTextGenerator::OnLostDevice",  0x10070140, &CMaterialTextGenerator::OnLostDeviceImpl);
+    RH_METHOD("CMaterialTextGenerator::OnResetDevice", 0x10070170, &CMaterialTextGenerator::OnResetDeviceImpl);
+    RH_METHOD("CMaterialTextGenerator::CMaterialTextGenerator", 0x10070190, &CMaterialTextGenerator::ConstructImpl);
+    RH_METHOD("CMaterialTextGenerator::Generate", 0x100701C0, &CMaterialTextGenerator::GenerateImpl);
+    RH_METHOD("CScoreboard::Close",              0x1006E270, &CScoreboard::CloseImpl);
 }

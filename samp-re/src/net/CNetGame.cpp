@@ -33,16 +33,16 @@ uint32_t& LastScoresRequest() { return samp::Var<uint32_t>(0x101189F8); }
 int ExceptionFilter(DWORD code, EXCEPTION_POINTERS* ep, const char* tag) {
     return samp::SehFilter(code, ep, tag);
 }
-void GuardedProcess(uintptr_t fn, void* self, const char* tag) {
+template <typename Pool> void GuardedProcess(Pool* pool, const char* tag) {
     __try {
-        samp::Thiscall<void>(fn, self);
+        pool->Process();
     } __except (ExceptionFilter(GetExceptionCode(), GetExceptionInformation(), tag)) {
     }
 }
 } // namespace
 
 void CNetGame::InjectHooks() {
-    RH_METHOD("CNetGame::CNetGame",               0x1000B5F0, &CNetGame::Construct);
+    RH_METHOD("CNetGame::CNetGame",               0x1000B5F0, &CNetGame::ConstructImpl);
     RH_METHOD("CNetGame::~CNetGame",              0x10009510, &CNetGame::Destruct);
     RH_METHOD("CNetGame::InitPools",              0x100081D0, &CNetGame::InitPools);
     RH_METHOD("CNetGame::Process",                0x1000B270, &CNetGame::Process);
@@ -72,7 +72,7 @@ void CNetGame::InjectHooks() {
     RH_METHOD("CNetGame::ResetWorldBounds",       0x10008580, &CNetGame::ResetWorldBounds);
     RH_METHOD("CNetGame::SwitchNametagStatus",    0x10008B20, &CNetGame::SwitchNametagStatus);
     RH_METHOD("CNetGame::RequestScoresAndPings",  0x10008BA0, &CNetGame::RequestScoresAndPings);
-    RH_METHOD("CNetGame::GetMenuPool",            0x10008180, &CNetGame::GetMenuPool);
+    RH_METHOD("CNetGame::GetMenuPool",            0x10008180, &CNetGame::GetMenuPoolImpl);
 }
 
 // ============================================================================
@@ -80,7 +80,7 @@ void CNetGame::InjectHooks() {
 // ============================================================================
 
 // 0x1000B5F0: CNetGame::CNetGame(host, port, nick, pass). InitSamp allocates the memory: operator new(0x3E2).
-CNetGame* CNetGame::Construct(const char* host, int port, const char* nick, const char* pass) {
+CNetGame* CNetGame::ConstructImpl(const char* host, int port, const char* nick, const char* pass) {
     m_pSettings = static_cast<NetGameSettings*>(samp::crt::Calloc(1, sizeof(NetGameSettings)));
     std::memset(m_szHostname, 0, 256);
     std::memset(m_szHostAddress, 0, 256);
@@ -89,8 +89,8 @@ CNetGame* CNetGame::Construct(const char* host, int port, const char* nick, cons
     m_nPort = port;
     m_pRakClient = orig::GetRakClientInterface();
     InitPools();
-    GetPlayerPool()->m_localPlayerName.assign(nick, std::strlen(nick));
-    orig::InitEncryption(port);
+    m_pPools->m_pPlayer->m_localPlayerName.assign(nick, std::strlen(nick));
+    orig::InitEncryption(static_cast<uint16_t>(port));
     orig::RegisterCoreRPCs(m_pRakClient);
     orig::RegisterScriptRPCs(m_pRakClient);
     m_pRakClient->SetPassword(pass);
@@ -270,7 +270,7 @@ void CNetGame::UpdatePlayers() {
     if (m_bModelsLoading) {
         if (orig::GetTime() - m_modelsLoadingStart <= 1000) return;
         m_bModelsLoading = 0;
-        if (GetPlayerPool()->m_pLocalPlayer->m_bIsActive) {
+        if (m_pPools->m_pPlayer->m_pLocalPlayer->m_bIsActive) {
             pGame()->FindPlayerPed()->Unk_100ABF00(1);
             pGame()->FindPlayerPed()->Unk_1009EF20(1);
             pGame()->FindPlayerPed()->Unk_1009EF70(1);
@@ -286,21 +286,21 @@ void CNetGame::UpdatePlayers() {
     if (m_pPools->m_pPlayer) m_pPools->m_pPlayer->Process();
 
     if (m_pPools->m_pVehicle && VehiclePoolTick() > 2) {
-        GuardedProcess(0x1001EC80, m_pPools->m_pVehicle, "s004");
+        GuardedProcess(m_pPools->m_pVehicle, "s004");
         VehiclePoolTick() = 0;
     } else {
         ++VehiclePoolTick();
     }
 
     if (m_pPools->m_pPickup && PickupPoolTick() > 5) {
-        GuardedProcess(0x100131D0, m_pPools->m_pPickup, "s005");
+        GuardedProcess(m_pPools->m_pPickup, "s005");
         PickupPoolTick() = 0;
     } else {
         ++PickupPoolTick();
     }
 
     if (m_pPools->m_pMenu)
-        GuardedProcess(0x10007E90, m_pPools->m_pMenu, "s006");
+        GuardedProcess(m_pPools->m_pMenu, "s006");
 }
 
 // 0x10008640: until we connect: player and camera above Los Santos.
@@ -318,7 +318,7 @@ void CNetGame::ProcessConnectingScene() {
 // 0x100086F0: while models are downloading: freezes the player (UpdatePlayers unfreezes them after 1 s).
 void CNetGame::ProcessModelsLoading() {
     CDownloader* dl = samp::pDownloader();
-    if (dl && !m_bModelsLoading && GetPlayerPool()->m_pLocalPlayer->m_bIsActive && dl->m_nUnk217) {
+    if (dl && !m_bModelsLoading && m_pPools->m_pPlayer->m_pLocalPlayer->m_bIsActive && dl->m_nUnk217) {
         if (dl->Unk_1000CB00() > 0) {
             m_bModelsLoading = 1;
             pGame()->FindPlayerPed()->Unk_100ABF00(0);
@@ -398,7 +398,7 @@ void CNetGame::Packet_ConnectionSucceeded(Packet* pkt) {
     if (pChat()) pChat()->AddInfoMessage("Connected. Joining the game...");
     m_nGameState = GAMESTATE_AWAIT_JOIN;
 
-    const uint8_t nameLen = static_cast<uint8_t>(std::strlen(GetPlayerPool()->m_localPlayerName.c_str()));
+    const uint8_t nameLen = static_cast<uint8_t>(std::strlen(m_pPools->m_pPlayer->m_localPlayerName.c_str()));
 
     BitStream bs;
     const uint32_t netVersion = 0xFD9;            // 4057 is the protocol version of 0.3.7
@@ -406,10 +406,10 @@ void CNetGame::Packet_ConnectionSucceeded(Packet* pkt) {
     const uint8_t modded = 1;
     bs.Write(modded);
     bs.Write(nameLen);
-    bs.Write(GetPlayerPool()->m_localPlayerName.c_str(), nameLen);
+    bs.Write(m_pPools->m_pPlayer->m_localPlayerName.c_str(), nameLen);
     bs.Write(challenge);                          // reply to the challenge
 
-    orig::GenerateGPCI(gpci, 0xC9236C, 0x3E9);
+    orig::GenerateGPCI(gpci, reinterpret_cast<const char*>(0xC9236C), 0x3E9);
     const uint8_t gpciLen = static_cast<uint8_t>(std::strlen(gpci));
     bs.Write(gpciLen);
     bs.Write(gpci, gpciLen);
@@ -430,18 +430,18 @@ void CNetGame::Packet_ConnectionSucceeded(Packet* pkt) {
 // 0x1000A1E0: GameModeRestart / connection lost.
 void CNetGame::ShutdownForRestart() {
     for (uint16_t i = 0; i < MAX_PLAYERS; ++i) {
-        CPlayerInfo* info = GetPlayerPool()->m_pObject[i];
+        CPlayerInfo* info = m_pPools->m_pPlayer->m_pObject[i];
         if (info && info->m_pPlayer) {
             info->m_pPlayer->m_byteTeam = 0xFF;
             info->m_pPlayer->Unk_10015A50();
         }
     }
-    GetPlayerPool()->m_pLocalPlayer->Unk_10002E70();
-    GetPlayerPool()->m_pLocalPlayer->SetSpectating(0);
-    game::orig::Unk_1009C580();
+    m_pPools->m_pPlayer->m_pLocalPlayer->Unk_10002E70();
+    m_pPools->m_pPlayer->m_pLocalPlayer->SetSpectating(0);
+    game::orig::MaxLocalWeaponSkills();
     m_nGameState = GAMESTATE_RESTARTING;
-    GetPlayerPool()->Unk_10013790();
-    GetPlayerPool()->Process();
+    m_pPools->m_pPlayer->Unk_10013790();
+    m_pPools->m_pPlayer->Process();
 
     ResetVehiclePool();
     ResetActorPool();
@@ -470,10 +470,10 @@ void CNetGame::ShutdownForRestart() {
     pGame()->FindPlayerPed()->Unk_100ACAB0(0, 1);
     pGame()->Unk_100A1990();
     pGame()->FindPlayerPed()->Unk_100AF740();
-    pGame()->FindPlayerPed()->Unk_100AB520(0);
+    pGame()->FindPlayerPed()->Unk_100AB520(0.0f);
     pGame()->Unk_100A0DF0(0);
     s->m_bZoneNames = 0;
-    game::orig::Unk_100A6B40();
+    game::orig::ResetPlayerColors();
     pGame()->SetGravity(s->m_fGravity);
     pGame()->Unk_100A0CF0(0);
     pGame()->Unk_100A0D30(0);
@@ -542,7 +542,7 @@ void CNetGame::DisableMapIcon(uint8_t id) {
 
 // 0x10008580: from RPC InitGame
 void CNetGame::ResetWorldBounds() {
-    if (m_pSettings->m_bManualVehEngine) game::orig::Unk_100AA350();
+    if (m_pSettings->m_bManualVehEngine) game::orig::EnableManualEngineAndLights();
     const float hi = F(0x469C4000), lo = F(0xC69C4000); // ±20000
     m_pSettings->m_fWorldBounds[0] = hi;
     m_pSettings->m_fWorldBounds[1] = lo;
@@ -576,6 +576,6 @@ void CNetGame::RequestScoresAndPings() {
 }
 
 // 0x10008180
-CMenuPool* CNetGame::GetMenuPool() {
+CMenuPool* CNetGame::GetMenuPoolImpl() {
     return m_pPools->m_pMenu;
 }

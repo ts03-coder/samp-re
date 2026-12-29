@@ -63,27 +63,29 @@ public:
     // Implemented in src/net/pools/CRemotePlayer.cpp
     CRemotePlayer* Construct();                              // 0x10016040
     void   Destruct();                                       // 0x100160C0
-    int    IsActive();                                       // 0x10001080 there is a ped and m_byteUnk10A != 0
+    int IsActive() { return samp::Thiscall<int>(0x10001080, this); }   // there is a ped and m_byteUnk10A != 0
     int    IsSurfing();                                      // 0x10014200
-    void   ExitVehicleNow();                                 // 0x100144E0
-    double GetDistanceFromCamera();                          // 0x10015BB0
-    void   SetColor(uint32_t color);                         // 0x10015BE0
-    uint32_t GetColorAsARGB();                               // 0x10015C10
-    void   PutInVehicle(uint16_t vehId, int seat);           // 0x10015C30
-    void   RemoveFromVehicle();                              // 0x10015CC0
+    void ExitVehicleNow() { samp::Thiscall<void>(0x100144E0, this); }
+    double GetDistanceFromCamera() { return samp::Thiscall<double>(0x10015BB0, this); }
+    void SetColor(uint32_t color) { samp::Thiscall<void>(0x10015BE0, this, color); }
+    uint32_t GetColorAsARGB() { return samp::Thiscall<uint32_t>(0x10015C10, this); }
+    void PutInVehicle(uint16_t vehId, int seat) { samp::Thiscall<void>(0x10015C30, this, vehId, seat); }
+    void RemoveFromVehicle() { samp::Thiscall<void>(0x10015CC0, this); }
     void   CheckCarJack(uint8_t newState, uint8_t oldState); // 0x10015CF0
     int    GetUnk1D1();                                      // 0x10015DB0
-    void   ResetAfterException();                            // 0x10016E70
-    void   HandleDeath();                                    // 0x10016EB0
-    void   AddChatMessage(const char* text);                 // 0x10016F60
-    void   HideGlobalMarker(int show);                       // 0x10014120 (the original also calls it with this == nullptr)
-    void   ShowGlobalMarker(short x, short y, short z);      // 0x10014160
-    void   UpdateSurfing();                                  // 0x10014260 put the ped on a vehicle/object at an offset
+    void ResetAfterException() { samp::Thiscall<void>(0x10016E70, this); }
+    void HandleDeath() { samp::Thiscall<void>(0x10016EB0, this); }
+    void AddChatMessage(const char* text) { samp::Thiscall<void>(0x10016F60, this, text); }
+    void HideGlobalMarker(int show) { samp::Thiscall<void>(0x10014120, this, show); }   // (the original also calls it with this == nullptr)
+    void ShowGlobalMarker(short x, short y, short z) { samp::Thiscall<void>(0x10014160, this, x, y, z); }
+    void UpdateSurfing() { samp::Thiscall<void>(0x10014260, this); }   // put the ped on a vehicle/object at an offset
 
     // Per-frame processing and receiving sync data (also in src/net/pools/CRemotePlayer.cpp)
-    void   Process();                                        // 0x10016110
+    void Process() { samp::Thiscall<void>(0x10016110, this); }
     void   ResetAllSyncAttributes();                         // 0x10015A50
-    int    Spawn(uint8_t team, int skin, int unused, VECTOR* pos, float rot, uint32_t color, uint8_t fightStyle); // 0x10016A90
+    int Spawn(uint8_t team, int skin, int unused, VECTOR* pos, float rot, uint32_t color, uint8_t fightStyle) {
+        return samp::Thiscall<int>(0x10016A90, this, team, skin, unused, pos, rot, color, fightStyle);
+    }
     void   StoreOnFootFullSyncData(ONFOOT_SYNC_DATA* d, uint32_t timestamp); // 0x10016BB0
     void   StoreInCarFullSyncData(INCAR_SYNC_DATA* d, uint32_t timestamp);   // 0x10016C90
     void   StorePassengerFullSyncData(PASSENGER_SYNC_DATA* d);   // 0x10016D80
@@ -104,6 +106,23 @@ public:
 
     void Unk_10016E70()  { ResetAfterException(); }
     void Unk_10015A50()  { ResetAllSyncAttributes(); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    int IsActiveImpl();
+    void HideGlobalMarkerImpl(int show);
+    void ShowGlobalMarkerImpl(short x, short y, short z);
+    void UpdateSurfingImpl();
+    void ExitVehicleNowImpl();
+    double GetDistanceFromCameraImpl();
+    void SetColorImpl(uint32_t color);
+    uint32_t GetColorAsARGBImpl();
+    void PutInVehicleImpl(uint16_t vehId, int seat);
+    void RemoveFromVehicleImpl();
+    void ProcessImpl();
+    int SpawnImpl(uint8_t team, int skin, int unused, VECTOR* pos, float rot, uint32_t color, uint8_t fightStyle);
+    void ResetAfterExceptionImpl();
+    void HandleDeathImpl();
+    void AddChatMessageImpl(const char* text);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CRemotePlayer, m_nID, 0x8);
@@ -160,21 +179,31 @@ public:
     void           Destruct();                                      // 0x10013D40
     void           UpdateLastIndex();                               // 0x10013400
     int            Process();                                       // 0x10013470
-    uint16_t       FindRemotePlayerIDFromGtaPtr(void* gtaPed);      // 0x10013570
+    uint16_t FindRemotePlayerIDFromGtaPtr(void* gtaPed) { return samp::Thiscall<uint16_t>(0x10013570, this, gtaPed); }
     void           Unk_100135F0();                                  // 0x100135F0
     int            GetCount(int includeNPC);                        // 0x10013670
     void           Unk_10013790();                                  // 0x10013790 before a restart
-    CObject*       FindAttachedObject(void* gtaEntity);             // 0x100137F0
+    CObject* FindAttachedObject(void* gtaEntity) { return samp::Thiscall<CObject*>(0x100137F0, this, gtaEntity); }
     void           Unk_100138C0();                                  // 0x100138C0
     void           Unk_10013930();                                  // 0x10013930
     uint16_t       FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int unused); // 0x100139A0
     int            Delete(uint16_t id, uint8_t reason);             // 0x10013CB0
-    int            New(uint16_t id, const char* name, int isNPC);   // 0x10013E80
-    int            GetSlotState(uint16_t id);                       // 0x100010B0
-    CRemotePlayer* GetAt(uint16_t id);                              // 0x100010F0
-    CLocalPlayer*  GetLocalPlayer();                                // 0x10001A30
-    const char*    GetPlayerName(uint16_t id);                      // 0x10016F00
-    int            IsNPC(uint16_t id);                              // 0x1000E130
+    int New(uint16_t id, const char* name, int isNPC) { return samp::Thiscall<int>(0x10013E80, this, id, name, isNPC); }
+    int GetSlotState(uint16_t id) { return samp::Thiscall<int>(0x100010B0, this, id); }
+    CRemotePlayer* GetAt(uint16_t id) { return samp::Thiscall<CRemotePlayer*>(0x100010F0, this, id); }
+    CLocalPlayer* GetLocalPlayer() { return samp::Thiscall<CLocalPlayer*>(0x10001A30, this); }
+    const char* GetPlayerName(uint16_t id) { return samp::Thiscall<const char*>(0x10016F00, this, id); }
+    int IsNPC(uint16_t id) { return samp::Thiscall<int>(0x1000E130, this, id); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    int GetSlotStateImpl(uint16_t id);
+    CRemotePlayer* GetAtImpl(uint16_t id);
+    CLocalPlayer* GetLocalPlayerImpl();
+    int IsNPCImpl(uint16_t id);
+    uint16_t FindRemotePlayerIDFromGtaPtrImpl(void* gtaPed);
+    CObject* FindAttachedObjectImpl(void* gtaEntity);
+    int NewImpl(uint16_t id, const char* name, int isNPC);
+    const char* GetPlayerNameImpl(uint16_t id);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CPlayerPool, m_bNotEmpty, 0xFB4);
@@ -189,6 +218,7 @@ inline constexpr int MAX_VEHICLES = 2000; // [v] cmp 0x7D0
 
 #pragma pack(push, 1)
 // Body of RPC 164 WorldVehicleAdd, the part CVehiclePool::New reads (0x28 bytes, same as a queue entry).
+struct TEXTDRAW_TRANSMIT;
 struct NEW_VEHICLE {
     uint16_t wVehicleID;        // +0x00
     int      iModel;            // +0x02
@@ -224,14 +254,16 @@ public:
     CVehiclePool* Construct();                                                        // 0x1001E2C0
     void      Destruct();                                                             // 0x1001E910
     void      UpdateLastIndex();                                                      // 0x1001E260
-    int       New(NEW_VEHICLE* data);                                                 // 0x1001E930
-    int       Delete(uint16_t id);                                                    // 0x1001E330
-    CVehicle* GetAt(uint16_t id);                                                     // 0x10001110
+    int New(NEW_VEHICLE* data) { return samp::Thiscall<int>(0x1001E930, this, data); }
+    int Delete(uint16_t id) { return samp::Thiscall<int>(0x1001E330, this, id); }
+    CVehicle* GetAt(uint16_t id) { return samp::Thiscall<CVehicle*>(0x10001110, this, id); }
     int       GetSlotState(uint16_t id);                                              // 0x10001140
-    void      LinkToInterior(uint16_t id, int interior);                              // 0x1001E3B0
-    void      SetParamsForPlayer(uint16_t id, uint8_t objective, uint8_t doorsLocked);// 0x1001E3E0
-    uint16_t  FindIDFromGtaPtr(void* gtaVehicle);                                     // 0x1001E440
-    int       GetRefFromId(int id);                                                   // 0x1001E470
+    void LinkToInterior(uint16_t id, int interior) { samp::Thiscall<void>(0x1001E3B0, this, id, interior); }
+    void SetParamsForPlayer(uint16_t id, uint8_t objective, uint8_t doorsLocked) {
+        samp::Thiscall<void>(0x1001E3E0, this, id, objective, doorsLocked);
+    }
+    uint16_t FindIDFromGtaPtr(void* gtaVehicle) { return samp::Thiscall<uint16_t>(0x1001E440, this, gtaVehicle); }
+    int GetRefFromId(int id) { return samp::Thiscall<int>(0x1001E470, this, id); }
     uint16_t  FindNearestToCamera();                                                  // 0x1001E4B0
     void      ProcessLicensePlates();                                                 // 0x1001E620
     void      Unk_1001E690();                                                         // 0x1001E690
@@ -240,7 +272,17 @@ public:
     uint16_t  FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int unused);      // 0x1001E7E0
     void      SendVehicleDestroyed(uint16_t id);                                      // 0x1001EAE0
     void      ProcessWaitingList();                                                   // 0x1001EBC0
-    void      Process();                                                              // 0x1001EC80
+    void Process() { samp::Thiscall<void>(0x1001EC80, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CVehicle* GetAtImpl(uint16_t id);
+    int DeleteImpl(uint16_t id);
+    void LinkToInteriorImpl(uint16_t id, int interior);
+    void SetParamsForPlayerImpl(uint16_t id, uint8_t objective, uint8_t doorsLocked);
+    uint16_t FindIDFromGtaPtrImpl(void* gtaVehicle);
+    int GetRefFromIdImpl(int id);
+    void ProcessImpl();
+    int NewImpl(NEW_VEHICLE* data);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(NEW_VEHICLE, 0x28);
@@ -275,11 +317,20 @@ public:
 
     CGangZonePool* Construct();                                                       // 0x10002100
     void Destruct();                                                                  // 0x10002130
-    void New(uint16_t id, float minX, float minY, float maxX, float maxY, uint32_t color); // 0x10002160
-    void Flash(uint16_t id, uint32_t color);                                          // 0x100021E0
-    void StopFlash(uint16_t id);                                                      // 0x10002200
-    void Delete(uint16_t id);                                                         // 0x10002220
-    void Draw();                                                                      // 0x10002250
+    void New(uint16_t id, float minX, float minY, float maxX, float maxY, uint32_t color) {
+        samp::Thiscall<void>(0x10002160, this, id, minX, minY, maxX, maxY, color);
+    }
+    void Flash(uint16_t id, uint32_t color) { samp::Thiscall<void>(0x100021E0, this, id, color); }
+    void StopFlash(uint16_t id) { samp::Thiscall<void>(0x10002200, this, id); }
+    void Delete(uint16_t id) { samp::Thiscall<void>(0x10002220, this, id); }
+    void Draw() { samp::Thiscall<void>(0x10002250, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void NewImpl(uint16_t id, float minX, float minY, float maxX, float maxY, uint32_t color);
+    void FlashImpl(uint16_t id, uint32_t color);
+    void StopFlashImpl(uint16_t id);
+    void DeleteImpl(uint16_t id);
+    void DrawImpl();
 };
 #pragma pack(pop)
 VALIDATE_SIZE(GANGZONE, 0x18);
@@ -304,10 +355,18 @@ public:
 
     CLabelPool* Construct();                                                          // 0x10001180
     void Destruct();                                                                  // 0x100015D0
-    void New(uint16_t id, char* text, uint32_t color, float x, float y, float z, float drawDist,
-             uint8_t testLOS, uint16_t attachedPlayer, uint16_t attachedVehicle);     // 0x100011C0
-    int  Delete(uint16_t id);                                                         // 0x100012D0
-    void Draw();                                                                      // 0x10001340
+    void New(uint16_t id, char* text, uint32_t color, float x, float y, float z, float drawDist, uint8_t testLOS,
+             uint16_t attachedPlayer, uint16_t attachedVehicle) {
+        samp::Thiscall<void>(0x100011C0, this, id, text, color, x, y, z, drawDist, testLOS, attachedPlayer, attachedVehicle);
+    }
+    int Delete(uint16_t id) { return samp::Thiscall<int>(0x100012D0, this, id); }
+    void Draw() { samp::Thiscall<void>(0x10001340, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void NewImpl(uint16_t id, char* text, uint32_t color, float x, float y, float z, float drawDist, uint8_t testLOS,
+                 uint16_t attachedPlayer, uint16_t attachedVehicle);
+    int DeleteImpl(uint16_t id);
+    void DrawImpl();
 };
 #pragma pack(pop)
 VALIDATE_SIZE(TEXT_LABEL, 0x1D);
@@ -337,10 +396,15 @@ public:
     CActorPool* Construct();                                                          // 0x100016B0
     void Destruct();                                                                  // 0x100018D0
     void UpdateLastIndex();                                                           // 0x10001650
-    int  Delete(uint16_t id);                                                         // 0x100016E0
-    int  New(ACTOR_ADD* data);                                                        // 0x100018F0
-    uint16_t FindIDFromGtaPtr(void* gtaPed);                                          // 0x100018A0
+    int Delete(uint16_t id) { return samp::Thiscall<int>(0x100016E0, this, id); }
+    int New(ACTOR_ADD* data) { return samp::Thiscall<int>(0x100018F0, this, data); }
+    uint16_t FindIDFromGtaPtr(void* gtaPed) { return samp::Thiscall<uint16_t>(0x100018A0, this, gtaPed); }
     uint16_t FindAlongRay(float maxDist, VECTOR* from, VECTOR* to, int unused);       // 0x10001760
+
+    // Implementations of the methods above that are called through their original addresses.
+    int DeleteImpl(uint16_t id);
+    uint16_t FindIDFromGtaPtrImpl(void* gtaPed);
+    int NewImpl(ACTOR_ADD* data);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(ACTOR_ADD, 0x1B);
@@ -359,12 +423,22 @@ public:
 
     CMenuPool* Construct();                                                           // 0x10007AE0
     void   Destruct();                                                                // 0x10007E50
-    CMenu* New(uint8_t id, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction); // 0x10007B30
-    int    Delete(uint8_t id);                                                        // 0x10007C00
-    void   ShowMenu(uint8_t id);                                                      // 0x10007C50
-    void   HideMenu(uint8_t id);                                                      // 0x10007CB0
-    char*  GetTextPointer(const char* gxtKey);                                        // 0x10007CF0
-    void   Process();                                                                 // 0x10007E90
+    CMenu* New(uint8_t id, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction) {
+        return samp::Thiscall<CMenu*>(0x10007B30, this, id, title, x, y, columns, w1, w2, interaction);
+    }
+    int Delete(uint8_t id) { return samp::Thiscall<int>(0x10007C00, this, id); }
+    void ShowMenu(uint8_t id) { samp::Thiscall<void>(0x10007C50, this, id); }
+    void HideMenu(uint8_t id) { samp::Thiscall<void>(0x10007CB0, this, id); }
+    char* GetTextPointer(const char* gxtKey) { return samp::Thiscall<char*>(0x10007CF0, this, gxtKey); }
+    void Process() { samp::Thiscall<void>(0x10007E90, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CMenu* NewImpl(uint8_t id, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction);
+    int DeleteImpl(uint8_t id);
+    void ShowMenuImpl(uint8_t id);
+    void HideMenuImpl(uint8_t id);
+    char* GetTextPointerImpl(const char* gxtKey);
+    void ProcessImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CMenuPool, m_nCurrent, 0x400);
@@ -392,12 +466,19 @@ public:
 
     CPickupPool* Construct();                                                         // 0x10008130
     void Destruct();                                                                  // 0x100130C0
-    void New(PICKUP* pickup, int id);                                                 // 0x10012F20
-    void Delete(int id);                                                              // 0x10012FD0
-    void DeleteDroppedWeapons(uint16_t fromPlayer);                                   // 0x10013030
+    void New(PICKUP* pickup, int id) { samp::Thiscall<void>(0x10012F20, this, pickup, id); }
+    void Delete(int id) { samp::Thiscall<void>(0x10012FD0, this, id); }
+    void DeleteDroppedWeapons(uint16_t fromPlayer) { samp::Thiscall<void>(0x10013030, this, fromPlayer); }
     int  GetIdFromGtaId(int gtaId);                                                   // 0x10013090
-    void PickedUp(int gtaId);                                                         // 0x100130F0
-    void Process();                                                                   // 0x100131D0
+    void PickedUp(int gtaId) { samp::Thiscall<void>(0x100130F0, this, gtaId); }
+    void Process() { samp::Thiscall<void>(0x100131D0, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void NewImpl(PICKUP* pickup, int id);
+    void DeleteImpl(int id);
+    void DeleteDroppedWeaponsImpl(uint16_t fromPlayer);
+    void PickedUpImpl(int gtaId);
+    void ProcessImpl();
 };
 #pragma pack(pop)
 VALIDATE_SIZE(PICKUP, 0x14);
@@ -420,19 +501,28 @@ public:
     void Destruct();                                                                  // 0x10012E10
     void UpdateLastIndex();                                                           // 0x10012450
     int  GetCount();                                                                  // 0x100124E0
-    int  Delete(uint16_t id);                                                         // 0x10012500
-    int  New(uint16_t id, int model, VECTOR pos, VECTOR rot, float drawDist);         // 0x10012580
-    CObject* GetObjectFromGtaPtr(void* gtaEntity);                                    // 0x10012680
+    int Delete(uint16_t id) { return samp::Thiscall<int>(0x10012500, this, id); }
+    int New(uint16_t id, int model, VECTOR pos, VECTOR rot, float drawDist) {
+        return samp::Thiscall<int>(0x10012580, this, id, model, pos, rot, drawDist);
+    }
+    CObject* GetObjectFromGtaPtr(void* gtaEntity) { return samp::Thiscall<CObject*>(0x10012680, this, gtaEntity); }
     CObject* GetAt(uint16_t id);                                                      // 0x10002DC0
     uint16_t FindIDFromGtaPtr(void* gtaEntity);                                       // 0x100126C0
     void Process();                                                                   // 0x10012700
     void Unk_10012780();                                                              // 0x10012780
     void Unk_100127C0();                                                              // 0x100127C0
     void Unk_10012800();                                                              // 0x10012800
-    void RenderUnsorted();                                                            // 0x10012840
-    void RenderSorted();                                                              // 0x10012880
+    void RenderUnsorted() { samp::Thiscall<void>(0x10012840, this); }
+    void RenderSorted() { samp::Thiscall<void>(0x10012880, this); }
     bool IsLineBlocked(VECTOR* from, VECTOR* to);                                     // 0x10012A90
     uint16_t FindAlongRay(float maxDist, VECTOR* from, VECTOR* to);                   // 0x10012B20
+
+    // Implementations of the methods above that are called through their original addresses.
+    int DeleteImpl(uint16_t id);
+    int NewImpl(uint16_t id, int model, VECTOR pos, VECTOR rot, float drawDist);
+    CObject* GetObjectFromGtaPtrImpl(void* gtaEntity);
+    void RenderUnsortedImpl();
+    void RenderSortedImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CObjectPool, m_pObject, 0xFA4);
@@ -447,16 +537,22 @@ public:
 
     CTextDrawPool* Construct();                                                       // 0x1001E050
     void Destruct();                                                                  // 0x1001E180
-    CTextDraw* New(uint16_t id, void* transmit, char* text);                          // 0x1001E1C0
-    void Delete(uint16_t id);                                                         // 0x1001E0A0
-    void Draw();                                                                      // 0x1001E0E0
+    CTextDraw* New(uint16_t id, TEXTDRAW_TRANSMIT* transmit, char* text) {
+        return samp::Thiscall<CTextDraw*>(0x1001E1C0, this, id, transmit, text);
+    }
+    void Delete(uint16_t id) { samp::Thiscall<void>(0x1001E0A0, this, id); }
+    void Draw() { samp::Thiscall<void>(0x1001E0E0, this); }
     void Unk_1001E120();                                                              // 0x1001E120
     void Unk_1001E150();                                                              // 0x1001E150
+
+    // Implementations of the methods above that are called through their original addresses.
+    void DeleteImpl(uint16_t id);
+    void DrawImpl();
+    CTextDraw* NewImpl(uint16_t id, TEXTDRAW_TRANSMIT* transmit, char* text);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CTextDrawPool, m_pObject, 0x2400);
 VALIDATE_SIZE(CTextDrawPool, 0x4800);
-
 
 struct NetGamePools {
     CMenuPool*     m_pMenu;      // +0x00  0x402   ctor 0x10007AE0 dtor 0x10007E50

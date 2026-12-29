@@ -73,7 +73,7 @@ void CNetGame::Packet_PlayerSync(Packet* pkt) {
     if (hasAnim) bs.ReadBits(&d.dwAnimation, 32);
     else d.dwAnimation = 0;
 
-    if (CRemotePlayer* rp = RemoteById(GetPlayerPool(), playerId))
+    if (CRemotePlayer* rp = RemoteById(m_pPools->m_pPlayer, playerId))
         rp->StoreOnFootFullSyncData(&d, timestamp);
 }
 
@@ -123,7 +123,7 @@ void CNetGame::Packet_VehicleSync(Packet* pkt) {
     bs.ReadBit(&flag);
     if (flag) bs.ReadBits(&d.TrailerID, 16);
 
-    if (CRemotePlayer* rp = RemoteById(GetPlayerPool(), playerId))
+    if (CRemotePlayer* rp = RemoteById(m_pPools->m_pPlayer, playerId))
         rp->StoreInCarFullSyncData(&d, timestamp);
 }
 
@@ -139,7 +139,7 @@ void ReceiveRaw(CNetGame* ng, Packet* pkt, Store store) {
     bs.ReadBits(&packetId, 8);
     bs.ReadBits(&playerId, 16);
     bs.Read(reinterpret_cast<char*>(&d), sizeof(T));
-    if (CRemotePlayer* rp = RemoteById(ng->GetPlayerPool(), playerId))
+    if (CRemotePlayer* rp = RemoteById(ng->m_pPools->m_pPlayer, playerId))
         (rp->*store)(&d);
 }
 } // namespace
@@ -171,7 +171,7 @@ void CNetGame::Packet_BulletSync(Packet* pkt) {
     bs.ReadBits(&packetId, 8);
     bs.ReadBits(&playerId, 16);
     bs.Read(reinterpret_cast<char*>(&d), sizeof(d));
-    CPlayerPool* pool = GetPlayerPool();
+    CPlayerPool* pool = m_pPools->m_pPlayer;
     if (playerId < MAX_PLAYERS && pool->m_bNotEmpty[playerId]) {
         CPlayerInfo* info = pool->m_pObject[playerId];
         if (info && info->m_pPlayer) info->m_pPlayer->StoreBulletSyncData(&d);
@@ -187,7 +187,7 @@ void CNetGame::Packet_MarkersSync(Packet* pkt) {
 
     uint8_t active = 0;
     uint32_t count = 0;
-    CPlayerPool* pool = GetPlayerPool();
+    CPlayerPool* pool = m_pPools->m_pPlayer;
     bs.ReadBits(&active, 8);         // the packet ID byte becomes the flag's initial value
     bs.ReadBits(&count, 32);
     for (uint32_t i = 0; i != count; ++i) {
@@ -205,8 +205,8 @@ void CNetGame::Packet_MarkersSync(Packet* pkt) {
             CRemotePlayer* rp = info ? info->m_pPlayer : nullptr;
             // rp can be nullptr; the original calls the method anyway. We go through Thiscall, because calling
             // a C++ method on a null pointer is UB.
-            if (active) samp::Thiscall<void>(0x10014160, rp, static_cast<short>(x), static_cast<short>(y), static_cast<short>(z));
-            else        samp::Thiscall<void>(0x10014120, rp, 0);
+            if (active) rp->ShowGlobalMarker(static_cast<short>(x), static_cast<short>(y), static_cast<short>(z));
+            else        rp->HideGlobalMarker(0);
         }
     }
 }

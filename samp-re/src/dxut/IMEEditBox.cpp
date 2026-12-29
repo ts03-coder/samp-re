@@ -24,7 +24,7 @@ void SendKeys(int key, int count) {
 }
 } // namespace
 
-dxut::CDXUTIMEEditBox* dxut::CDXUTIMEEditBox::Construct(CDXUTDialog* dialog) {
+dxut::CDXUTIMEEditBox* dxut::CDXUTIMEEditBox::ConstructImpl(CDXUTDialog* dialog) {
     CDXUTEditBox::Construct(nullptr);
     vptr = samp::VA(0x100EB5C0);
     CDXUTIMEEditBox::Initialize();
@@ -582,7 +582,7 @@ void dxut::CDXUTIMEEditBox::RenderCandidateReadingWindow(void*, float, bool read
 }
 
 void InjectDxutIMEEditBoxHooks() {
-    RH_METHOD("CDXUTIMEEditBox::CDXUTIMEEditBox", 0x1008F1E0, &dxut::CDXUTIMEEditBox::Construct);
+    RH_METHOD("CDXUTIMEEditBox::CDXUTIMEEditBox", 0x1008F1E0, &dxut::CDXUTIMEEditBox::ConstructImpl);
     RH_METHOD("CDXUTIMEEditBox::~CDXUTIMEEditBox", 0x1008F2E0, &dxut::CDXUTIMEEditBox::Destruct);
     RH_METHOD("CDXUTIMEEditBox::ScalarDelete", 0x10090D20, &dxut::CDXUTIMEEditBox::ScalarDelete);
     RH_METHOD("CDXUTIMEEditBox::Render", 0x100900A0, &dxut::CDXUTIMEEditBox::Render);

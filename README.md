@@ -72,6 +72,10 @@ Don't use the plugin and the standalone `samp.dll` together.
 
 The hexadecimal addresses in the comments are the functions' addresses in the original `samp.dll`, with the base at `0x10000000`.
 
+Many functions are called through those addresses, so that hooks set by other plugins and the switches in `samp-re.ini` keep working. Such
+a call looks like any other: `X()` in a class goes through the address and `XImpl()` is the code behind it. Free functions have a wrapper
+with the same name in the nested namespace `orig`.
+
 ## License
 
 The work done for this project is under the [MIT License](LICENSE). It can't give you any rights to what belongs to others: SA-MP, its

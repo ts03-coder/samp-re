@@ -11,14 +11,22 @@ struct CSHA1 {
     uint8_t digest[20];        // +0x60
     uint32_t block[16];        // +0x74 work block for Transform
 
-    CSHA1* Construct();                                          // 0x10053060
-    void Destruct();                                             // 0x10053070
+    CSHA1* Construct() { return samp::Thiscall<CSHA1*>(0x10053060, this); }
+    void Destruct() { samp::Thiscall<void>(0x10053070, this); }
     CSHA1* ScalarDeletingDestructor(unsigned flags);             // 0x10053080 (vtable)
-    void Reset();                                                // 0x10050FB0
+    void Reset() { samp::Thiscall<void>(0x10050FB0, this); }
     void Transform(uint32_t* pState, const uint8_t* pBuffer);    // 0x10050FE0
-    void Update(const uint8_t* data, unsigned length);           // 0x10052C00
-    void Final();                                                // 0x10052DB0
-    uint8_t* GetHash();                                          // 0x10053050
+    void Update(const void* data, unsigned length) { samp::Thiscall<void>(0x10052C00, this, data, length); }
+    void Final() { samp::Thiscall<void>(0x10052DB0, this); }
+    uint8_t* GetHash() { return samp::Thiscall<uint8_t*>(0x10053050, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void ResetImpl();
+    void UpdateImpl(const uint8_t* data, unsigned length);
+    void FinalImpl();
+    uint8_t* GetHashImpl();
+    CSHA1* ConstructImpl();
+    void DestructImpl();
 };
 VALIDATE_OFFSET(CSHA1, digest, 0x60);
 VALIDATE_SIZE(CSHA1, 0xB4);

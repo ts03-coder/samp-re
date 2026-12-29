@@ -6,6 +6,10 @@
 #include "../core/Hook.h"
 #include "BitStream.h"
 #include "RakPeer.h"
+#include "CSHA1.h"
+#include "HuffmanEncodingTree.h"
+#include "ReliabilityLayer.h"
+#include "StringCompressor.h"
 
 using raknet::BanList;
 using raknet::BitStream;
@@ -56,7 +60,6 @@ constexpr uint8_t ID_ADVERTISE_SYSTEM = 55;
 constexpr int kMaxOfflineDataLength = 400;          // MAX_OFFLINE_DATA_LENGTH
 constexpr int kActionConnect = 1;                   // RequestedConnectionStruct::CONNECT
 constexpr int kMaximumMtuSize = 1492;               // MAXIMUM_MTU_SIZE
-constexpr unsigned kSha1Size = 0xB4;                // sizeof(CSHA1)
 constexpr unsigned kMessagesOnResendQueueOffset = 0x9C;   // RakNetStatisticsStruct::messagesOnResendQueue
 
 const PlayerID& Unassigned() { return samp::Var<const PlayerID>(0x100FE7CC); }   // UNASSIGNED_PLAYER_ID
@@ -64,58 +67,32 @@ uint16_t& OpenConnectionCookie() { return samp::Var<uint16_t>(0x10118CF8); }   /
 unsigned CookieXorKey() { return samp::Var<const unsigned>(0x100FE7C8); }       // SA-MP: 0x6969
 
 int BitsToBytes(int bits) { return (bits + 7) >> 3; }   // BITS_TO_BYTES
-int64_t GetTimeNS() { return samp::Cdecl<int64_t>(0x1002E110); }           // RakNet::GetTimeNS
-unsigned RandomMT() { return samp::Cdecl<unsigned>(0x100434C0); }          // randomMT
-unsigned InetAddr(const char* cp) { return samp::Stdcall<unsigned>(samp::Var<uintptr_t>(0x100E5440), cp); }   // inet_addr (samp.dll's import)
 
-void LockMutex(void* m) { samp::Thiscall<void>(0x100530C0, m); }     // SimpleMutex::Lock
-void UnlockMutex(void* m) { samp::Thiscall<void>(0x100530D0, m); }   // SimpleMutex::Unlock
-
-void RakSleep(unsigned ms) { samp::Cdecl<void>(0x10043360, ms); }
-void ResetReliabilityLayer(void* rl, bool resetVariables) { samp::Thiscall<void>(0x10049BB0, rl, resetVariables); }   // ReliabilityLayer::Reset
-
-void* SocketLayerInstance() { return reinterpret_cast<void*>(samp::VA(0x10121911)); }   // SocketLayer::I
+raknet::SocketLayer* SocketLayerInstance() { return reinterpret_cast<raknet::SocketLayer*>(samp::VA(0x10121911)); }   // SocketLayer::I
 int SendToAddress(uintptr_t s, const char* data, int length, unsigned binaryAddress, uint16_t port) {
-    return samp::Thiscall<int>(0x10053370, SocketLayerInstance(), s, data, length, binaryAddress, port);   // SocketLayer::SendTo(binaryAddress)
+    return SocketLayerInstance()->SendToAddress(s, data, length, binaryAddress, port);
 }
 const char* DomainNameToIP(const char* domainName) {
-    return samp::Thiscall<const char*>(0x10053280, SocketLayerInstance(), domainName);   // SocketLayer::DomainNameToIP
+    return SocketLayerInstance()->DomainNameToIP(domainName);
 }
 int RecvFrom(uintptr_t s, RakPeer* rakPeer, int* errorCode) {
-    return samp::Thiscall<int>(0x100532C0, SocketLayerInstance(), s, rakPeer, errorCode);   // SocketLayer::RecvFrom
+    return SocketLayerInstance()->RecvFrom(s, rakPeer, errorCode);
 }
 uintptr_t CreateBoundSocket(uint16_t port, bool blockingSocket, const char* forceHostAddress) {
-    return samp::Thiscall<uintptr_t>(0x10053170, SocketLayerInstance(), port, blockingSocket, forceHostAddress);   // SocketLayer::CreateBoundSocket
+    return SocketLayerInstance()->CreateBoundSocket(port, blockingSocket, forceHostAddress);
 }
-uint16_t GetLocalPort(uintptr_t s) { return samp::Thiscall<uint16_t>(0x100534B0, SocketLayerInstance(), s); }   // SocketLayer::GetLocalPort
-void GetMyIP(char ipList[10][16]) { samp::Thiscall<void>(0x10053430, SocketLayerInstance(), ipList); }       // SocketLayer::GetMyIP
+uint16_t GetLocalPort(uintptr_t s) { return SocketLayerInstance()->GetLocalPort(s); }
+void GetMyIP(char ipList[10][16]) { SocketLayerInstance()->GetMyIP(ipList); }
 int SendTo(uintptr_t s, const char* data, int length, const char* ip, uint16_t port) {
-    return samp::Thiscall<int>(0x10053400, SocketLayerInstance(), s, data, length, ip, port);   // SocketLayer::SendTo(ip)
+    return SocketLayerInstance()->SendTo(s, data, length, ip, port);
 }
 
 // ReliabilityLayer (0x702 bytes inside RemoteSystemStruct).
-void* ReliabilityLayerStatistics(void* rl, bool b) { return samp::Thiscall<void*>(0x10047290, rl, b); }   // GetStatistics
-unsigned GetTimeoutTime(void* rl) { return samp::Thiscall<unsigned>(0x100435B0, rl); }
-void ReliabilityLayerUpdate(void* rl, uintptr_t s, PlayerID playerId, int MTUSize, int64_t time, void* messageHandlerList) {
-    samp::Thiscall<void>(0x100493A0, rl, s, playerId, MTUSize, time, messageHandlerList);   // ReliabilityLayer::Update
-}
-bool IsDeadConnection(void* rl) { return samp::Thiscall<bool>(0x10043910, rl); }
-bool IsDataWaiting(void* rl) { return samp::Thiscall<bool>(0x10046570, rl); }
-bool AreAcksWaiting(void* rl) { return samp::Thiscall<bool>(0x10046610, rl); }
-bool IsCheater(void* rl) { return samp::Thiscall<bool>(0x10043900, rl); }
-int ReliabilityLayerReceive(void* rl, uint8_t** data) { return samp::Thiscall<int>(0x10044D70, rl, data); }   // ReliabilityLayer::Receive
-void SetPing(void* rl, uint16_t ping) { samp::Thiscall<void>(0x100454C0, rl, ping); }
-void RLApplyNetworkSimulator(void* rl, double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance) {
-    samp::Thiscall<void>(0x100436E0, rl, maxSendBPS, minExtraPing, extraPingVariance);   // ReliabilityLayer::ApplyNetworkSimulator
-}
-void DecodeArray(void* tree, uint8_t* input, unsigned sizeInBits, BitStream* output) {
-    samp::Thiscall<void>(0x10026090, tree, input, sizeInBits, output);   // HuffmanEncodingTree::DecodeArray
-}
+void SetPing(raknet::ReliabilityLayer* rl, uint16_t ping) { rl->SetPing(ping); }
 
-void SetEncryptionKey(void* rl, const uint8_t* key) { samp::Thiscall<void>(0x10043560, rl, key); }   // ReliabilityLayer::SetEncryptionKey
-bool HandleSocketReceiveFromConnectedPlayer(void* rl, const char* buffer, int length, PlayerID playerId, void* messageHandlerList,
-                                            int MTUSize, bool* shouldBanPeer) {
-    return samp::Thiscall<bool>(0x10048B10, rl, buffer, length, playerId, messageHandlerList, MTUSize, shouldBanPeer);
+bool HandleSocketReceiveFromConnectedPlayer(raknet::ReliabilityLayer* rl, const char* buffer, int length, PlayerID playerId,
+                                            PluginList* messageHandlerList, int MTUSize, bool* shouldBanPeer) {
+    return rl->HandleSocketReceiveFromConnectedPlayer(buffer, length, playerId, messageHandlerList, MTUSize, shouldBanPeer);
 }
 
 // Calls through RakPeer's vtable (RakClient may override them).
@@ -161,7 +138,7 @@ void __stdcall raknet::ProcessNetworkPacket(unsigned binaryAddress, uint16_t por
                 if (remoteSystem == nullptr)
                     remoteSystem = rakPeer->AssignPlayerIDToRemoteSystemList(playerId, RemoteSystemStruct::UNVERIFIED_SENDER);
                 if (remoteSystem) {
-                    const int64_t time = samp::Cdecl<int64_t>(0x1002E110);   // RakNet::GetTimeNS
+                    const int64_t time = raknet::orig::GetTimeNS();
                     remoteSystem->connectMode = RemoteSystemStruct::REQUESTED_CONNECTION;
                     remoteSystem->weInitiatedTheConnection = true;
                     BitStream temp;
@@ -236,7 +213,7 @@ void __stdcall raknet::ProcessNetworkPacket(unsigned binaryAddress, uint16_t por
     RemoteSystemStruct* remoteSystem = rakPeer->GetRemoteSystemFromPlayerID(playerId, true, true);
     if (remoteSystem) {
         if (remoteSystem->connectMode == RemoteSystemStruct::SET_ENCRYPTION_ON_MULTIPLE_16_BYTE_PACKET && length >= 8 && (length % 8) == 0)
-            SetEncryptionKey(remoteSystem->ReliabilityLayer(), remoteSystem->AESKey);
+            remoteSystem->ReliabilityLayer()->SetEncryptionKey(remoteSystem->AESKey);
         if (HandleSocketReceiveFromConnectedPlayer(remoteSystem->ReliabilityLayer(), data, length, playerId, &rakPeer->messageHandlerList,
                                                    rakPeer->MTUSize, &shouldBanPeer) == false) {
             // Duplicates of internal packets could be mistaken for tampering; everything else really is tampering.
@@ -274,10 +251,10 @@ void __stdcall raknet::ProcessNetworkPacket(unsigned binaryAddress, uint16_t por
             outBitStream.Write(ID_PONG);
             outBitStream.Write(sendPingTime);
             BitStream* offlinePingResponse = reinterpret_cast<BitStream*>(rakPeer->offlinePingResponse);
-            LockMutex(rakPeer->rakPeerMutexes);   // offlinePingResponse_Mutex
+            rakPeer->rakPeerMutexes->Lock();   // offlinePingResponse_Mutex
             outBitStream.Write(reinterpret_cast<const char*>(offlinePingResponse->GetData()),
                                (offlinePingResponse->GetNumberOfBitsUsed() + 7) >> 3);
-            UnlockMutex(rakPeer->rakPeerMutexes);
+            rakPeer->rakPeerMutexes->Unlock();
             // SA-MP: plugins get the size in bytes.
             OnDirectSocketSend(rakPeer, reinterpret_cast<const char*>(outBitStream.GetData()),
                                (outBitStream.GetNumberOfBitsUsed() + 7) >> 3, playerId);
@@ -307,7 +284,7 @@ void __stdcall raknet::ProcessNetworkPacket(unsigned binaryAddress, uint16_t por
 // ---- Connecting, disconnecting, receiving ----
 
 // 0x1003FE10
-bool raknet::RakPeer::Connect(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength) {
+bool raknet::RakPeer::ConnectImpl(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength) {
     if (host == nullptr || endThreads || connectionSocket == static_cast<uintptr_t>(-1)) return false;
     if (passwordDataLength > 255) passwordDataLength = 255;
     if (passwordData == nullptr) passwordDataLength = 0;
@@ -321,7 +298,7 @@ bool raknet::RakPeer::Connect(const char* host, uint16_t remotePort, const char*
     return SendConnectionRequest(host, remotePort, passwordData, passwordDataLength);
 }
 // 0x1003FEE0
-void raknet::RakPeer::Disconnect(unsigned blockDuration, uint8_t orderingChannel) {
+void raknet::RakPeer::DisconnectImpl(unsigned blockDuration, uint8_t orderingChannel) {
     const uint16_t systemListSize = maximumNumberOfPeers;   // before zeroing
     if (blockDuration > 0) {
         for (unsigned i = 0; i < systemListSize; i++)
@@ -337,18 +314,18 @@ void raknet::RakPeer::Disconnect(unsigned blockDuration, uint8_t orderingChannel
                 }
             }
             if (anyActive == false) break;
-            RakSleep(15);
+            raknet::orig::RakSleep(15);
             time = orig::GetTime();
         }
     }
     for (unsigned i = 0; i < messageHandlerList.Size(); i++)
         VirtualCall<void, 0x14>(messageHandlerList[i], this);   // PluginInterface::OnDisconnect
     if (endThreads == false) endThreads = true;
-    while (isMainLoopThreadActive) RakSleep(15);
+    while (isMainLoopThreadActive) raknet::orig::RakSleep(15);
 
     for (unsigned i = 0; i < systemListSize; i++) {
         remoteSystemList[i].isActive = false;
-        ResetReliabilityLayer(remoteSystemList[i].ReliabilityLayer(), false);
+        remoteSystemList[i].ReliabilityLayer()->Reset(false);
     }
     remoteSystemLookup.Clear();
     maximumNumberOfPeers = 0;
@@ -376,7 +353,7 @@ void raknet::RakPeer::Disconnect(unsigned blockDuration, uint8_t orderingChannel
     remoteSystemList = nullptr;
     if (temp) {
         unsigned* block = reinterpret_cast<unsigned*>(temp) - 1;
-        samp::Stdcall<void>(0x100C88AF, temp, sizeof(RemoteSystemStruct), *block, samp::VA(0x10037C60));   // `eh vector destructor iterator'
+        samp::crt::EhVectorDestructorIterator(temp, sizeof(RemoteSystemStruct), *block, samp::VA(0x10037C60));
         samp::crt::Delete(block);
     }
 }
@@ -424,9 +401,9 @@ void raknet::RakPeer::CloseConnection(PlayerID target, bool sendDisconnectionNot
     CloseConnectionInternal(target, sendDisconnectionNotification, false, orderingChannel);
 }
 // 0x100402F0
-void raknet::RakPeer::PingTarget(PlayerID target) { PingInternal(target, false); }
+void raknet::RakPeer::PingTargetImpl(PlayerID target) { PingInternal(target, false); }
 // 0x10040310
-void raknet::RakPeer::SendStaticData(PlayerID target) { SendStaticDataInternal(target, false); }
+void raknet::RakPeer::SendStaticDataImpl(PlayerID target) { SendStaticDataInternal(target, false); }
 // 0x10040330
 void raknet::RakPeer::ParseConnectionRequestPacket(RemoteSystemStruct* remoteSystem, PlayerID playerId, const char* data, int byteSize) {
     if (!AllowIncomingConnections()) {
@@ -452,23 +429,23 @@ void raknet::RakPeer::ParseConnectionRequestPacket(RemoteSystemStruct* remoteSys
 // ---- Destructor, receiving with RPCs, secured connection ----
 
 // 0x10040750 — RakPeer::~RakPeer.
-void raknet::RakPeer::Destruct() {
+void raknet::RakPeer::DestructImpl() {
     vtbl = reinterpret_cast<void*>(samp::VA(0x100E8DF0));
     ClearBanList();
     Disconnect(0, 0);
-    samp::Cdecl<void>(0x10053FE0);                          // StringCompressor::RemoveReference
-    samp::Cdecl<void>(0x10054680);                          // StringTable::RemoveReference
+    raknet::StringCompressor::RemoveReference();
+    raknet::StringTable::RemoveReference();
     packetPool.PacketQueue::Destruct();
     packetSingleProducerConsumer.PacketSPSC::Destruct();
-    samp::Thiscall<void>(0x1003A990, &rsacrypt);            // RSACrypt<u256>::~RSACrypt → reset()
-    samp::Thiscall<void>(0x10050FA0, rpcMap);               // RPCMap::~RPCMap
+    rsacrypt.Reset();   // RSACrypt<u256>::~RSACrypt → reset()
+    rpcMap.Destruct();
     bufferedCommands.BufferedCommandQueue::Destruct();
     requestedConnectionQueue.RequestedConnectionQueue::Destruct();
     messageHandlerList.PluginList::Destruct();
     banList.BanList::Destruct();
-    samp::Thiscall<void>(0x100530B0, banListMutex);         // SimpleMutex::~SimpleMutex
-    samp::Thiscall<void>(0x100530B0, incomingQueueMutex);
-    samp::Stdcall<void>(0x100C88AF, rakPeerMutexes, 0x18, 1, samp::VA(0x100530B0));   // `eh vector destructor iterator'
+    banListMutex.Destruct();
+    incomingQueueMutex.Destruct();
+    samp::crt::EhVectorDestructorIterator(rakPeerMutexes, 0x18, 1, samp::VA(0x100530B0));
     remoteSystemLookup.Destruct();
     reinterpret_cast<BitStream*>(offlinePingResponse)->Destruct();
     reinterpret_cast<BitStream*>(localStaticData)->Destruct();
@@ -512,7 +489,7 @@ void raknet::RakPeer::SecuredConnectionConfirmation(RemoteSystemStruct* remoteSy
 
     uint8_t randomNumber[20];
     for (int i = 0; i < static_cast<int>(sizeof(randomNumber)); i += static_cast<int>(sizeof(unsigned))) {
-        const unsigned number = RandomMT();
+        const unsigned number = raknet::orig::randomMT();
         memcpy(randomNumber + i, &number, sizeof(number));
     }
     uint32_t message[8];
@@ -523,10 +500,10 @@ void raknet::RakPeer::SecuredConnectionConfirmation(RemoteSystemStruct* remoteSy
     memset(privKeyPncrypt.e, 0, sizeof(privKeyPncrypt.e));
     privKeyPncrypt.e[0] = e;
     memcpy(privKeyPncrypt.n, n, sizeof(n));
-    samp::Cdecl<void>(0x1003F6B0, privKeyPncrypt.n, privKeyPncrypt.np);   // computeNRinverse<u256>
-    samp::Cdecl<void>(0x1003C660, privKeyPncrypt.n, privKeyPncrypt.xp);   // rModn<u256>
+    big::orig::ComputeNRinverse256(privKeyPncrypt.n, privKeyPncrypt.np);
+    big::orig::RModN256(privKeyPncrypt.n, privKeyPncrypt.xp);
     uint32_t encryptedMessage[8];
-    samp::Thiscall<void>(0x100404B0, &privKeyPncrypt, message, encryptedMessage);   // RSACrypt<u256>::encrypt
+    privKeyPncrypt.Encrypt(message, encryptedMessage);
 
     // AES key: the remote system's key XOR our random number.
     for (int j = 0; j < 16; j++) remoteSystem->AESKey[j] = static_cast<uint8_t>(data[1 + j] ^ randomNumber[j]);
@@ -568,7 +545,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
     BufferedCommandStruct* bcs;
     while ((bcs = bufferedCommands.ReadLock()) != nullptr) {
         if (bcs->command == 0) {   // BCS_SEND
-            if (timeNS == 0) timeNS = GetTimeNS();
+            if (timeNS == 0) timeNS = raknet::orig::GetTimeNS();
             const bool callerDataAllocationUsed =
                 SendImmediate(bcs->data, bcs->numberOfBitsToSend, static_cast<PacketPriority>(bcs->priority),
                               static_cast<PacketReliability>(bcs->reliability), bcs->orderingChannel, bcs->playerId, bcs->broadcast, true, timeNS);
@@ -589,7 +566,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
     RequestedConnectionStruct* rcs = rcsFirst;
     while (rcs) {
         if (timeNS == 0) {
-            timeNS = GetTimeNS();
+            timeNS = raknet::orig::GetTimeNS();
             timeMS = static_cast<unsigned>(timeNS / 1000);
         }
         if (rcs->nextRequestTime < timeMS) {
@@ -638,30 +615,30 @@ bool raknet::RakPeer::RunUpdateCycle() {
         RemoteSystemStruct* remoteSystem = remoteSystemList + remoteSystemIndex;
         if (!remoteSystem->isActive) continue;
         const PlayerID playerId = remoteSystem->playerId;
-        void* rl = remoteSystem->ReliabilityLayer();
+        raknet::ReliabilityLayer* rl = remoteSystem->ReliabilityLayer();
         if (timeNS == 0) {
-            timeNS = GetTimeNS();
+            timeNS = raknet::orig::GetTimeNS();
             timeMS = static_cast<unsigned>(timeNS / 1000);
         }
 
         if (timeMS > remoteSystem->lastReliableSend && timeMS - remoteSystem->lastReliableSend > 5000 &&
             remoteSystem->connectMode == RemoteSystemStruct::CONNECTED) {
             // Nothing is waiting for an ack, so send one reliable byte to notice a lost connection.
-            const uint8_t* rnss = static_cast<const uint8_t*>(ReliabilityLayerStatistics(rl, false));
+            const uint8_t* rnss = reinterpret_cast<const uint8_t*>(rl->GetStatistics(false));
             if (*reinterpret_cast<const unsigned*>(rnss + kMessagesOnResendQueueOffset) == 0) {
                 uint8_t keepAlive = ID_DETECT_LOST_CONNECTIONS;
                 SendImmediate(reinterpret_cast<char*>(&keepAlive), 8, LOW_PRIORITY, RELIABLE, 0, remoteSystem->playerId, false, false, timeNS);
-                remoteSystem->lastReliableSend = timeMS + GetTimeoutTime(rl);
+                remoteSystem->lastReliableSend = timeMS + rl->GetTimeoutTime();
             }
         }
 
-        ReliabilityLayerUpdate(rl, connectionSocket, playerId, MTUSize, timeNS, &messageHandlerList);
+        rl->Update(connectionSocket, playerId, MTUSize, timeNS, &messageHandlerList);
 
         // Reasons to drop the connection.
-        if (IsDeadConnection(rl) ||
+        if (rl->IsDeadConnection() ||
             ((remoteSystem->connectMode == RemoteSystemStruct::DISCONNECT_ASAP ||
-              remoteSystem->connectMode == RemoteSystemStruct::DISCONNECT_ASAP_SILENTLY) && IsDataWaiting(rl) == false) ||
-            (remoteSystem->connectMode == RemoteSystemStruct::DISCONNECT_ON_NO_ACK && AreAcksWaiting(rl) == false) ||
+              remoteSystem->connectMode == RemoteSystemStruct::DISCONNECT_ASAP_SILENTLY) && rl->IsDataWaiting() == false) ||
+            (remoteSystem->connectMode == RemoteSystemStruct::DISCONNECT_ON_NO_ACK && rl->AreAcksWaiting() == false) ||
             ((remoteSystem->connectMode == RemoteSystemStruct::REQUESTED_CONNECTION ||
               remoteSystem->connectMode == RemoteSystemStruct::HANDLING_CONNECTION_REQUEST ||
               remoteSystem->connectMode == RemoteSystemStruct::UNVERIFIED_SENDER ||
@@ -689,7 +666,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
         }
 
         // The reliability layer noticed a tampered packet.
-        if (IsCheater(rl)) {
+        if (rl->IsCheater()) {
             Packet* packet = AllocPacket(1);
             packet->bitSize = 8;
             packet->data[0] = ID_MODIFIED_PACKET;
@@ -708,7 +685,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
         }
 
         uint8_t* data;
-        int bitSize = ReliabilityLayerReceive(rl, &data);
+        int bitSize = rl->Receive(&data);
         while (bitSize > 0) {
             int byteSize;
             // Unpacks incoming data if a Huffman tree is set.
@@ -722,7 +699,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
                     uint8_t* dataCopy = static_cast<uint8_t*>(samp::crt::New(BitsToBytes(dataBitStream.GetNumberOfBitsUsed())));
                     memcpy(dataCopy, dataBitStream.GetData(), BitsToBytes(dataBitStream.GetNumberOfBitsUsed()));
                     dataBitStream.Reset();
-                    DecodeArray(inputTree, dataCopy, numberOfBitsUsed, &dataBitStream);
+                    inputTree->DecodeArrayToStream(dataCopy, numberOfBitsUsed, &dataBitStream);
                     compressedBytesReceived += BitsToBytes(dataBitStream.GetNumberOfBitsUsed());
                     samp::crt::Delete(dataCopy);
                     byteSize = BitsToBytes(dataBitStream.GetNumberOfBitsUsed());
@@ -745,7 +722,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
                     ParseConnectionRequestPacket(remoteSystem, playerId, reinterpret_cast<const char*>(data), byteSize);
                 } else if (id != ID_AUTH_KEY || !CheckAuthKeyPacket(reinterpret_cast<const char*>(data), byteSize, playerId)) {
                     CloseConnectionInternal(playerId, false, true, 0);
-                    const unsigned timeout = GetTimeoutTime(rl);
+                    const unsigned timeout = rl->GetTimeoutTime();
                     VCall<void, 0x64>(VCall<const char*, 0xB8>(playerId), timeout);   // AddToBanList(PlayerIDToDottedIP)
                 }
                 if (data) samp::crt::Delete(data);
@@ -788,7 +765,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
                 inBitStream.IgnoreBits(8);
                 inBitStream.Read(sendPingTime);
                 inBitStream.Read(sendPongTime);
-                timeNS = GetTimeNS();   // exact time
+                timeNS = raknet::orig::GetTimeNS();   // exact time
                 timeMS = static_cast<unsigned>(timeNS / 1000);
                 unsigned ping;
                 if (timeMS > sendPingTime) ping = timeMS - sendPingTime;
@@ -815,7 +792,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
                 outBitStream.Write(ID_CONNECTED_PONG);
                 outBitStream.Write(sendPingTime);
                 timeMS = orig::GetTime();
-                timeNS = GetTimeNS();
+                timeNS = raknet::orig::GetTimeNS();
                 outBitStream.Write(timeMS);
                 SendImmediate(reinterpret_cast<char*>(outBitStream.GetData()), outBitStream.GetNumberOfBitsUsed(), SYSTEM_PRIORITY, UNRELIABLE, 0,
                               playerId, false, false, timeMS);
@@ -843,37 +820,37 @@ bool raknet::RakPeer::RunUpdateCycle() {
                 SecuredConnectionConfirmation(remoteSystem, reinterpret_cast<const char*>(data));
                 if (data) samp::crt::Delete(data);
             } else if (id == ID_SECURED_CONNECTION_CONFIRMATION && byteSize == 1 + 20 + 32) {
-                alignas(4) uint8_t sha1[kSha1Size];
-                samp::Thiscall<void>(0x10053060, sha1);   // CSHA1::CSHA1
+                CSHA1 sha1;
+                sha1.Construct();
                 bool confirmedHash = false;
                 // SYN cookie = SHA1(address + port + current random number); if it doesn't match, try the previous number.
                 PlayerID hashedId = playerId;
-                samp::Thiscall<void>(0x10050FB0, sha1);   // CSHA1::Reset
-                samp::Thiscall<void>(0x10052C00, sha1, &hashedId.binaryAddress, sizeof(hashedId.binaryAddress));   // CSHA1::Update
-                samp::Thiscall<void>(0x10052C00, sha1, &hashedId.port, sizeof(hashedId.port));
-                samp::Thiscall<void>(0x10052C00, sha1, newRandomNumber, 20);
-                samp::Thiscall<void>(0x10052DB0, sha1);   // CSHA1::Final
-                if (memcmp(samp::Thiscall<const uint8_t*>(0x10053050, sha1), data + 1, 20) == 0) {   // CSHA1::GetHash
+                sha1.Reset();
+                sha1.Update(&hashedId.binaryAddress, sizeof(hashedId.binaryAddress));
+                sha1.Update(&hashedId.port, sizeof(hashedId.port));
+                sha1.Update(newRandomNumber, 20);
+                sha1.Final();
+                if (memcmp(sha1.GetHash(), data + 1, 20) == 0) {
                     confirmedHash = true;
                 } else {
-                    samp::Thiscall<void>(0x10050FB0, sha1);
-                    samp::Thiscall<void>(0x10052C00, sha1, &hashedId.binaryAddress, sizeof(hashedId.binaryAddress));
-                    samp::Thiscall<void>(0x10052C00, sha1, &hashedId.port, sizeof(hashedId.port));
-                    samp::Thiscall<void>(0x10052C00, sha1, oldRandomNumber, 20);
-                    samp::Thiscall<void>(0x10052DB0, sha1);
-                    if (memcmp(samp::Thiscall<const uint8_t*>(0x10053050, sha1), data + 1, 20) == 0) confirmedHash = true;
+                    sha1.Reset();
+                    sha1.Update(&hashedId.binaryAddress, sizeof(hashedId.binaryAddress));
+                    sha1.Update(&hashedId.port, sizeof(hashedId.port));
+                    sha1.Update(oldRandomNumber, 20);
+                    sha1.Final();
+                    if (memcmp(sha1.GetHash(), data + 1, 20) == 0) confirmedHash = true;
                 }
                 if (confirmedHash) {
                     // AES key = RSA_Decrypt(random number) XOR SYN cookie.
                     uint32_t encryptedMessage[8], message[8];
                     uint8_t AESKey[16];
                     memcpy(encryptedMessage, data + 1 + 20, sizeof(encryptedMessage));
-                    samp::Thiscall<void>(0x10040520, &rsacrypt, encryptedMessage, message);   // RSACrypt<u256>::decrypt
+                    rsacrypt.Decrypt(encryptedMessage, message);
                     for (int i = 0; i < 16; i++) AESKey[i] = static_cast<uint8_t>(data[1 + i] ^ reinterpret_cast<uint8_t*>(message)[i]);
                     OnConnectionRequest(remoteSystem, AESKey, true);
                 }
                 samp::crt::Delete(data);
-                samp::Thiscall<void>(0x10053070, sha1);   // CSHA1::~CSHA1
+                sha1.Destruct();
             } else if (id == ID_DETECT_LOST_CONNECTIONS && byteSize == sizeof(uint8_t)) {
                 samp::crt::Delete(data);   // do nothing
             } else if (id == ID_CONNECTION_REQUEST_ACCEPTED &&
@@ -898,8 +875,8 @@ bool raknet::RakPeer::RunUpdateCycle() {
                     remoteSystem->myExternalPlayerId = externalID;
                     remoteSystem->connectMode = RemoteSystemStruct::CONNECTED;
                     if (alreadyConnected == false) {
-                        if (remoteSystem->setAESKey) SetEncryptionKey(rl, remoteSystem->AESKey);
-                        else SetEncryptionKey(rl, nullptr);
+                        if (remoteSystem->setAESKey) rl->SetEncryptionKey(remoteSystem->AESKey);
+                        else rl->SetEncryptionKey(nullptr);
                     }
                     // Tell the game that the connection is ready.
                     Packet* packet = AllocPacketWithData(byteSize, data);
@@ -932,7 +909,7 @@ bool raknet::RakPeer::RunUpdateCycle() {
             } else {
                 samp::crt::Delete(data);
             }
-            bitSize = ReliabilityLayerReceive(rl, &data);
+            bitSize = rl->Receive(&data);
         }
     }
     return true;
@@ -943,7 +920,7 @@ unsigned __stdcall raknet::UpdateNetworkLoop(void* arguments) {
     rakPeer->isMainLoopThreadActive = true;
     while (rakPeer->endThreads == false) {
         rakPeer->RunUpdateCycle();
-        if (rakPeer->threadSleepTimer >= 0) RakSleep(rakPeer->threadSleepTimer);
+        if (rakPeer->threadSleepTimer >= 0) raknet::orig::RakSleep(rakPeer->threadSleepTimer);
     }
     rakPeer->isMainLoopThreadActive = false;
     return 0;
@@ -955,7 +932,7 @@ RakPeer* raknet::RakPeer::ScalarDelete(unsigned flags) {
     return this;
 }
 // 0x10042060
-bool raknet::RakPeer::Initialize(uint16_t maxConnections, uint16_t localPort, int _threadSleepTimer, const char* forceHostAddress) {
+bool raknet::RakPeer::InitializeImpl(uint16_t maxConnections, uint16_t localPort, int _threadSleepTimer, const char* forceHostAddress) {
     if (IsActive()) return false;
     if (maxConnections <= 0) return false;
     if (connectionSocket == static_cast<uintptr_t>(-1)) {
@@ -975,13 +952,12 @@ bool raknet::RakPeer::Initialize(uint16_t maxConnections, uint16_t localPort, in
         if (block) {
             block[0] = count;
             list = reinterpret_cast<RemoteSystemStruct*>(block + 1);
-            samp::Stdcall<void>(0x100C890F, list, sizeof(RemoteSystemStruct), count, samp::VA(0x10037C00),
-                                samp::VA(0x10037C60));   // `eh vector constructor iterator'
+            samp::crt::EhVectorConstructorIterator(list, sizeof(RemoteSystemStruct), count, samp::VA(0x10037C00), samp::VA(0x10037C60));
         }
         remoteSystemList = list;
         for (unsigned i = 0; i < maximumNumberOfPeers; i++) {
             remoteSystemList[i].isActive = false;
-            RLApplyNetworkSimulator(remoteSystemList[i].ReliabilityLayer(), _maxSendBPS, _minExtraPing, _extraPingVariance);
+            remoteSystemList[i].ReliabilityLayer()->ApplyNetworkSimulator(_maxSendBPS, _minExtraPing, _extraPingVariance);
         }
         remoteSystemLookup.Clear();
     }
@@ -996,21 +972,21 @@ bool raknet::RakPeer::Initialize(uint16_t maxConnections, uint16_t localPort, in
         char ipList[10][16];
         GetMyIP(ipList);
         myPlayerId.port = localPort;
-        if (forceHostAddress == nullptr || forceHostAddress[0] == 0) myPlayerId.binaryAddress = InetAddr(ipList[0]);
-        else myPlayerId.binaryAddress = InetAddr(forceHostAddress);
+        if (forceHostAddress == nullptr || forceHostAddress[0] == 0) myPlayerId.binaryAddress = samp::imports::InetAddr(ipList[0]);
+        else myPlayerId.binaryAddress = samp::imports::InetAddr(forceHostAddress);
 
         if (isMainLoopThreadActive == false) {
             unsigned ProcessPacketsThreadID = 0;
-            processPacketsThreadHandle = reinterpret_cast<void*>(samp::Cdecl<uintptr_t>(0x100C9628, nullptr, 0x200000u,   // _beginthreadex
+            processPacketsThreadHandle = reinterpret_cast<void*>(samp::crt::BeginThreadEx(nullptr, 0x200000u,
                                                                  samp::VA(0x10041FC0), this, 0u, &ProcessPacketsThreadID));   // UpdateNetworkLoop
             if (processPacketsThreadHandle == nullptr) {
                 VCall<void, 0x24>(0u, static_cast<uint8_t>(0));   // Disconnect
                 return false;
             }
-            samp::Stdcall<BOOL>(samp::Var<uintptr_t>(0x100E5260), processPacketsThreadHandle);   // CloseHandle (samp.dll's import)
+            samp::imports::CloseHandle(processPacketsThreadHandle);
             processPacketsThreadHandle = nullptr;
             // Wait for the thread to start.
-            while (isMainLoopThreadActive == false) RakSleep(10);
+            while (isMainLoopThreadActive == false) raknet::orig::RakSleep(10);
         }
     }
     for (unsigned i = 0; i < messageHandlerList.Size(); i++)
@@ -1018,14 +994,14 @@ bool raknet::RakPeer::Initialize(uint16_t maxConnections, uint16_t localPort, in
     return true;
 }
 // 0x10042300
-void raknet::RakPeer::InitializeSecurity(const char* pubKeyE, const char* pubKeyN, const char* privKeyP, const char* privKeyQ) {
+void raknet::RakPeer::InitializeSecurityImpl(const char* pubKeyE, const char* pubKeyN, const char* privKeyP, const char* privKeyQ) {
     if (endThreads == false) return;
-    samp::Cdecl<void>(0x10043370, orig::GetTime());   // seedMT
+    raknet::orig::seedMT(orig::GetTime());
     GenerateSYNCookieRandomNumber();
     usingSecurity = true;
     if (privKeyP == nullptr && privKeyQ == nullptr && pubKeyE == nullptr && pubKeyN == nullptr) {
         keysLocallyGenerated = true;
-        samp::Thiscall<void>(0x10042000, &rsacrypt);   // RSACrypt<u256>::generateKeys
+        rsacrypt.GenerateKeys();
         return;
     }
     if (pubKeyE && pubKeyN) {
@@ -1037,26 +1013,26 @@ void raknet::RakPeer::InitializeSecurity(const char* pubKeyE, const char* pubKey
         uint32_t p[4], q[4];
         memcpy(p, privKeyP, sizeof(p));
         memcpy(q, privKeyQ, sizeof(q));
-        samp::Thiscall<void>(0x10040580, &rsacrypt, p, q);   // RSACrypt<u256>::setPrivateKey
+        rsacrypt.SetPrivateKey(p, q);
     }
     keysLocallyGenerated = false;
 }
 
 void InjectRakPeerHooks() {
     RH_FN("ProcessNetworkPacket", 0x1003ED00, &raknet::ProcessNetworkPacket);
-    RH_METHOD("RakPeer::Connect", 0x1003FE10, &raknet::RakPeer::Connect);
-    RH_METHOD("RakPeer::Disconnect", 0x1003FEE0, &raknet::RakPeer::Disconnect);
+    RH_METHOD("RakPeer::Connect", 0x1003FE10, &raknet::RakPeer::ConnectImpl);
+    RH_METHOD("RakPeer::Disconnect", 0x1003FEE0, &raknet::RakPeer::DisconnectImpl);
     RH_METHOD("RakPeer::ReceiveIgnoreRPC", 0x10040150, &raknet::RakPeer::ReceiveIgnoreRPC);
     RH_METHOD("RakPeer::CloseConnection", 0x100402C0, &raknet::RakPeer::CloseConnection);
-    RH_METHOD("RakPeer::Ping(target)", 0x100402F0, &raknet::RakPeer::PingTarget);
-    RH_METHOD("RakPeer::SendStaticData", 0x10040310, &raknet::RakPeer::SendStaticData);
+    RH_METHOD("RakPeer::Ping(target)", 0x100402F0, &raknet::RakPeer::PingTargetImpl);
+    RH_METHOD("RakPeer::SendStaticData", 0x10040310, &raknet::RakPeer::SendStaticDataImpl);
     RH_METHOD("RakPeer::ParseConnectionRequestPacket", 0x10040330, &raknet::RakPeer::ParseConnectionRequestPacket);
-    RH_METHOD("RakPeer::~RakPeer", 0x10040750, &raknet::RakPeer::Destruct);
+    RH_METHOD("RakPeer::~RakPeer", 0x10040750, &raknet::RakPeer::DestructImpl);
     RH_METHOD("RakPeer::Receive", 0x10040890, &raknet::RakPeer::ReceiveImpl);
     RH_METHOD("RakPeer::SecuredConnectionConfirmation", 0x10040910, &raknet::RakPeer::SecuredConnectionConfirmation);
     RH_METHOD("RakPeer::RunUpdateCycle", 0x10040D10, &raknet::RakPeer::RunUpdateCycle);
     RH_FN("UpdateNetworkLoop", 0x10041FC0, &raknet::UpdateNetworkLoop);
     RH_METHOD("RakPeer::`scalar deleting destructor'", 0x10042040, &raknet::RakPeer::ScalarDelete);
-    RH_METHOD("RakPeer::Initialize", 0x10042060, &raknet::RakPeer::Initialize);
-    RH_METHOD("RakPeer::InitializeSecurity", 0x10042300, &raknet::RakPeer::InitializeSecurity);
+    RH_METHOD("RakPeer::Initialize", 0x10042060, &raknet::RakPeer::InitializeImpl);
+    RH_METHOD("RakPeer::InitializeSecurity", 0x10042300, &raknet::RakPeer::InitializeSecurityImpl);
 }

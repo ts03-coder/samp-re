@@ -2,6 +2,7 @@
 // The generator state lives in samp.dll globals: state[625] 0x10118DB0, next 0x10119774, left 0x100FE7EC (starts at -1).
 #include "../core/Base.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include "ReliabilityLayer.h"
 
 namespace {
@@ -26,7 +27,7 @@ uint32_t Temper(uint32_t y) {
 } // namespace
 
 // 0x10043360: Sleep (samp.dll's import).
-void __cdecl raknet::RakSleep(unsigned ms) { samp::Stdcall<void>(samp::Var<uintptr_t>(0x100E5254), ms); }
+void __cdecl raknet::RakSleep(unsigned ms) { samp::imports::Sleep(ms); }
 
 // 0x10043370
 void __cdecl raknet::seedMT(uint32_t seed) {

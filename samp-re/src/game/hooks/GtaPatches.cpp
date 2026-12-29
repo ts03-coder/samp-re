@@ -35,10 +35,22 @@ inline void WriteEventFields(BitStream& bs, uint32_t vehicleId, uint32_t p1, uin
 inline void SendEvent(BitStream& bs) {
     samp::pNetGame()->m_pRakClient->RPC(&g_rpcScriptEvent, &bs, raknet::HIGH_PRIORITY, raknet::RELIABLE_SEQUENCED, 0, false);
 }
-inline uint8_t* VehicleFromRef(int ref) { return samp::Stdcall<uint8_t*>(0x100B3340, ref); }   // game::GetVehicleFromRef
 } // namespace
 
 namespace gamehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+// ---- GTA memory patches ----
+inline void SendScriptEvent(int vehicleRef, int p1, int p2, int type) { samp::Cdecl<void>(0x10001CC0, vehicleRef, p1, p2, type); }
+inline void InstallScriptOpcodeHooks() { samp::Cdecl<void>(0x100020E0); }
+inline void WaitByteAndUnprotect(uintptr_t addr, uint32_t size, uint8_t expected) { samp::Cdecl<void>(0x100A9BE0, addr, size, expected); }
+inline void PatchPopulationLimits() { samp::Cdecl<void>(0x100A9D00); }
+inline void RelocatePedModelInfos() { samp::Cdecl<void>(0x100AA130); }
+inline void RelocateAtomicModelInfos() { samp::Cdecl<void>(0x100AA180); }
+inline void RelocateModelArrays() { samp::Cdecl<void>(0x100AA1F0); }
+inline void RelocateTable1026AD28() { samp::Cdecl<void>(0x100AA4D0); }
+}
+
 // 0x100020E0: handlers for two GTA script opcodes (CRunningScript jump table).
 void __cdecl InstallScriptOpcodeHooks() {
     Poke<uint32_t>(0x47BF54, samp::VA(0x10002070));
@@ -55,14 +67,14 @@ void __cdecl SendScriptEvent(int vehicleRef, int p1, int p2, int type) {
     switch (type) {
     case 1:
     case 2: {
-        const uint16_t id = pool->FindIDFromGtaPtr(VehicleFromRef(vehicleRef));
+        const uint16_t id = pool->FindIDFromGtaPtr(game::orig::GetVehicleFromRef(vehicleRef));
         if (id == 0xFFFF) break;
         WriteEventFields(bs, id, p1, p2, type);
         SendEvent(bs);
         break;
     }
     case 3: {
-        const uint16_t id = pool->FindIDFromGtaPtr(VehicleFromRef(vehicleRef));
+        const uint16_t id = pool->FindIDFromGtaPtr(game::orig::GetVehicleFromRef(vehicleRef));
         if (id == 0xFFFF) break;
         WriteEventFields(bs, id, p1, p2, type);
         SendEvent(bs);
@@ -70,7 +82,7 @@ void __cdecl SendScriptEvent(int vehicleRef, int p1, int p2, int type) {
         break;
     }
     case 4: {
-        const uint16_t id = pool->FindIDFromGtaPtr(VehicleFromRef(vehicleRef));
+        const uint16_t id = pool->FindIDFromGtaPtr(game::orig::GetVehicleFromRef(vehicleRef));
         CVehicle* v = pool->GetAt(id);
         if (id == 0xFFFF) break;
         WriteEventFields(bs, id, p1, p2, type);
@@ -97,7 +109,7 @@ void __cdecl ScriptEventOpcodeBody(void* script) {
     G<int>(0x10118850) = *reinterpret_cast<int*>(0xA43C80);
     G<int>(0x10118854) = *reinterpret_cast<int*>(0xA43C84);
     G<int>(0x10118848) = *reinterpret_cast<int*>(0xA43C78);
-    samp::Cdecl<void>(0x10001CC0, G<int>(0x1011884C), G<int>(0x10118850), G<int>(0x10118854), G<int>(0x10118848));   // gamehooks::SendScriptEvent
+    orig::SendScriptEvent(G<int>(0x1011884C), G<int>(0x10118850), G<int>(0x10118854), G<int>(0x10118848));
 }
 void __cdecl NotDrivingOpcodeBody(void* script) {
     G<void*>(0x1011885C) = script;
@@ -150,7 +162,7 @@ void __cdecl WaitByteAndUnprotect(uint8_t* addr, uint32_t size, uint8_t expected
 
 // 0x100A9D00: CPopulation/streaming limits (0x550F46…0x551283, 0x54F3A1) and two stubs from samp.
 void __cdecl PatchPopulationLimits() {
-    samp::Cdecl<void>(0x100A9BE0, 0x551024, 7, 0x68);   // gamehooks::WaitByteAndUnprotect
+    orig::WaitByteAndUnprotect(0x551024, 7, 0x68);
     Poke<uint32_t>(0x551024, G<uint32_t>(0x101166C0));
     Poke<uint16_t>(0x551028, G<uint16_t>(0x101166C4));
     Poke<uint8_t>(0x55102A, G<uint8_t>(0x101166C6));
@@ -234,7 +246,7 @@ common:
     Fill(0x745B87, 0x90, 0x44);
     Unprotect(0x7459E1, 2);
     Fill(0x7459E1, 0x90, 2);
-    samp::Cdecl<void>(0x100A9BE0, 0x561872, 0x1E, 0x85);   // gamehooks::WaitByteAndUnprotect
+    orig::WaitByteAndUnprotect(0x561872, 0x1E, 0x85);
     PatchBytes(0x561872, "\x33\xC0", 2);   // xor eax, eax
     Fill(0x561874, 0x90, 0x1B);
 
@@ -253,7 +265,7 @@ common:
         G<uint32_t>(0x1026B12C) = mb > 500 ? 128u << 20 : 96u << 20;
     Unprotect(0x5B8E6A, 4);
     Poke<uint32_t>(0x5B8E6A, G<uint32_t>(0x1026B12C));   // streaming memory budget
-    samp::Cdecl<void>(0x100A9BE0, 0x4083C0, 1, 0xB8);   // gamehooks::WaitByteAndUnprotect
+    orig::WaitByteAndUnprotect(0x4083C0, 1, 0xB8);
     Poke<uint8_t>(0x4083C0, 0xC3);
     Unprotect(0x590099, 5);
     Fill(0x590099, 0x90, 5);
@@ -361,11 +373,11 @@ void __cdecl ApplyGamePatches() {
         G<uint32_t>(0x10151350) = 0x7EE2E0;
         G<uint32_t>(0x10151354) = 0x7EE2E9;
     }
-    samp::Cdecl<void>(0x100AA1F0);   // gamehooks::RelocateModelArrays
-    samp::Cdecl<void>(0x100AA130);   // gamehooks::RelocatePedModelInfos
-    samp::Cdecl<void>(0x100AA4D0);   // gamehooks::RelocateTable1026AD28
-    samp::Cdecl<void>(0x100AA180);   // gamehooks::RelocateAtomicModelInfos
-    samp::Cdecl<void>(0x100A9D00);   // gamehooks::PatchPopulationLimits
+    orig::RelocateModelArrays();
+    orig::RelocatePedModelInfos();
+    orig::RelocateTable1026AD28();
+    orig::RelocateAtomicModelInfos();
+    orig::PatchPopulationLimits();
     Unprotect(0x4DF7E2, 2);
     Fill(0x4DF7E2, 0x90, 5);
     Unprotect(0x5B8FE4, 1);
@@ -552,7 +564,7 @@ void __cdecl ApplyGamePatches() {
     Unprotect(0x4C3A5B, 0xA);
     Fill(0x4C3A5B, 0x90, 10);
     Unprotect(0x47BF54, 4);
-    samp::Cdecl<void>(0x100020E0);   // gamehooks::InstallScriptOpcodeHooks
+    orig::InstallScriptOpcodeHooks();
 }
 } // namespace gamehooks
 

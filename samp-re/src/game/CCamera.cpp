@@ -16,7 +16,6 @@ constexpr uintptr_t kCmd_RestoreCamera = 0x100EC2D4;          // 0x0373 ""
 constexpr uintptr_t kCmd_CameraBehindPlayer = 0x100EC2FC;     // 0x02EB ""
 constexpr uintptr_t kCmd_SetCameraPosition = 0x100EC310;      // 0x015F "ffffff"
 constexpr uintptr_t kCmd_PointCameraAt = 0x100EC2E8;          // 0x0160 "fffi"
-inline bool IsValidPosition(VECTOR* v) { return samp::Cdecl<bool>(0x100B42C0, v); }
 inline const VECTOR& LocalPedPos() { return *reinterpret_cast<const VECTOR*>(0x00B6F9CC); }
 using game::orig::ScriptCommand;
 inline double D(float f) { return static_cast<double>(f); }
@@ -59,7 +58,7 @@ void CCamera::Unk_1009CE60(float x, float y, float z) {
 }
 
 // 0x1009CE80
-void CCamera::InterpolatePosition(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
+void CCamera::InterpolatePositionImpl(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
     ScriptCommand(kCmd_RestoreCameraJumpcut);
     ScriptCommand(kCmd_LockCameraPosition, 1);
     ScriptCommand(kCmd_MoveCameraPosition, D(from->X), D(from->Y), D(from->Z), D(to->X), D(to->Y), D(to->Z), time,
@@ -67,19 +66,19 @@ void CCamera::InterpolatePosition(VECTOR* from, VECTOR* to, int time, uint8_t mo
 }
 
 // 0x1009CEF0
-void CCamera::InterpolateLookAt(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
+void CCamera::InterpolateLookAtImpl(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
     ScriptCommand(kCmd_LockCameraTarget, 1);
     ScriptCommand(kCmd_PointCameraTransverse, D(from->X), D(from->Y), D(from->Z), D(to->X), D(to->Y), D(to->Z), time,
                   static_cast<int>(mode));
 }
 
 // 0x1009CF50
-void CCamera::AttachToEntity(CEntity* e) {
+void CCamera::AttachToEntityImpl(CEntity* e) {
     m_pAttachedTo = e;
     if (!e) return;
     MATRIX4X4 m;
     e->GetMatrix(&m);
-    if (IsValidPosition(&m.pos)) InterpolatePosition(&m.pos, &m.pos, 100, 1);
+    if (game::orig::IsValidPosition(&m.pos)) InterpolatePosition(&m.pos, &m.pos, 100, 1);
 }
 
 // 0x1009CFA0
@@ -88,7 +87,7 @@ void CCamera::UpdateAttached() {
     if (!e || !e->m_pGtaEntity) return;
     MATRIX4X4 m;
     e->GetMatrix(&m);
-    if (IsValidPosition(&m.pos)) InterpolatePosition(&m.pos, &m.pos, 100, 1);
+    if (game::orig::IsValidPosition(&m.pos)) InterpolatePosition(&m.pos, &m.pos, 100, 1);
 }
 
 // 0x1009CFF0
@@ -136,9 +135,9 @@ void InjectCameraHooks() {
     RH_METHOD("CCamera::SetMatrix",            0x1009CDD0, &CCamera::SetMatrix);
     RH_METHOD("CCamera::Unk_1009CE50",         0x1009CE50, &CCamera::Unk_1009CE50);
     RH_METHOD("CCamera::Unk_1009CE60",         0x1009CE60, &CCamera::Unk_1009CE60);
-    RH_METHOD("CCamera::InterpolatePosition",  0x1009CE80, &CCamera::InterpolatePosition);
-    RH_METHOD("CCamera::InterpolateLookAt",    0x1009CEF0, &CCamera::InterpolateLookAt);
-    RH_METHOD("CCamera::AttachToEntity",       0x1009CF50, &CCamera::AttachToEntity);
+    RH_METHOD("CCamera::InterpolatePosition",  0x1009CE80, &CCamera::InterpolatePositionImpl);
+    RH_METHOD("CCamera::InterpolateLookAt",    0x1009CEF0, &CCamera::InterpolateLookAtImpl);
+    RH_METHOD("CCamera::AttachToEntity",       0x1009CF50, &CCamera::AttachToEntityImpl);
     RH_METHOD("CCamera::UpdateAttached",       0x1009CFA0, &CCamera::UpdateAttached);
     RH_METHOD("CCamera::GetDistanceToLocalPed",0x1009CFF0, &CCamera::GetDistanceToLocalPed);
     RH_METHOD("CCamera::Unk_1009D030",         0x1009D030, &CCamera::Unk_1009D030);

@@ -27,15 +27,15 @@ namespace rpc {
 // 85 / 108 / 120 / 121: gang zones
 void __cdecl GangZoneStopFlash(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* gz = Pools()->m_pGangZone;
+    CGangZonePool* gz = Pools()->m_pGangZone;
     if (!gz) return;
     uint32_t id = 0;
     bs.ReadBits(&id, 16);
-    samp::Thiscall<void>(0x10002200, gz, id);
+    gz->StopFlash(static_cast<uint16_t>(id));
 }
 void __cdecl GangZoneCreate(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* gz = Pools()->m_pGangZone;
+    CGangZonePool* gz = Pools()->m_pGangZone;
     if (!gz) return;
     uint32_t id = 0, color;
     float minX, minY, maxX, maxY;
@@ -45,24 +45,24 @@ void __cdecl GangZoneCreate(RPCParameters* p) {
     bs.ReadBits(&maxX, 32);
     bs.ReadBits(&maxY, 32);
     bs.ReadBits(&color, 32);
-    samp::Thiscall<void>(0x10002160, gz, id, minX, minY, maxX, maxY, color);   // CGangZonePool::New
+    gz->New(static_cast<uint16_t>(id), minX, minY, maxX, maxY, color);
 }
 void __cdecl GangZoneDestroy(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* gz = Pools()->m_pGangZone;
+    CGangZonePool* gz = Pools()->m_pGangZone;
     if (!gz) return;
     uint32_t id = 0;
     bs.ReadBits(&id, 16);
-    samp::Thiscall<void>(0x10002220, gz, id);
+    gz->Delete(static_cast<uint16_t>(id));
 }
 void __cdecl GangZoneFlash(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* gz = Pools()->m_pGangZone;
+    CGangZonePool* gz = Pools()->m_pGangZone;
     if (!gz) return;
     uint32_t id = 0, color;
     bs.ReadBits(&id, 16);
     bs.ReadBits(&color, 32);
-    samp::Thiscall<void>(0x100021E0, gz, id, color);
+    gz->Flash(static_cast<uint16_t>(id), color);
 }
 
 // 88 SetPlayerSpecialAction
@@ -90,7 +90,7 @@ void __cdecl SetPlayerFightingStyle(RPCParameters* p) {
         CPlayerInfo* info = pool->m_pObject[pid];
         pedSlot = reinterpret_cast<CPlayerPed**>(info ? info->m_pPlayer : nullptr);   // no check, same as in the original
     }
-    if (*pedSlot) samp::Thiscall<void>(0x100AD840, *pedSlot, style);
+    if (*pedSlot) (*pedSlot)->SetFightingStyle(static_cast<uint8_t>(style));
 }
 
 // 92 / 150 [~]: SCM commands for the local ped
@@ -116,7 +116,7 @@ void __cdecl Unk98(RPCParameters* p) {
     bs.ReadBits(&v, 8);
     CVehiclePool* vp = Pools()->m_pVehicle;
     CVehicle* veh = (vid < MAX_VEHICLES && vp->m_bNotEmpty[vid]) ? vp->m_pObject[vid] : nullptr; // the pool isn't checked before it is read
-    if (vp && veh) samp::Thiscall<void>(0x100B70B0, veh, v);
+    if (vp && veh) veh->SetTireDamageStatus(static_cast<uint8_t>(v));
 }
 
 // 104 EnableStuntBonus
@@ -124,7 +124,7 @@ void __cdecl EnableStuntBonus(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint8_t v = 0;
     bs.ReadBit(&v);
-    samp::Thiscall<void>(0x100A0E10, samp::pGame(), static_cast<uint32_t>(v));
+    samp::pGame()->Unk_100A0E10(static_cast<uint32_t>(v));
 }
 
 // 111 ToggleWidescreen
@@ -141,7 +141,7 @@ void __cdecl StopObject(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    if (CObject* obj = ObjectAt(Pools()->m_pObject, id)) samp::Thiscall<void>(0x100A77A0, obj);
+    if (CObject* obj = ObjectAt(Pools()->m_pObject, id)) obj->StopMoving();
 }
 void __cdecl Unk169(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -162,7 +162,7 @@ void __cdecl SetNumberPlate(RPCParameters* p) {
     bs.Read(plate, len);
     CVehiclePool* vp = Pools()->m_pVehicle;
     if (vp && vid < MAX_VEHICLES && vp->m_bNotEmpty[vid])
-        samp::Thiscall<void>(0x100B78B0, vp->m_pObject[vid], plate);
+        vp->m_pObject[vid]->SetNumberPlate(plate);
 }
 
 // 124 TogglePlayerSpectating
@@ -185,7 +185,7 @@ void __cdecl PlayerSpectatePlayer(RPCParameters* p) {
     bs.ReadBits(&mode, 8);
     mode = mode == 2 ? 15 : mode == 3 ? 14 : 4;
     LocalPlayer()->m_byteSpectateMode = mode;
-    samp::Thiscall<void>(0x100040D0, LocalPlayer(), id);
+    LocalPlayer()->SpectatePlayer(static_cast<uint16_t>(id));
 }
 void __cdecl PlayerSpectateVehicle(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -195,7 +195,7 @@ void __cdecl PlayerSpectateVehicle(RPCParameters* p) {
     bs.ReadBits(&mode, 8);
     mode = mode == 2 ? 15 : mode == 3 ? 14 : 3;
     LocalPlayer()->m_byteSpectateMode = mode;
-    samp::Thiscall<void>(0x10004080, LocalPlayer(), id);
+    LocalPlayer()->SpectateVehicle(static_cast<uint16_t>(id));
 }
 
 // 133 SetPlayerWantedLevel
@@ -210,11 +210,11 @@ void __cdecl SetPlayerWantedLevel(RPCParameters* p) {
 // 135 HideTextDraw
 void __cdecl HideTextDraw(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    void* td = Pools()->m_pTextDraw;
+    CTextDrawPool* td = Pools()->m_pTextDraw;
     if (!td) return;
     uint32_t id = 0;
     bs.ReadBits(&id, 16);
-    samp::Thiscall<void>(0x1001E0A0, td, id);                 // CTextDrawPool::Delete
+    td->Delete(static_cast<uint16_t>(id));
 }
 
 // 144 RemovePlayerMapIcon
@@ -249,7 +249,7 @@ void __cdecl SetVehicleHealth(RPCParameters* p) {
     float health;
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&health, 32);
-    if (CVehicle* veh = VehicleAt(Pools()->m_pVehicle, vid)) samp::Thiscall<void>(0x100B6A30, veh, health);
+    if (CVehicle* veh = VehicleAt(Pools()->m_pVehicle, vid)) veh->SetHealth(health);
 }
 void __cdecl SetVehicleZAngle(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -258,7 +258,7 @@ void __cdecl SetVehicleZAngle(RPCParameters* p) {
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&angle, 32);
     CVehiclePool* vp = Pools()->m_pVehicle;
-    if (vp && vid < MAX_VEHICLES && vp->m_bNotEmpty[vid]) samp::Thiscall<void>(0x100B78D0, vp->m_pObject[vid], angle);
+    if (vp && vid < MAX_VEHICLES && vp->m_bNotEmpty[vid]) vp->m_pObject[vid]->SetZAngle(angle);
 }
 void __cdecl SetVehiclePos(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -270,7 +270,7 @@ void __cdecl SetVehiclePos(RPCParameters* p) {
     bs.ReadBits(&z, 32);
     CVehiclePool* vp;
     if (samp::pNetGame() && (vp = Pools()->m_pVehicle) && vid < MAX_VEHICLES && vp->m_bNotEmpty[vid])
-        samp::Thiscall<void>(0x1009E930, vp->m_pObject[vid], x, y, z);       // CEntity::Teleport
+        vp->m_pObject[vid]->Teleport(x, y, z);
 }
 void __cdecl SetVehicleParamsForPlayer(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -278,7 +278,8 @@ void __cdecl SetVehicleParamsForPlayer(RPCParameters* p) {
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&objective, 8);
     bs.ReadBits(&locked, 8);
-    if (CVehiclePool* vp = Pools()->m_pVehicle) samp::Thiscall<void>(0x1001E3E0, vp, vid, objective, locked);
+    if (CVehiclePool* vp = Pools()->m_pVehicle)
+        vp->SetParamsForPlayer(static_cast<uint16_t>(vid), static_cast<uint8_t>(objective), static_cast<uint8_t>(locked));
 }
 
 // 148 AttachTrailerToVehicle / 149 DetachTrailerFromVehicle
@@ -293,7 +294,7 @@ void __cdecl AttachTrailerToVehicle(RPCParameters* p) {
     CVehicle* vehicle = VehicleAt(vp, vehicleId);
     if (trailer && vehicle) {
         vehicle->SetTrailer(trailer);
-        samp::Thiscall<void>(0x100B7380, vehicle);             // attach
+        vehicle->Unk_100B7380();   // attach
     }
 }
 void __cdecl DetachTrailerFromVehicle(RPCParameters* p) {
@@ -304,7 +305,7 @@ void __cdecl DetachTrailerFromVehicle(RPCParameters* p) {
     bs.ReadBits(&vid, 16);
     if (vid < MAX_VEHICLES && vp->m_bNotEmpty[vid] && vp->m_pObject[vid]) {
         CVehicle* veh = vp->m_pObject[vid];
-        samp::Thiscall<void>(0x100B73A0, veh);                 // detach
+        veh->Unk_100B73A0();   // detach
         veh->SetTrailer(nullptr);
     }
 }
@@ -352,7 +353,7 @@ void __cdecl ClearActorAnimation(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     uint16_t id;
     bs.ReadBits(&id, 16);
-    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE40, a);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) a->ClearAnimations();
 }
 void __cdecl SetActorFacingAngle(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -360,7 +361,7 @@ void __cdecl SetActorFacingAngle(RPCParameters* p) {
     float angle;
     bs.ReadBits(&id, 16);
     bs.ReadBits(&angle, 32);
-    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BE60, a, angle);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) a->SetFacingAngle(angle);
 }
 void __cdecl SetActorPos(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -370,7 +371,7 @@ void __cdecl SetActorPos(RPCParameters* p) {
     bs.ReadBits(&x, 32);
     bs.ReadBits(&y, 32);
     bs.ReadBits(&z, 32);
-    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009E930, a, x, y, z);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) a->Teleport(x, y, z);
 }
 void __cdecl SetActorHealth(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -378,7 +379,7 @@ void __cdecl SetActorHealth(RPCParameters* p) {
     float health;
     bs.ReadBits(&id, 16);
     bs.ReadBits(&health, 32);
-    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) samp::Thiscall<void>(0x1009BEC0, a, health);
+    if (CActorPed* a = ActorAt(Pools()->m_pActor, id)) a->SetHealth(health);
 }
 
 } // namespace rpc

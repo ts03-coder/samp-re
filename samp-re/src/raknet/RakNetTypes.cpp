@@ -2,6 +2,7 @@
 #include <cstring>
 #include "../core/Base.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include "RakClient.h"
 
 namespace {
@@ -28,16 +29,16 @@ bool raknet::PlayerID::operator<(const PlayerID& right) const {
 // 0x10033060
 const char* raknet::PlayerID::ToString(bool writePort) const {
     char* str = ToStringBuffer();
-    strcpy(str, samp::Stdcall<const char*>(samp::Var<uintptr_t>(0x100E5444), binaryAddress));   // inet_ntoa
+    strcpy(str, samp::imports::InetNtoa(binaryAddress));
     if (writePort) {
         strcat(str, ":");
-        samp::Cdecl<char*>(0x100C9395, static_cast<int>(port), str + strlen(str), 10);         // _itoa
+        samp::crt::IToA(static_cast<int>(port), str + strlen(str), 10);
     }
     return str;
 }
 // 0x100330E0
 void raknet::PlayerID::SetBinaryAddress(const char* str) {
-    binaryAddress = samp::Stdcall<uint32_t>(samp::Var<uintptr_t>(0x100E5440), str);            // inet_addr
+    binaryAddress = samp::imports::InetAddr(str);
 }
 
 // 0x10033100

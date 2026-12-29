@@ -25,13 +25,13 @@ RangeNode* NewRangeNodeArray(unsigned count) {
     auto* block = static_cast<unsigned*>(samp::crt::New(count * sizeof(RangeNode) + sizeof(unsigned)));
     if (!block) return nullptr;
     *block = count;
-    samp::Stdcall<void>(0x100C890F, block + 1, sizeof(RangeNode), count, samp::VA(0x10044160), samp::VA(0x10044170));
+    samp::crt::EhVectorConstructorIterator(block + 1, sizeof(RangeNode), count, samp::VA(0x10044160), samp::VA(0x10044170));
     return reinterpret_cast<RangeNode*>(block + 1);
 }
 void DeleteRangeNodeArray(RangeNode* array) {
     if (!array) return;
     unsigned* block = reinterpret_cast<unsigned*>(array) - 1;
-    samp::Stdcall<void>(0x100C88AF, array, sizeof(RangeNode), *block, samp::VA(0x10044170));
+    samp::crt::EhVectorDestructorIterator(array, sizeof(RangeNode), *block, samp::VA(0x10044170));
     samp::crt::Delete(block);
 }
 // The List<RangeNode> array grows to 16, then doubles.
@@ -196,7 +196,7 @@ RangeList* raknet::RangeList::Construct() {
     ordered.Construct();
     uint16_t zero = 0;
     RangeNode foo;
-    samp::Cdecl<int>(0x10044390, &zero, &foo);   // RangeNodeComp(0, foo)
+    raknet::orig::RangeNodeComp(zero, foo);
     return this;
 }
 // 0x10048630
@@ -443,7 +443,7 @@ void raknet::OrderingStream::Destruct() {
 
 // ---------------- ReliabilityLayer ----------------
 // 0x10046570
-bool raknet::ReliabilityLayer::IsDataWaiting() {
+bool raknet::ReliabilityLayer::IsDataWaitingImpl() {
     for (unsigned i = 0; i < 4; i++)
         if (sendPacketSet[i].Size() > 0) return true;
     raknet::ResendTree& tree = resendList;
@@ -451,7 +451,7 @@ bool raknet::ReliabilityLayer::IsDataWaiting() {
            orderingList.Size() > 0 || splitPacketChannelList.Size() > 0;
 }
 // 0x10046610
-bool raknet::ReliabilityLayer::AreAcksWaiting() { return acknowlegements.ranges.Size() > 0; }
+bool raknet::ReliabilityLayer::AreAcksWaitingImpl() { return acknowlegements.ranges.Size() > 0; }
 // 0x10046790
 unsigned raknet::ReliabilityLayer::GetResendListDataSize() {
     raknet::ResendTree& tree = resendList;
@@ -528,7 +528,7 @@ void InjectReliabilityLayerListsHooks() {
     RH_METHOD("LinkedList<InternalPacket*>::operator++(int)", 0x10045840, &raknet::InternalPacketLinkedList::PostIncrement);
     RH_METHOD("LinkedList<InternalPacket*>::~LinkedList", 0x100457F0, &raknet::OrderingStream::Destruct);
 
-    RH_METHOD("ReliabilityLayer::IsDataWaiting", 0x10046570, &raknet::ReliabilityLayer::IsDataWaiting);
-    RH_METHOD("ReliabilityLayer::AreAcksWaiting", 0x10046610, &raknet::ReliabilityLayer::AreAcksWaiting);
+    RH_METHOD("ReliabilityLayer::IsDataWaiting", 0x10046570, &raknet::ReliabilityLayer::IsDataWaitingImpl);
+    RH_METHOD("ReliabilityLayer::AreAcksWaiting", 0x10046610, &raknet::ReliabilityLayer::AreAcksWaitingImpl);
     RH_METHOD("ReliabilityLayer::GetResendListDataSize", 0x10046790, &raknet::ReliabilityLayer::GetResendListDataSize);
 }

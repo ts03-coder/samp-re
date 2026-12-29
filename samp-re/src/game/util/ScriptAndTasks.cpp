@@ -5,6 +5,7 @@
 #include "../../core/Hook.h"
 #include "../../core/OrigCrt.h"
 #include "../../core/SehFilter.h"
+#include "../SampTask.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -85,59 +86,6 @@ void __cdecl InitScriptThread() {
 }
 
 // ---- GTA task wrappers ----
-class CSampTask {
-public:
-    CSampTask* Construct();                       // 0x100B1CF0
-    void       Destruct();                        // 0x100B1D10
-    void       CreateTask(int size);              // 0x100B1D20
-    void       AttachTask(void* task);            // 0x100B1D50
-    void       DestroyTask();                     // 0x100B1D70
-    void       ApplyToPed(CPlayerPed* ped);       // 0x100B1DD0
-    int        GetTaskType();                     // 0x100B1E30
-    int        IsTaskNone();                      // 0x100B1E50
-    int        IsSimpleTask();                    // 0x100B1E70
-    CSampTask* ScalarDelete(uint8_t flags);       // 0x100B20B0
-    CSampTask* ConstructSized(int size);          // 0x100B20D0
-    CSampTask* ConstructFrom(void* task);         // 0x100B2100
-    CSampTask* Clone();                           // 0x100B2120
-    // subclasses
-    CSampTask* ConstructKill();                   // 0x100B1EA0 (vtable 0x100ED300)
-    CSampTask* ConstructKillFrom(void* task);     // 0x100B1EF0
-    void       DestructKill();                    // 0x100B1F20
-    CSampTask* ScalarDeleteKill(uint8_t flags);   // 0x100B2160
-    CSampTask* ConstructB(int a, int b);          // 0x100B1F80 (vtable 0x100ED31C)
-    CSampTask* ConstructC();                      // 0x100B1FD0 (vtable 0x100ED338)
-    CSampTask* ConstructD(int a, int b, int c, int d, int e);   // 0x100B2010 (vtable 0x100ED354)
-    CSampTask* ConstructE(int a, int b, int c, int d, int e);   // 0x100B2060 (vtable 0x100ED370)
-    CSampTask* ScalarDelete_100B2180(uint8_t flags);
-    void       Destruct_100B21A0();
-    CSampTask* ScalarDelete_100B21B0(uint8_t flags);
-    void       Destruct_100B21D0();
-    CSampTask* ScalarDelete_100B21E0(uint8_t flags);
-    void       Destruct_100B2200();
-    CSampTask* ScalarDelete_100B2210(uint8_t flags);
-    void       Destruct_100B2230();
-private:
-    uintptr_t   m_vtable;       // +0x00
-    int         m_bOwnsTask;    // +0x04 we created the task
-    CPlayerPed* m_pPed;         // +0x08
-    void*       m_pTask;        // +0x0C GTA task
-
-    void* Task() { return m_pTask; }
-    template <typename R, size_t Off, typename... A> R TaskV(A... a) {
-        void* t = Task();
-        return (*reinterpret_cast<R(__thiscall***)(void*, A...)>(t))[Off / 4](t, a...);
-    }
-    CSampTask* DeleteIf(uint8_t flags) {
-        if (flags & 1) samp::crt::Delete(this);
-        return this;
-    }
-    void InitFields(uintptr_t vtbl) {
-        m_vtable = samp::VA(vtbl);
-        m_pPed = nullptr;
-    }
-};
-
 CSampTask* CSampTask::Construct() {
     m_vtable = samp::VA(0x100ED2E4);
     m_pTask = nullptr;
@@ -238,7 +186,7 @@ CSampTask* CSampTask::ConstructB(int a, int b) {
     samp::Thiscall<void>(0x6786C0, Task(), a, 0, b);
     return this;
 }
-CSampTask* CSampTask::ConstructC() {
+CSampTask* CSampTask::ConstructCImpl() {
     Construct();
     InitFields(0x100ED338);
     CreateTask(0xC);
@@ -295,7 +243,7 @@ void __cdecl FreeTextDrawSlot(int i) {
     if (i < 0 || i >= 200) return;
     (&G<int>(0x1026B5D8))[i] = 0;
     void*& tex = (&G<void*>(0x1026B2B8))[i];
-    if (tex) samp::Cdecl<void>(0x100B30D0, tex);   // TextureDestroy
+    if (tex) game::orig::TextureDestroy(tex);
     tex = nullptr;
 }
 // 0x100B2300: loads the texture dictionary name from "models\txd" (or from "SAMP\" if samp is set) into CTxdStore.
@@ -303,29 +251,29 @@ int __cdecl TextureLoadTxd(const char* name, const char* file, int samp) {
     char dir[0x40];
     if (static_cast<uint8_t>(samp)) std::memcpy(dir, "SAMP\\", 6);
     else std::memcpy(dir, "models\\txd", 11);
-    if (samp::Cdecl<int>(0x100B2FF0, name) != -1) return 1;   // already loaded
-    int slot = samp::Cdecl<int>(0x100B3010, name);
+    if (game::orig::TxdFindSlot(name) != -1) return 1;   // already loaded
+    int slot = game::orig::TxdAddSlot(name);
     char path[0x88];
     std::sprintf(path, "%s\\%s.txd", dir, file);
-    if (!samp::Cdecl<int>(0x100B5530, path)) return 0;          // no such file
-    samp::Cdecl<void>(0x100B3030, slot, path);
-    samp::Cdecl<void>(0x100B3060, slot);
+    if (!game::orig::FileExists(path)) return 0;   // no such file
+    game::orig::TxdLoad(slot, path);
+    game::orig::TxdAddRef(slot);
     return 1;
 }
 // 0x100B23D0: texture name from the dictionary txd (Push/SetCurrent/Read/PopCurrent).
 void* __cdecl TextureRead(const char* txd, const char* name) {
-    int idx = samp::Cdecl<int>(0x100B2FF0, txd);
+    int idx = game::orig::TxdFindSlot(txd);
     if (idx == -1) return nullptr;
-    samp::Cdecl<void>(0x100B3080);
-    samp::Cdecl<void>(0x100B30A0, idx);
-    void* tex = samp::Cdecl<void*>(0x100B30B0, name);
-    samp::Cdecl<void>(0x100B3090);
+    game::orig::TxdPushCurrent();
+    game::orig::TxdSetCurrent(idx);
+    void* tex = game::orig::SpriteTextureRead(name);
+    game::orig::TxdPopCurrent();
     return tex;
 }
 // 0x100B2410: draws a sprite (CSprite2d 0x728350) with filtering (RwRenderState 9 = 2).
 void __cdecl DrawSprite(void* sprite, void* rect, void* color) {
     if (!sprite) return;
-    samp::Cdecl<void>(0x100C46A0, 9, 2);
+    game::orig::RwRenderStateSet(9, 2);
     samp::Thiscall<void>(0x728350, sprite, rect, color);
 }
 
@@ -345,7 +293,7 @@ void InjectScriptAndTasksHooks() {
     RH_METHOD("CSampTask::ConstructKillFrom", 0x100B1EF0, &CSampTask::ConstructKillFrom);
     RH_METHOD("CSampTask::DestructKill",  0x100B1F20, &CSampTask::DestructKill);
     RH_METHOD("CSampTask::ConstructB",    0x100B1F80, &CSampTask::ConstructB);
-    RH_METHOD("CSampTask::ConstructC",    0x100B1FD0, &CSampTask::ConstructC);
+    RH_METHOD("CSampTask::ConstructC",    0x100B1FD0, &CSampTask::ConstructCImpl);
     RH_METHOD("CSampTask::ConstructD",    0x100B2010, &CSampTask::ConstructD);
     RH_METHOD("CSampTask::ConstructE",    0x100B2060, &CSampTask::ConstructE);
     RH_METHOD("CSampTask::ScalarDelete",  0x100B20B0, &CSampTask::ScalarDelete);

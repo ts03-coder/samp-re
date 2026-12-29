@@ -7,6 +7,7 @@
 #include "CInput.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/D3DX.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "../raknet/BitStream.h"
@@ -23,13 +24,7 @@ int g_rpcEditObject = 117;           // 0x100E5EA0
 
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
 inline int (__stdcall* GameShowCursor())(int) { return *reinterpret_cast<int(__stdcall**)(int)>(samp::VA(0x1012E228)); }
-inline void GameUnk_1009FEC0(CGame* g) { samp::Thiscall<void>(0x1009FEC0, g); }   // [~] switches the control/cursor mode
 
-inline float NormalizeAngle(float a) { return samp::Cdecl<float>(0x100B4050, a); }   // into the range 0..360
-inline long CreateLine(void* dev, void** out) { return samp::Stdcall<long>(0x100C6528, dev, out); }   // D3DXCreateLine
-inline void* Vec3Project(VECTOR* out, const VECTOR* v, const void* viewport, const void* proj, const void* view, const void* world) {
-    return samp::Stdcall<void*>(0x100C6510, out, v, viewport, proj, view, world);   // D3DXVec3Project
-}
 inline const void* GameProjMatrix() { return reinterpret_cast<const void*>(samp::VA(0x10140B00)); }
 inline const void* GameViewMatrix() { return reinterpret_cast<const void*>(samp::VA(0x10140AC0)); }
 
@@ -40,14 +35,6 @@ inline void LineSetAntialias(void* l, int v) { dx::ComCall<long, 0x34>(l, v); }
 inline void LineEnd(void* l) { dx::ComCall<long, 0x44>(l); }
 
 // Game methods of an object/ped.
-inline void ObjectGetRotation3(CObject* o, float* a, float* b, float* c) { samp::Thiscall<void>(0x1009F1E0, o, a, b, c); }
-inline void ObjectUnk_1009F070(CObject* o) { samp::Thiscall<void>(0x1009F070, o); }
-inline void ObjectMoveTo(CObject* o, float x, float y, float z, float speed, float rx, float ry, float rz) {
-    samp::Thiscall<void>(0x100A9340, o, x, y, z, speed, rx, ry, rz);
-}
-inline void ObjectSetRotation(CObject* o, VECTOR* r) { samp::Thiscall<void>(0x100A7810, o, r); }
-inline CEntity* PedGetAttachedObject(CPlayerPed* p, int slot) { return samp::Thiscall<CEntity*>(0x10013330, p, slot); }
-inline void PedGetBoneMatrix(CPlayerPed* p, MATRIX4X4* out, int bone) { samp::Thiscall<void>(0x100AE380, p, out, bone); }
 
 CObject* FindObject(uint16_t id) {
     CObjectPool* op = samp::pNetGame()->m_pPools->m_pObject;
@@ -55,7 +42,6 @@ CObject* FindObject(uint16_t id) {
     return op->m_pObject[id];
 }
 // 0x10072B10: a jmp thunk to DrawGizmo; Render calls this one, not the function itself.
-inline int DrawGizmoThunk(CObjectEdit* e, MATRIX4X4* m, float size) { return samp::Thiscall<int>(0x10072B10, e, m, size); }
 inline bool OnScreen(float z) { return !(z > 1.0f); }
 }
 
@@ -66,7 +52,7 @@ AttachedObjectInfo* __fastcall GetAttachedObjectInfo(CPlayerPed* ped, void*, int
 }
 
 // 0x10071470
-CObjectEdit* CObjectEdit::Construct(void* device) {
+CObjectEdit* CObjectEdit::ConstructImpl(void* device) {
     m_pDevice = device;
     m_nMode = 0;
     m_nHoveredButton = -1;
@@ -78,7 +64,7 @@ CObjectEdit* CObjectEdit::Construct(void* device) {
     m_bCanScale = 0;
     m_nObjectId = 0xFFFF;
     m_lastSendTick = GetTickCount();
-    CreateLine(device, &m_pLine);
+    d3dx::CreateLine(device, &m_pLine);
     dx::CreateD3DXFont(device, 0x16, 0, 400, 1, 0, 2, 0, 0, 0, "SAMPAUX3", &m_pIconFont);
     dx::CreateD3DXFont(device, 0x1C, 0, 400, 1, 0, 2, 0, 0, 0, "SAMPAUX3", &m_pButtonFont);
     return this;
@@ -91,14 +77,14 @@ float CObjectEdit::WorldToScreen(VECTOR* world, float* screen) {
     uint32_t viewport[6];
     dx::ComCall<long, 0xC0>(m_pDevice, viewport);   // GetViewport
     float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    Vec3Project(&out, &v, viewport, GameProjMatrix(), GameViewMatrix(), identity);
+    d3dx::Vec3Project(&out, &v, viewport, GameProjMatrix(), GameViewMatrix(), identity);
     screen[0] = out.X;
     screen[1] = out.Y;
     return out.Z;
 }
 
 // 0x10071630: debug axes: three segments of ±size along the matrix axes, all in one color.
-int CObjectEdit::DrawAxes(MATRIX4X4* m, float size) {
+int CObjectEdit::DrawAxesImpl(MATRIX4X4* m, float size) {
     if (!m_pLine) return 0;
     LineSetAntialias(m_pLine, 1);
     float pts[2][2];
@@ -180,7 +166,7 @@ void CObjectEdit::MoveAttached(int axis, float delta) {
     if (m_nMode == 0) {
         offset = static_cast<float>(static_cast<double>(delta) * 0.1f + offset);
     } else if (m_nMode == 1) {
-        rot = NormalizeAngle(static_cast<float>(static_cast<double>(delta) * 10.0f + rot));
+        rot = game::orig::NormalizeAngle(static_cast<float>(static_cast<double>(delta) * 10.0f + rot));
     } else if (m_nMode == 2) {
         double v = static_cast<double>(delta) * 0.1f + scale;
         scale = static_cast<float>(v);
@@ -200,7 +186,7 @@ void CObjectEdit::CenterCursor() {
 }
 
 // 0x10071D30
-void CObjectEdit::EditObject(uint16_t objectId, int playerObject) {
+void CObjectEdit::EditObjectImpl(uint16_t objectId, int playerObject) {
     m_bEnabled = 1;
     m_nEditType = 1;
     SetMode(0);
@@ -209,7 +195,7 @@ void CObjectEdit::EditObject(uint16_t objectId, int playerObject) {
     m_bCanScale = 0;
     samp::pGame()->Unk_1009FFE0(0, 1);
     samp::pGame()->m_nControlDelay = 0;
-    GameUnk_1009FEC0(samp::pGame());
+    samp::pGame()->Unk_1009FEC0();
     if (samp::pNetGame()) {
         if (CObject* o = FindObject(objectId)) {
             m_rotation = o->m_rotation;
@@ -218,7 +204,7 @@ void CObjectEdit::EditObject(uint16_t objectId, int playerObject) {
 }
 
 // 0x10071DF0
-void CObjectEdit::EditAttachedObject(int slot) {
+void CObjectEdit::EditAttachedObjectImpl(int slot) {
     m_bEnabled = 1;
     m_nEditType = 2;
     SetMode(0);
@@ -227,7 +213,7 @@ void CObjectEdit::EditAttachedObject(int slot) {
     m_bCanScale = 1;
     samp::pGame()->Unk_1009FFE0(0, 1);
     samp::pGame()->m_nControlDelay = 0;
-    GameUnk_1009FEC0(samp::pGame());
+    samp::pGame()->Unk_1009FEC0();
 }
 
 // 0x10071E50: "C" background and the button's character; highlighted when hovered, reddish when pressed or active.
@@ -303,7 +289,7 @@ void CObjectEdit::SendAttachedEdit(int response) {
 }
 
 // 0x100724D0
-void CObjectEdit::Stop(int save) {
+void CObjectEdit::StopImpl(int save) {
     int response = save ? 1 : 0;
     m_bEnabled = 0;
     samp::pGame()->Unk_1009FFE0(0, 1);
@@ -317,7 +303,7 @@ void CObjectEdit::Stop(int save) {
 
 // 0x10072540: X/Y/Z axes (±size) with buttons at the positive ends; the save and mode buttons are at the negative
 // end of Z. Remembers which way each axis points on the screen.
-int CObjectEdit::DrawGizmo(MATRIX4X4* m, float size) {
+int CObjectEdit::DrawGizmoImpl(MATRIX4X4* m, float size) {
     if (!m_pLine) return 0;
     RECT r{};   // uninitialized in the original if there is no font
     if (m_pButtonFont) dx::DrawText(m_pButtonFont, nullptr, GetButtonBackground(), -1, &r, 0x505, 0xFF000000);
@@ -382,8 +368,8 @@ void CObjectEdit::MoveObject(int axis, float delta) {
     float unused[3] = {0, 0, 0};
     CObject* o = FindObject(m_nObjectId);
     if (!o) return;
-    ObjectGetRotation3(o, &unused[2], &unused[1], &unused[0]);
-    ObjectUnk_1009F070(o);
+    o->GetEulerRotation(&unused[2], &unused[1], &unused[0]);
+    o->ClearPhysicalFlag8();
     MATRIX4X4 m = m_matrix;
     VECTOR pos = m.pos;
     if (axis >= 0 && axis <= 2) {
@@ -391,11 +377,11 @@ void CObjectEdit::MoveObject(int axis, float delta) {
             (&offset.X)[axis] = delta;
             game::orig::ProjectPoint(&pos, &m, &offset);
             m.pos = pos;
-            ObjectMoveTo(o, pos.X, pos.Y, pos.Z, 1.0f, -1000.0f, -1000.0f, -1000.0f);
+            o->MoveTo(pos.X, pos.Y, pos.Z, 1.0f, -1000.0f, -1000.0f, -1000.0f);
         } else if (m_nMode == 1) {
             float& r = (&m_rotation.X)[axis];
-            r = NormalizeAngle(static_cast<float>(static_cast<double>(delta) * 10.0f + r));
-            ObjectSetRotation(o, &m_rotation);
+            r = game::orig::NormalizeAngle(static_cast<float>(static_cast<double>(delta) * 10.0f + r));
+            o->SetRotation(&m_rotation);
         }
     }
     SendObjectEdit(2);
@@ -478,7 +464,7 @@ int CObjectEdit::OnMouseMessage(uint32_t msg, uint32_t, uint32_t) {
 }
 
 // 0x10073090: cursor (hidden while Space is held), gizmo over the object, hovering.
-void CObjectEdit::Render() {
+void CObjectEdit::RenderImpl() {
     m_bGizmoVisible = 0;
     if (!m_bEnabled) return;
     uint16_t lr, ud;
@@ -497,10 +483,10 @@ void CObjectEdit::Render() {
     if (m_nEditType == 1) {
         if (CObject* o = FindObject(m_nObjectId)) {
             o->GetMatrix(&m);
-            if (DrawGizmoThunk(this, &m, static_cast<float>(o->GetDistanceFromLocalPlayerPed() * 0.125f))) m_bGizmoVisible = 1;
+            if (DrawGizmo(&m, static_cast<float>(o->GetDistanceFromLocalPlayerPed() * 0.125f))) m_bGizmoVisible = 1;
         }
     } else if (m_nEditType == 2) {
-        CEntity* e = PedGetAttachedObject(samp::pGame()->FindPlayerPed(), m_nAttachedSlot);
+        CEntity* e = samp::pGame()->FindPlayerPed()->GetAttachedObject(m_nAttachedSlot);
         AttachedObjectInfo* info = GetAttachedObjectInfo(samp::pGame()->FindPlayerPed(), nullptr, m_nAttachedSlot);
         if (e) {
             e->GetMatrix(&m);
@@ -508,12 +494,12 @@ void CObjectEdit::Render() {
             if (m_nMode == 0) {
                 // movement uses the axes of the bone the object is attached to
                 MATRIX4X4 bone;
-                PedGetBoneMatrix(samp::pGame()->FindPlayerPed(), &bone, info->m_nBone);
+                samp::pGame()->FindPlayerPed()->GetBoneMatrix(&bone, info->m_nBone);
                 m.right = bone.right;
                 m.up = bone.up;
                 m.at = bone.at;
             }
-            if (DrawGizmoThunk(this, &m, static_cast<float>(static_cast<double>(dist) * 0.125f))) m_bGizmoVisible = 1;
+            if (DrawGizmo(&m, static_cast<float>(static_cast<double>(dist) * 0.125f))) m_bGizmoVisible = 1;
         }
     }
     if (!m_bDragging) UpdateHover();
@@ -521,9 +507,9 @@ void CObjectEdit::Render() {
 
 void InjectObjectEditHooks() {
     RH_FN("CPlayerPed::GetAttachedObjectInfo", 0x10071440, &GetAttachedObjectInfo);
-    RH_METHOD("CObjectEdit::CObjectEdit",        0x10071470, &CObjectEdit::Construct);
+    RH_METHOD("CObjectEdit::CObjectEdit",        0x10071470, &CObjectEdit::ConstructImpl);
     RH_METHOD("CObjectEdit::WorldToScreen",      0x10071530, &CObjectEdit::WorldToScreen);
-    RH_METHOD("CObjectEdit::DrawAxes",           0x10071630, &CObjectEdit::DrawAxes);
+    RH_METHOD("CObjectEdit::DrawAxes",           0x10071630, &CObjectEdit::DrawAxesImpl);
     RH_METHOD("CObjectEdit::GetButtonBackground",0x100718A0, &CObjectEdit::GetButtonBackground);
     RH_METHOD("CObjectEdit::GetAxisIcon",        0x100718B0, &CObjectEdit::GetAxisIcon);
     RH_METHOD("CObjectEdit::CenterRect",         0x10071950, &CObjectEdit::CenterRect);
@@ -532,16 +518,16 @@ void InjectObjectEditHooks() {
     RH_METHOD("CObjectEdit::SetMode",            0x10071B00, &CObjectEdit::SetMode);
     RH_METHOD("CObjectEdit::MoveAttached",       0x10071B20, &CObjectEdit::MoveAttached);
     RH_METHOD("CObjectEdit::CenterCursor",       0x10071CD0, &CObjectEdit::CenterCursor);
-    RH_METHOD("CObjectEdit::EditObject",         0x10071D30, &CObjectEdit::EditObject);
-    RH_METHOD("CObjectEdit::EditAttachedObject", 0x10071DF0, &CObjectEdit::EditAttachedObject);
+    RH_METHOD("CObjectEdit::EditObject",         0x10071D30, &CObjectEdit::EditObjectImpl);
+    RH_METHOD("CObjectEdit::EditAttachedObject", 0x10071DF0, &CObjectEdit::EditAttachedObjectImpl);
     RH_METHOD("CObjectEdit::DrawButton",         0x10071E50, &CObjectEdit::DrawButton);
     RH_METHOD("CObjectEdit::SendObjectEdit",     0x100721C0, &CObjectEdit::SendObjectEdit);
     RH_METHOD("CObjectEdit::SendAttachedEdit",   0x100723D0, &CObjectEdit::SendAttachedEdit);
-    RH_METHOD("CObjectEdit::Stop",               0x100724D0, &CObjectEdit::Stop);
-    RH_METHOD("CObjectEdit::DrawGizmo",          0x10072540, &CObjectEdit::DrawGizmo);
+    RH_METHOD("CObjectEdit::Stop",               0x100724D0, &CObjectEdit::StopImpl);
+    RH_METHOD("CObjectEdit::DrawGizmo",          0x10072540, &CObjectEdit::DrawGizmoImpl);
     RH_METHOD("CObjectEdit::MoveObject",         0x10072B20, &CObjectEdit::MoveObject);
     RH_METHOD("CObjectEdit::Move",               0x10072D70, &CObjectEdit::Move);
     RH_METHOD("CObjectEdit::ProcessDrag",        0x10072D90, &CObjectEdit::ProcessDrag);
     RH_METHOD("CObjectEdit::OnMouseMessage",     0x10072E60, &CObjectEdit::OnMouseMessage);
-    RH_METHOD("CObjectEdit::Render",             0x10073090, &CObjectEdit::Render);
+    RH_METHOD("CObjectEdit::Render",             0x10073090, &CObjectEdit::RenderImpl);
 }

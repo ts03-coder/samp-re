@@ -97,7 +97,10 @@ struct CDXUTTimer {
     int64_t m_llBaseTime;                    // +0x1A
 
     CDXUTTimer* Construct();                 // 0x10092E30
-    double GetAbsoluteTime();                // 0x10092FC0
+    double GetAbsoluteTime() { return samp::Thiscall<double>(0x10092FC0, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    double GetAbsoluteTimeImpl();
 };
 
 struct DXUTCacheTexture {

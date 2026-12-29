@@ -5,6 +5,7 @@
 #pragma once
 #include "../core/Base.h"
 #include "GtaTypes.h"
+#include "Functions.h"
 
 #pragma pack(push, 1)
 class CAudio {
@@ -16,9 +17,17 @@ public:
     // 0x100A1B90: plays a sound at a point (GTA sound id, coordinates)
     void PlaySound(int soundId, float x, float y, float z);   // 0x100A1B90 (game/CGameWorld.cpp)
     void Unk_100A1AA0();        // 0x100A1AA0
-    void StopRadio();           // 0x100A1B60
-    void PlayRadioEvent(int v); // 0x100A1B70
+    void StartRadio(int station) { samp::Thiscall<void>(0x100A1B10, this, station); }
+    void StopRadio() { samp::Thiscall<void>(0x100A1B30, this); }
+    float GetRadioVolume() { return samp::Thiscall<float>(0x100A1B50, this); }
+    void StopOutdoorAmbienceTrack();           // 0x100A1B60
+    void SetOutdoorAmbienceTrack(int sound);   // 0x100A1B70
     uint8_t Unk_100A1C70();     // 0x100A1C70
+
+    // Implementations of the methods above that are called through their original addresses.
+    void StartRadioImpl(int station);
+    void StopRadioImpl();
+    float GetRadioVolumeImpl();
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CAudio, 5);
@@ -37,15 +46,24 @@ public:
     void   SetMatrix(MATRIX4X4 m);                                          // 0x1009CDD0 (unused)
     void   Unk_1009CE50(uint8_t v);                                         // 0x1009CE50 (unused)
     void   Unk_1009CE60(float x, float y, float z);                         // 0x1009CE60 (unused)
-    void   InterpolatePosition(VECTOR* from, VECTOR* to, int time, uint8_t mode); // 0x1009CE80
-    void   InterpolateLookAt(VECTOR* from, VECTOR* to, int time, uint8_t mode);   // 0x1009CEF0
-    void   AttachToEntity(CEntity* e);                                      // 0x1009CF50
+    void InterpolatePosition(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
+        samp::Thiscall<void>(0x1009CE80, this, from, to, time, mode);
+    }
+    void InterpolateLookAt(VECTOR* from, VECTOR* to, int time, uint8_t mode) {
+        samp::Thiscall<void>(0x1009CEF0, this, from, to, time, mode);
+    }
+    void AttachToEntity(CEntity* e) { samp::Thiscall<void>(0x1009CF50, this, e); }
     void   UpdateAttached();                                                // 0x1009CFA0
     double GetDistanceToLocalPed(VECTOR* p);                                // 0x1009CFF0
     void   Unk_1009D030();                                                  // 0x1009D030 give the camera back to the player
     void   SetPosition(float x, float y, float z, float rx, float ry, float rz); // 0x1009D070
     void   LookAt(float x, float y, float z, int style);                    // 0x1009D0D0
     void   Unk_1009D120();                                                  // 0x1009D120 camera behind the player
+
+    // Implementations of the methods above that are called through their original addresses.
+    void InterpolatePositionImpl(VECTOR* from, VECTOR* to, int time, uint8_t mode);
+    void InterpolateLookAtImpl(VECTOR* from, VECTOR* to, int time, uint8_t mode);
+    void AttachToEntityImpl(CEntity* e);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CCamera, 8);
@@ -60,25 +78,25 @@ public:
     int           m_nGtaHandle;               // +0x44 script handle
 
     // Implemented in game/CEntity.cpp (0x1009E400–0x1009F730).
-    void     GetMatrix(MATRIX4X4* m);                       // 0x1009E400
+    void GetMatrix(MATRIX4X4* m) { samp::Thiscall<void>(0x1009E400, this, m); }
     void     SetMatrix(MATRIX4X4 m);                        // 0x1009E4B0 (0x40 bytes on the stack)
     void     UpdateRwFrame();                               // 0x1009E570
     void     GetMoveSpeedVector(VECTOR* v);                 // 0x1009E5D0
-    void     SetMoveSpeedVector(VECTOR v);                  // 0x1009E600
+    void SetMoveSpeedVector(VECTOR v) { samp::Thiscall<void>(0x1009E600, this, v); }
     void     GetTurnSpeedVector(VECTOR* v);                 // 0x1009E720
-    void     SetTurnSpeedVector(VECTOR v);                  // 0x1009E750
+    void SetTurnSpeedVector(VECTOR v) { samp::Thiscall<void>(0x1009E750, this, v); }
     void     Unk_1009E780();                                // 0x1009E780 (unused)
     float    Unk_1009E7A0();                                // 0x1009E7A0 (unused)
     void     Unk_1009E7E0(VECTOR* out);                     // 0x1009E7E0 [~] center of the bounds, the point used for visibility checks
     void     Unk_1009E810(void* arg);                       // 0x1009E810 (unused)
     int      SetModelIndex(int model);                      // 0x1009E840 1 if the model had to be loaded
     CEntity* ScalarDelete(uint8_t flags);                  // 0x1009BB80 vtable[0] of the base CEntity (game/CActorPed.cpp)
-    int      GetModelIndex();                               // 0x1009E920
-    void     Teleport(float x, float y, float z);           // 0x1009E930 (trains use an opcode)
+    int GetModelIndex() { return samp::Thiscall<int>(0x1009E920, this); }
+    void Teleport(float x, float y, float z) { samp::Thiscall<void>(0x1009E930, this, x, y, z); }   // (trains use an opcode)
     double   GetDistanceFromCamera();                       // 0x1009E9B0 (measured from the camera when in a vehicle or spectating)
-    double   GetDistanceFromLocalPlayerPed();               // 0x1009EA80
+    double GetDistanceFromLocalPlayerPed() { return samp::Thiscall<double>(0x1009EA80, this); }
     double   GetDistance2DFromCamera();                     // 0x1009EAE0 (unused)
-    double   GetDistanceFromPoint(float x, float y, float z); // 0x1009EBA0
+    double GetDistanceFromPoint(float x, float y, float z) { return samp::Thiscall<double>(0x1009EBA0, this, x, y, z); }
     void     AddToWorld();                                  // 0x1009EBF0
     int      Unk_1009ECC0();                                // 0x1009ECC0 the entity is in the world
     void     RemoveFromWorld();                             // 0x1009ECF0
@@ -91,10 +109,10 @@ public:
     void     SetFlags80400();                               // 0x1009EFF0 (unused)
     void     SetFlag80000000();                             // 0x1009F010
     void     SetPhysicalFlag2000(int clear);                // 0x1009F030 (unused)
-    void     ClearPhysicalFlag8();                          // 0x1009F070
+    void ClearPhysicalFlag8() { samp::Thiscall<void>(0x1009F070, this); }
     void     Unk_1009F080(int v);                           // 0x1009F080 (unused)
     int      Unk_1009F0C0();                                // 0x1009F0C0 (unused)
-    void     GetEulerRotation(float* x, float* y, float* z); // 0x1009F1E0 in degrees
+    void GetEulerRotation(float* x, float* y, float* z) { samp::Thiscall<void>(0x1009F1E0, this, x, y, z); }   // in degrees
     void     Unk_1009F250(float* a, float* b, float* c);    // 0x1009F250 (unused)
     void     Unk_1009F2C0(int a, int b, int c, int d, int e, int f); // 0x1009F2C0 (unused)
     void     Unk_1009F2F0(int v);                           // 0x1009F2F0 (unused)
@@ -110,6 +128,17 @@ public:
     int      Unk_1009F6D0();                                // 0x1009F6D0 in the world and not moving
     uint32_t GtaHandle() { return m_nGtaHandle; }
     bool     IsGtaEntityValid() { return m_pGtaEntity && m_pGtaEntity->vtable != kPlaceableVtable; }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void GetMatrixImpl(MATRIX4X4* m);
+    void SetMoveSpeedVectorImpl(VECTOR v);
+    void SetTurnSpeedVectorImpl(VECTOR v);
+    int GetModelIndexImpl();
+    void TeleportImpl(float x, float y, float z);
+    double GetDistanceFromLocalPlayerPedImpl();
+    double GetDistanceFromPointImpl(float x, float y, float z);
+    void ClearPhysicalFlag8Impl();
+    void GetEulerRotationImpl(float* x, float* y, float* z);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CEntity, 0x48);
@@ -151,15 +180,15 @@ public:
 
     uint16_t GetKeys(uint16_t* lr, uint16_t* ud);   // 0x100AED40
     uint8_t  GetSpecialKey();   // 0x100AB360 // [~] bits 6-7 of byteWeapon
-    double   GetHealth();   // 0x100AB4C0 
-    double   GetArmour();   // 0x100AB500 
-    uint8_t  GetCurrentWeapon();   // 0x100AB3C0 
+    double   GetHealth();   // 0x100AB4C0
+    double   GetArmour();   // 0x100AB500
+    uint8_t GetCurrentWeapon() { return samp::Thiscall<uint8_t>(0x100AB3C0, this); }
     float*   GetCameraAim();   // 0x100AB390 // [~] 6 float: front, source
-    CObject* GetAttachedObject(int slot);   // 0x10013330 (Util.cpp)
-    float    GetAimZ();   // 0x100AD060 
-    CWeaponSlot* GetCurrentWeaponSlot();   // 0x100AB8B0 
+    CObject* GetAttachedObject(int slot) { return samp::Thiscall<CObject*>(0x10013330, this, slot); }
+    float    GetAimZ();   // 0x100AD060
+    CWeaponSlot* GetCurrentWeaponSlot();   // 0x100AB8B0
     CVehicleGta* GetGtaVehicle();   // 0x100AB770
-    uint8_t  GetVehicleSeatID();   // 0x100AB970 
+    uint8_t  GetVehicleSeatID();   // 0x100AB970
     void*    GetTargetedEntity();   // 0x100AE6D0 [~]
     int      GetDrunkLevel();   // 0x100AD710 // [~] ID_STATS_UPDATE
 
@@ -173,16 +202,16 @@ public:
     int IsEnteringVehicle();   // 0x100ABD40 // → 3
     int IsExitingVehicle();   // 0x100ABDB0 // → 4
     int GetStuffType();   // 0x100AD400 // 1 beer, 2 cigarette, 3 wine, 4 sprunk
-    int IsCuffed();   // 0x100AC660 // → 24
-    int IsCarrying();   // 0x100AC5B0 // → 25
+    int IsCuffed() { return samp::Thiscall<int>(0x100AC660, this); }   // // → 24
+    int IsCarrying() { return samp::Thiscall<int>(0x100AC5B0, this); }   // // → 25
 
     // GTA ped state (ePedState): 1 idle, 12 [~], 50 driving/in a vehicle, 54 dying, 55 dead.
-    uint8_t GetPedState();   // 0x100AB5B0 
-    int  IsAPassenger();   // 0x100AB730 
-    void SetHealth(float h);   // 0x100AB4E0 
+    uint8_t GetPedState();   // 0x100AB5B0
+    int  IsAPassenger();   // 0x100AB730
+    void SetHealth(float h);   // 0x100AB4E0
     uint32_t GetAnimation();   // 0x100ADF00 [~] → m_dwAnimation
-    void StopDancing();   // 0x100AD290 
-    void StopPissing();   // 0x100AD950 
+    void StopDancing();   // 0x100AD290
+    void StopPissing();   // 0x100AD950
     // vtable slots of the original CPlayerPed (hiding and showing the ped in RC mode) [~]
     void VFunc04() { auto vt = *reinterpret_cast<uintptr_t**>(this); reinterpret_cast<void(__thiscall*)(CPlayerPed*)>(vt[1])(this); }
     void VFunc08() { auto vt = *reinterpret_cast<uintptr_t**>(this); reinterpret_cast<void(__thiscall*)(CPlayerPed*)>(vt[2])(this); }
@@ -193,91 +222,93 @@ public:
     void  SetRotation(float rot);   // 0x100AB6D0 // [~]
     void  SetInitialState(VECTOR* pos, float rot);   // 0x100ABEC0 // [~]
     uint8_t GetDeathInfo(uint16_t* killerId);   // 0x100ABFC0 reason, killer
-    void  Unk_100AB340();   // 0x100AB340 
-    void  Unk_100AB780();   // 0x100AB780 
-    void  Unk_100ACFF0();   // 0x100ACFF0 
+    void  Unk_100AB340();   // 0x100AB340
+    void  Unk_100AB780();   // 0x100AB780
+    void  Unk_100ACFF0();   // 0x100ACFF0
     void  Unk_100AD7E0(int v);   // 0x100AD7E0 // put the phone away
     void  Unk_100AD370();   // 0x100AD370 // drop the beer/cigarette
-    int   Unk_100AD410();   // 0x100AD410 
-    void  Unk_100AD720(int v);   // 0x100AD720 
-    void  Unk_100AD560();   // 0x100AD560 
-    void  Unk_100AC860();   // 0x100AC860 
+    int   Unk_100AD410();   // 0x100AD410
+    void  Unk_100AD720(int v);   // 0x100AD720
+    void  Unk_100AD560();   // 0x100AD560
+    void  Unk_100AC860();   // 0x100AC860
     void  Unk_100AF820();   // 0x100AF820
-    void  Unk_100AC690();   // 0x100AC690 
-    void  Unk_100AC600();   // 0x100AC600 
+    void  Unk_100AC690();   // 0x100AC690
+    void  Unk_100AC600();   // 0x100AC600
     void  Unk_100ADC90();   // 0x100ADC90
-    void  Unk_100AB880();   // 0x100AB880 
+    void  Unk_100AB880();   // 0x100AB880
     int   Unk_100AC700();   // 0x100AC700 // start a drive-by
-    int   Unk_100AB8D0();   // 0x100AB8D0 
+    int   Unk_100AB8D0();   // 0x100AB8D0
     void  Unk_100AC7F0();   // 0x100AC7F0 // end the drive-by
     int   Unk_100AE5A0();   // 0x100AE5A0
     void  Unk_100B0220();   // 0x100B0220
     void  Unk_100AC670(int v);   // 0x100AC670 // take the handcuffs off
 
     int   Unk_100AB5E0();   // 0x100AB5E0 // [~] IsInVehicle
-    void  Unk_100ABCE0(float x, float y, float z);   // 0x100ABCE0 
+    void Unk_100ABCE0(float x, float y, float z) { samp::Thiscall<void>(0x100ABCE0, this, x, y, z); }
     void  Unk_1009E930(float x, float y, float z) { samp::Thiscall<void>(0x1009E930, this, x, y, z); }
-    void  Unk_100ABF00(int v);   // 0x100ABF00 
+    void  Unk_100ABF00(int v);   // 0x100ABF00
     void  Unk_1009EF20(int v)                     { SetUsesCollision(v); }   // CEntity 0x1009EF20
     void  Unk_1009EF70(int v)                     { SetVisible(v); }         // CEntity 0x1009EF70
     int   Unk_100ADAA0();   // 0x100ADAA0
     const char* Unk_100ADA50();   // 0x100ADA50
     void  Unk_100ADA70(const char* s);   // 0x100ADA70
-    void  Unk_100ACAB0(int a, int b);   // 0x100ACAB0 
+    void  Unk_100ACAB0(int a, int b);   // 0x100ACAB0
     void  Unk_100AF740();   // 0x100AF740
-    void  Unk_100AB520(int v);   // 0x100AB520 
+    void Unk_100AB520(float v) { samp::Thiscall<void>(0x100AB520, this, v); }
     VECTOR* GetBonePosition(int bone, VECTOR* out); // 0x100ADBF0 [~] 8 is the head
     void  SetKeys(uint16_t keys, uint16_t lr, uint16_t ud);   // 0x100AEAB0
-    void  SetArmedWeapon(int weapon, int flag);   // 0x100AB7D0 
+    void SetArmedWeapon(int weapon, int flag) { samp::Thiscall<void>(0x100AB7D0, this, weapon, flag); }
     void  SetCameraAim(float* aim);   // 0x100AB3A0 // 4 vectors: front, source, source, up
-    void  SetAimZ(float z);   // 0x100AD0A0 
+    void  SetAimZ(float z);   // 0x100AD0A0
     void  ProcessBulletData(void* hitInfo);   // 0x100AE9F0
     int   Unk_100AF1E0();   // 0x100AF1E0
-    void  PutInVehicleSeat(int vehRef, int seat);   // 0x100ABA00 
+    void PutInVehicleSeat(int vehRef, int seat) { samp::Thiscall<void>(0x100ABA00, this, vehRef, seat); }
     void  ForceTargetRotation(float rot);   // 0x100AB680 // [~]
     void  SetPedStateRaw(int state);   // 0x100AB5C0 // [~] 12 is sniper aim
     void  PlayAnimationById(uint32_t anim);   // 0x100ADF40 [~]
-    void  ApplyAnimation(const char* anim, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time);   // 0x100AC9A0
+    void ApplyAnimation(const char* anim, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
+        samp::Thiscall<void>(0x100AC9A0, this, anim, lib, delta, loop, lockX, lockY, freeze, time);
+    }
     int   Unk_100AD1B0();   // 0x100AD1B0 // [~] carrying a box
     void  TaskFollow(const char* task, int a, int time, int b, VECTOR* pos, int c, float radius, int d, int e, int f);   // 0x100AD740
-    void  StartDucking();   // 0x100ABE30 
-    void  StopDucking();   // 0x100ABE90 
-    void  StartJetpack();   // 0x100AC480 
-    void  StopJetpack();   // 0x100AC4D0 
-    void  HandsUp();   // 0x100AC280 
-    void  StartPissing();   // 0x100AD870 
+    void  StartDucking();   // 0x100ABE30
+    void  StopDucking();   // 0x100ABE90
+    void  StartJetpack();   // 0x100AC480
+    void  StopJetpack();   // 0x100AC4D0
+    void  HandsUp();   // 0x100AC280
+    void  StartPissing();   // 0x100AD870
     void  GiveStuff(int type);   // 0x100AFA40
-    void  SetCarrying(int v);   // 0x100AC5C0 
-    void  Unk_100ACBB0();   // 0x100ACBB0 
+    void  SetCarrying(int v);   // 0x100AC5C0
+    void  Unk_100ACBB0();   // 0x100ACBB0
     int   Unk_100AC7A0();   // 0x100AC7A0 // [~] doing a drive-by
-    void  Unk_100ACB50();   // 0x100ACB50 
+    void  Unk_100ACB50();   // 0x100ACB50
     void  Unk_100AD9E0();   // 0x100AD9E0
     void  Unk_100AEEA0(uint16_t id);   // 0x100AEEA0
-    void  SetFightingStyle(uint8_t style);   // 0x100AD840 
-    void  StartDancing(int style);   // 0x100AD240 
+    void SetFightingStyle(uint8_t style) { samp::Thiscall<void>(0x100AD840, this, style); }
+    void  StartDancing(int style);   // 0x100AD240
     void* GetContactEntity();   // 0x100AC180 // [~] what the ped is standing on (GTA)
-    int   Unk_100AC400();   // 0x100AC400 
-    int   Unk_100AC380();   // 0x100AC380 
-    double GetDistanceToVehicle(CVehicle* v);   // 0x100AB910 
-    void  PutDirectlyInVehicle(int vehRef, int seat);   // 0x100ABB80 
-    void  RemoveFromVehicle();   // 0x100ABC50 // [~]
+    int   Unk_100AC400();   // 0x100AC400
+    int   Unk_100AC380();   // 0x100AC380
+    double GetDistanceToVehicle(CVehicle* v);   // 0x100AB910
+    void  PutDirectlyInVehicle(int vehRef, int seat);   // 0x100ABB80
+    void RemoveFromVehicle() { samp::Thiscall<void>(0x100ABC50, this); }   // // [~]
     // game/CPlayerPed.cpp (0x100AB1C0–0x100ABF00)
-    CPlayerPed* Construct();                         // 0x100AB1E0 the local player's ped
+    CPlayerPed* Construct() { return samp::Thiscall<CPlayerPed*>(0x100AB1E0, this); }   // the local player's ped
     void*  Unk_100AB1C0();                           // 0x100AB1C0 (unused)
     void   Unk_100AB320();                           // 0x100AB320 (unused) refresh the GTA ped pointer
     int    GetVehicleRef();                          // 0x100AB400
     void   Unk_100AB420();                           // 0x100AB420 (unused)
     int    Unk_100AB450();                           // 0x100AB450 (unused)
-    void   Unk_100AB470(int a, int b, int c, int d, int e);   // 0x100AB470 opcode 0x02AB
-    uint32_t GetPedFlags();                          // 0x100AB540
-    void   SetPedFlags(uint32_t flags);              // 0x100AB560
+    void Unk_100AB470(int a, int b, int c, int d, int e) { samp::Thiscall<void>(0x100AB470, this, a, b, c, d, e); }   // opcode 0x02AB
+    uint32_t GetPedFlags() { return samp::Thiscall<uint32_t>(0x100AB540, this); }
+    void SetPedFlags(uint32_t flags) { samp::Thiscall<void>(0x100AB560, this, flags); }
     float  GetRotation();                            // 0x100AB600 (unused) 0..360
 
     // game/CPlayerPedState.cpp (0x100AC230–0x100ACA70)
     float* Unk_100AC230();                           // 0x100AC230 field +0x24 of the current weapon's CWeaponInfo
     void   Unk_100AC330(int v);                      // 0x100AC330 (unused)
     int    Unk_100AC3C0();                           // 0x100AC3C0 (unused)
-    int    Unk_100AC440();                           // 0x100AC440
+    int Unk_100AC440() { return samp::Thiscall<int>(0x100AC440, this); }
     int    Unk_100AC570();                           // 0x100AC570 (unused)
     int    Unk_100AC5A0();                           // 0x100AC5A0 (unused) always 0
     uint16_t GetCurrentWeaponAmmo();                 // 0x100AC8C0 (unused)
@@ -289,7 +320,7 @@ public:
     // game/CPlayerPedActions.cpp (0x100ACC40–0x100AD9D0)
     int    CreateParachuteObject();                  // 0x100ACC40
     void   ProcessParachuteAnim(const char* anim);   // 0x100ACD90
-    int    Unk_100ACFD0();                           // 0x100ACFD0
+    int Unk_100ACFD0() { return samp::Thiscall<int>(0x100ACFD0, this); }
     void   Unk_100AD020(int weapon);                 // 0x100AD020 (unused)
     int    Unk_100AD110();                           // 0x100AD110 (unused)
     int    Unk_100AD120();                           // 0x100AD120 (unused)
@@ -302,8 +333,8 @@ public:
     int    Unk_100AD820();                           // 0x100AD820 (unused)
 
     // game/CPlayerPedAnim.cpp (0x100AD9E0–0x100AE990)
-    void   Unk_100ADAF0(const char* s);              // 0x100ADAF0 puts a string into buffer 0x1026B138, pointed to by the GTA ped's +0x78C
-    void   SetWeaponSkill(int skill, uint16_t level); // 0x100ADBC0
+    void Unk_100ADAF0(const char* s) { samp::Thiscall<void>(0x100ADAF0, this, s); }   // copies s to 0x1026B138 (GTA ped's +0x78C)
+    void SetWeaponSkill(int skill, uint16_t level) { samp::Thiscall<void>(0x100ADBC0, this, skill, level); }
     VECTOR* GetTransformedBonePosition(int bone, VECTOR* out); // 0x100ADC40 (unused)
     void*  Unk_100ADCA0(int a, int b);               // 0x100ADCA0 (unused)
     void*  Unk_100ADCD0(int type, int group, int anim, float delta); // 0x100ADCD0 (unused)
@@ -318,7 +349,7 @@ public:
     void   GetNodeMatrix(MATRIX4X4* out, int node);  // 0x100AE1F0
     void   SetNodeMatrix(MATRIX4X4* in, int node);   // 0x100AE280
     void*  GetFrameData(int i);                      // 0x100AE320
-    void   GetBoneMatrix(MATRIX4X4* out, int bone);  // 0x100AE380
+    void GetBoneMatrix(MATRIX4X4* out, int bone) { samp::Thiscall<void>(0x100AE380, this, out, bone); }
     void   SetBoneMatrix(MATRIX4X4* in, int bone);   // 0x100AE3C0
     void   UpdateRpHAnim();                          // 0x100AE400
     void   ApplyHandPose();                          // 0x100AE420
@@ -353,6 +384,27 @@ public:
     CPlayerPed* ScalarDelete(uint8_t flags);        // 0x100B0B40 vtable[0]
     void   Unk_100B0A60();                          // 0x100B0A60 (unused)
 
+    // Implementations of the methods above that are called through their original addresses.
+    CObject* GetAttachedObjectImpl(int slot);
+    CPlayerPed* ConstructImpl();
+    uint8_t GetCurrentWeaponImpl();
+    void Unk_100AB470Impl(int a, int b, int c, int d, int e);
+    void Unk_100AB520Impl(float v);
+    uint32_t GetPedFlagsImpl();
+    void SetPedFlagsImpl(uint32_t flags);
+    void SetArmedWeaponImpl(int weapon, int flag);
+    void PutInVehicleSeatImpl(int vehRef, int seat);
+    void RemoveFromVehicleImpl();
+    void Unk_100ABCE0Impl(float x, float y, float z);
+    int Unk_100AC440Impl();
+    int IsCarryingImpl();
+    int IsCuffedImpl();
+    void ApplyAnimationImpl(const char* anim, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time);
+    int Unk_100ACFD0Impl();
+    void SetFightingStyleImpl(uint8_t style);
+    void Unk_100ADAF0Impl(const char* s);
+    void SetWeaponSkillImpl(int skill, uint16_t level);
+    void GetBoneMatrixImpl(MATRIX4X4* out, int bone);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CPlayerPed, 0x32D);
@@ -400,27 +452,29 @@ public:
     int       Unk_100B6C10();   // 0x100B6C10 != 0 means send aim sync every frame
     int       Unk_100B7570();   // 0x100B7570 [~] RC vehicle
     // Used by CVehiclePool
-    void      SetColor(int c1, int c2);   // 0x100B6A50
-    void      SetHealth(float h);   // 0x100B6A30
-    void      UpdateDamageStatus(uint32_t panels, uint32_t doors, uint8_t lights);   // 0x100B7230
-    void      SetTireDamageStatus(uint8_t tires);   // 0x100B70B0
+    void SetColor(int c1, int c2) { samp::Thiscall<void>(0x100B6A50, this, c1, c2); }
+    void SetHealth(float h) { samp::Thiscall<void>(0x100B6A30, this, h); }
+    void UpdateDamageStatus(uint32_t panels, uint32_t doors, uint8_t lights) {
+        samp::Thiscall<void>(0x100B7230, this, panels, doors, lights);
+    }
+    void SetTireDamageStatus(uint8_t tires) { samp::Thiscall<void>(0x100B70B0, this, tires); }
     void      LinkToInterior(int interior);   // 0x100B6800
-    void      SetDoorsLocked(int locked);   // 0x100B6FB0 (dword)
+    void SetDoorsLocked(int locked) { samp::Thiscall<void>(0x100B6FB0, this, locked); }
     void      Unk_100B7950();   // 0x100B7950 [~] drop the license plate and other resources before deleting
     void      Unk_100B7900();   // 0x100B7900 [~] license plate
-    int       Unk_100B6B60();   // 0x100B6B60
+    int Unk_100B6B60() { return samp::Thiscall<int>(0x100B6B60, this); }
     void      Unk_100B6900(int v);   // 0x100B6900
     int       Unk_100B6B20();   // 0x100B6B20 [~] the vehicle is destroyed (in water/upside down)
-    int       Unk_100B6BD0();   // 0x100B6BD0 [~] has a driver
+    int Unk_100B6BD0() { return samp::Thiscall<int>(0x100B6BD0, this); }   // [~] has a driver
     int       Unk_100B74E0();   // 0x100B74E0 [~] trailer
     int       Unk_100B6B90();   // 0x100B6B90
     int       Unk_100B7540();   // 0x100B7540 [~] towing vehicle
-    void      Unk_100B7380();   // 0x100B7380 [~] attach
-    void      Unk_100B73A0();   // 0x100B73A0 [~] detach
+    void Unk_100B7380() { samp::Thiscall<void>(0x100B7380, this); }   // [~] attach
+    void Unk_100B73A0() { samp::Thiscall<void>(0x100B73A0, this); }   // [~] detach
     int       Unk_100B78A0();   // 0x100B78A0 [~] the vehicle is in the world
     void      SetHydraThrusters(uint32_t v);   // 0x100B6E10
     void      SetBikeLean(float v);   // 0x100B7A40
-    void      SetSirenOn(uint8_t v);   // 0x100B6CB0
+    void SetSirenOn(uint8_t v) { samp::Thiscall<void>(0x100B6CB0, this, v); }
     void      SetLandingGearState(int v);   // 0x100B6D10 (dword: 1 gear down, 0 gear up)
     void      SetTrainSpeed(float v);   // 0x100B7070
     uint32_t  GetPanelDamageStatus();   // 0x100B72F0
@@ -430,7 +484,7 @@ public:
     int       GetEngineState();   // 0x100B7980 [~] -1 means the server didn't set it
     int       Unk_100B6850();   // 0x100B6850 [~] has a driver, so the engine is on
     void      SetEngineState(int v);   // 0x100B81D0 [~]
-    int       GetLightsState();   // 0x100B79A0 [~]
+    int GetLightsState() { return samp::Thiscall<int>(0x100B79A0, this); }   // [~]
     void      SetLightsState(int v);   // 0x100B75C0 [~]
     void      Unk_100B6AA0();   // 0x100B6AA0
     void      Unk_100B6E50();   // 0x100B6E50
@@ -442,7 +496,7 @@ public:
     int       IsWrecked();             // 0x100B6B40 opcode 0x0119
     // game/CVehicleState.cpp
     void      SetHornFlags(uint8_t v);    // 0x100B6C40 +0x1F6/+0x514 (not for helicopters, planes and trains)
-    void      SetField45C(uint16_t v);    // 0x100B6CF0
+    void SetField45C(uint16_t v) { samp::Thiscall<void>(0x100B6CF0, this, v); }
     int       Unk_100B6E00();             // 0x100B6E00 always 0
     int       StartDriverTimer();         // 0x100B6FE0 +0x6D = 1, +0x69 = GetTickCount()
     void      SetField94C(float a, float b); // 0x100B7010 +0x94C/+0x950
@@ -451,24 +505,51 @@ public:
     // game/CVehicleTuning.cpp
     uint8_t   AreLightsOff();             // 0x100B7620 bit 3 of byte +0x4A8 (1 if there is no vehicle)
     void      EjectOccupants();           // 0x100B7650 opcode 0x0362 for the driver and passengers
-    int       AddComponent(uint16_t c);   // 0x100B7730 opcodes 0x06EA/0x06E9/0x06E7
-    int       RemoveComponent(uint16_t c);// 0x100B7810 opcode 0x06E8
-    void      SetPaintjob(uint8_t p);     // 0x100B7850 opcode 0x06ED
-    void      SetNumberPlate(const char* s); // 0x100B78B0 stored at +0x93 (0x20 characters)
-    void      SetZAngle(float a);         // 0x100B78D0 opcode 0x0175
-    void      SetEngineParam(int v);      // 0x100B7970 +0x50
-    void      SetLightsParam(int v);      // 0x100B7990 +0x54
-    void      Unk_100B79B0(int a, int b, int c); // 0x100B79B0 CAutomobile 0x6A6AE0
+    int AddComponent(uint16_t c) { return samp::Thiscall<int>(0x100B7730, this, c); }   // opcodes 0x06EA/0x06E9/0x06E7
+    int RemoveComponent(uint16_t c) { return samp::Thiscall<int>(0x100B7810, this, c); }   // opcode 0x06E8
+    void SetPaintjob(uint8_t p) { samp::Thiscall<void>(0x100B7850, this, p); }   // opcode 0x06ED
+    void SetNumberPlate(const char* s) { samp::Thiscall<void>(0x100B78B0, this, s); }   // stored at +0x93 (0x20 characters)
+    void SetZAngle(float a) { samp::Thiscall<void>(0x100B78D0, this, a); }   // opcode 0x0175
+    void SetEngineParam(int v) { samp::Thiscall<void>(0x100B7970, this, v); }   // +0x50
+    void SetLightsParam(int v) { samp::Thiscall<void>(0x100B7990, this, v); }   // +0x54
+    void Unk_100B79B0(int component, int node, float state) { samp::Thiscall<void>(0x100B79B0, this, component, node, state); }   // CAutomobile 0x6A6AE0
     int       HasField8B();               // 0x100B7A90
     uint8_t   GetField488();              // 0x100B7AA0
-    void      Unk_100B7AD0(uint8_t v);    // 0x100B7AD0 GTA 0x6D3080
-    void      Unk_100B7B00(uint8_t v);    // 0x100B7B00 GTA 0x6D30B0
+    void Unk_100B7AD0(uint8_t v) { samp::Thiscall<void>(0x100B7AD0, this, v); }   // GTA 0x6D3080
+    void Unk_100B7B00(uint8_t v) { samp::Thiscall<void>(0x100B7B00, this, v); }   // GTA 0x6D30B0
     // game/CVehicleCreate.cpp: creation and removal (vtable 0x100ED6E8: ScalarDelete, Add, Remove)
-    CVehicle* Construct(int model, float x, float y, float z, float rotation, int keepModelLoaded, int siren); // 0x100B7B30
+    CVehicle* Construct(int model, float x, float y, float z, float rotation, int keepModelLoaded, int siren) {
+        return samp::Thiscall<CVehicle*>(0x100B7B30, this, model, x, y, z, rotation, keepModelLoaded, siren);
+    }
     void      Destruct();                 // 0x100B8050
     void      Add();                      // 0x100B8170 virtual: into the world, together with the trailer
     void      Remove();                   // 0x100B81A0 virtual: out of the world, together with the trailer
     CVehicle* ScalarDelete(uint8_t flags);// 0x100B82B0
+
+    // Implementations of the methods above that are called through their original addresses.
+    void SetHealthImpl(float h);
+    void SetColorImpl(int c1, int c2);
+    int Unk_100B6B60Impl();
+    int Unk_100B6BD0Impl();
+    void SetSirenOnImpl(uint8_t v);
+    void SetDoorsLockedImpl(int locked);
+    void SetEngineParamImpl(int v);
+    void SetLightsParamImpl(int v);
+    void SetField45CImpl(uint16_t v);
+    void SetTireDamageStatusImpl(uint8_t tires);
+    void UpdateDamageStatusImpl(uint32_t panels, uint32_t doors, uint8_t lights);
+    void Unk_100B7380Impl();
+    void Unk_100B73A0Impl();
+    int AddComponentImpl(uint16_t c);
+    int RemoveComponentImpl(uint16_t c);
+    void SetPaintjobImpl(uint8_t p);
+    void SetNumberPlateImpl(const char* s);
+    void SetZAngleImpl(float a);
+    int GetLightsStateImpl();
+    void Unk_100B79B0Impl(int component, int node, float state);
+    void Unk_100B7AD0Impl(uint8_t v);
+    void Unk_100B7B00Impl(uint8_t v);
+    CVehicle* ConstructImpl(int model, float x, float y, float z, float rotation, int keepModelLoaded, int siren);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(CVehicle, 0xB8);
@@ -525,26 +606,28 @@ public:
     int  CreatePickup(int model, int type, float x, float y, float z, int* gtaId);   // 0x100A0AC0
     // 0x100A0D10: draws a gang zone on the radar (zone: minX, maxY, maxX, minY).
     void DrawGangZone(float* zone, uint32_t color);   // 0x100A0D10
-    int  IsModelLoaded(int model);   // 0x100A0260
+    int IsModelLoaded(int model) { return samp::Thiscall<int>(0x100A0260, this, model); }
     int  Unk_100A0220();             // 0x100A0220 peds can be created
     // 0x1009FA00: creates a player ped (skin, x, y, z, rotation, 1, isNPC).
     CPlayerPed* NewPlayer(int skin, float x, float y, float z, float rot, int a, int isNPC);   // 0x1009FA00
     void DisableMarker(int handle);         // 0x100A0790
     int  RemovePlayer(CPlayerPed* ped);     // 0x1009FB00
-    void DisplayGameText(const char* text, int time, int style);   // 0x100A05D0
+    void DisplayGameText(const char* text, int time, int style) { samp::Thiscall<void>(0x100A05D0, this, text, time, style); }
     // 0x1009FB40: creates a samp vehicle (model, x, y, z, rotation, siren).
     CVehicle* NewVehicle(int model, float x, float y, float z, float rot, uint8_t siren);   // 0x1009FB40
 
     // Implemented in game/CGame.cpp.
-    CGame* Construct();                                               // 0x1009F870
+    CGame* Construct() { return samp::Thiscall<CGame*>(0x1009F870, this); }
     void   Unk_1009F950(float timeStep);                              // 0x1009F950 (unused)
     void   LimitFps(int elapsed, int fps);                            // 0x1009F980 sleeps to fill 1000/fps ms
     uint8_t FindFreePedSlot();                                        // 0x1009F9B0 (unused)
     void   Unk_1009FBD0(const char* name);                            // 0x1009FBD0 (unused)
     int    DeleteObject(CEntity* obj);                                // 0x1009FC00 (unused)
-    CObject* NewObject(int model, float x, float y, float z, VECTOR rot, float drawDist, int a, int b); // 0x1009FC20
+    CObject* NewObject(int model, float x, float y, float z, VECTOR rot, float drawDist, int a, int b) {
+        return samp::Thiscall<CObject*>(0x1009FC20, this, model, x, y, z, rot, drawDist, a, b);
+    }
     int    IsKeyPressed(int key);                                     // 0x1009FCD0 (unused)
-    float  FindGroundZForCoord(float x, float y, float z);            // 0x1009FCF0
+    float FindGroundZForCoord(float x, float y, float z) { return samp::Thiscall<float>(0x1009FCF0, this, x, y, z); }
     void   ReleaseMouse();                                            // 0x1009FD30 DirectInput mouse
     void   AcquireMouse();                                            // 0x1009FD50 (unused)
     void   Unk_1009FDA0();                                            // 0x1009FDA0
@@ -553,20 +636,20 @@ public:
     void   EnablePadInput();                                          // 0x1009FE20
     void   Unk_1009FE70();                                            // 0x1009FE70 patch at 0x53F417
     // game/CGameWorld.cpp
-    void   Unk_1009FEC0();                    // 0x1009FEC0 give control back (after Unk_1009FFE0)
-    void   Unk_100A0180();                    // 0x100A0180 checks the GTA version
-    void   Unk_100A01D0();                    // 0x100A01D0
-    void   RequestModel(int model, int flags);   // 0x100A0230 opcode 0x0247
-    void   LoadRequestedModels();             // 0x100A0250 opcode 0x038B
-    void   ReleaseModel(int model, bool deletable); // 0x100A0290
+    void Unk_1009FEC0() { samp::Thiscall<void>(0x1009FEC0, this); }   // give control back (after Unk_1009FFE0)
+    void Unk_100A0180() { samp::Thiscall<void>(0x100A0180, this); }   // checks the GTA version
+    void Unk_100A01D0() { samp::Thiscall<void>(0x100A01D0, this); }
+    void RequestModel(int model, int flags) { samp::Thiscall<void>(0x100A0230, this, model, flags); }   // opcode 0x0247
+    void LoadRequestedModels() { samp::Thiscall<void>(0x100A0250, this); }   // opcode 0x038B
+    void ReleaseModel(int model, bool deletable) { samp::Thiscall<void>(0x100A0290, this, model, deletable); }
     int    LoadModelNow(int model);           // 0x100A0320 (unused)
-    void   GetWorldTime(uint8_t* hour, uint8_t* minute);   // 0x100A03D0
+    void GetWorldTime(uint8_t* hour, uint8_t* minute) { samp::Thiscall<void>(0x100A03D0, this, hour, minute); }
     void   SetClockFrozen(int frozen);        // 0x100A03F0
     int    GetWeather();                      // 0x100A0450 (unused)
     uint8_t Unk_100A0460();                   // 0x100A0460 (unused)
     int    Unk_100A0480();                    // 0x100A0480 (unused)
     void   Unk_100A0490();                    // 0x100A0490 (unused)
-    void   Unk_100A04A0(int v);               // 0x100A04A0
+    void Unk_100A04A0(int v) { samp::Thiscall<void>(0x100A04A0, this, v); }
     void   Unk_100A04D0();                    // 0x100A04D0
     void   Unk_100A0540(const char* v);       // 0x100A0540 opcode 0x04ED
     int    Unk_100A0560(const char* v);       // 0x100A0560 opcode 0x04EE: the animation block is loaded
@@ -574,36 +657,66 @@ public:
     void   Unk_100A05B0(int v);               // 0x100A05B0 (unused)
     void   Unk_100A0630();                    // 0x100A0630 (unused) remove the checkpoint
     void   Unk_100A07D0();                    // 0x100A07D0 (unused)
-    void   Unk_100A0840(int v);               // 0x100A0840 opcode 0x0109
+    void Unk_100A0840(int v) { samp::Thiscall<void>(0x100A0840, this, v); }   // opcode 0x0109
     int    CreateWeaponPickup(int model, int ammo, float x, float y, float z);   // 0x100A0BA0
     int    Unk_100A0C40();                    // 0x100A0C40
     void   Unk_100A0C80();                    // 0x100A0C80 (unused)
     CWeaponInfoGta* Unk_100A0CB0(int weapon, int skill); // 0x100A0CB0 GTA's CWeaponInfo::GetWeaponInfo
     void   Unk_100A0D00(int v);               // 0x100A0D00 (unused)
-    void   Unk_100A0E10(int v);               // 0x100A0E10
-    void   Unk_100A0E30();                    // 0x100A0E30
+    void Unk_100A0E10(int v) { samp::Thiscall<void>(0x100A0E10, this, v); }
+    void Unk_100A0E30() { samp::Thiscall<void>(0x100A0E30, this); }
     void   Unk_100A0E80(int v);               // 0x100A0E80 (unused)
-    uint32_t GetStreamingMemUsed();           // 0x100A0EA0
-    uint32_t GetStreamingMemTotal();          // 0x100A0EB0
-    uint32_t GetLoadedVehicleModelCount();    // 0x100A0EC0
-    void   Unk_100A1020(int v);               // 0x100A1020
+    uint32_t GetStreamingMemUsed() { return samp::Thiscall<uint32_t>(0x100A0EA0, this); }
+    uint32_t GetStreamingMemTotal() { return samp::Thiscall<uint32_t>(0x100A0EB0, this); }
+    uint32_t GetLoadedVehicleModelCount() { return samp::Thiscall<uint32_t>(0x100A0EC0, this); }
+    void Unk_100A1020(int v) { samp::Thiscall<void>(0x100A1020, this, v); }
     int    Unk_100A1040();                    // 0x100A1040 (unused)
-    int    GetRwObjectCount();                // 0x100A1050
+    int GetRwObjectCount() { return samp::Thiscall<int>(0x100A1050, this); }
     void   Unk_100A1450(int v);               // 0x100A1450 (unused)
     void   Unk_100A1470(int v);               // 0x100A1470 (unused)
     int    Unk_100A1490();                    // 0x100A1490
-    void   Unk_100A14A0();                    // 0x100A14A0
-    void   SetCheckpoint(VECTOR* pos, VECTOR* size); // 0x100A16B0
+    void Unk_100A14A0() { samp::Thiscall<void>(0x100A14A0, this); }
+    void SetCheckpoint(VECTOR* pos, VECTOR* size) { samp::Thiscall<void>(0x100A16B0, this, pos, size); }
     void   CreateRaceCheckpoint();            // 0x100A1770
-    void   SetRaceCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size); // 0x100A19D0
+    void SetRaceCheckpoint(uint8_t type, VECTOR* pos, VECTOR* next, float size) {
+        samp::Thiscall<void>(0x100A19D0, this, type, pos, next, size);
+    }
     int    GetRadioStation();                 // 0x100A1AE0 (unused)
-    void   Unk_100A1B10(int v);               // 0x100A1B10
-    void   Unk_100A1B30();                    // 0x100A1B30
-    float  Unk_100A1B50();                    // 0x100A1B50
     // game/CGameFrame.cpp
-    void   PreloadVehicleModels(uint8_t* usage);   // 0x100A0EE0 the 80 most used models (sorts usage)
-    void   Unk_100A1060(int a, int b, int c, int model, int color);   // 0x100A1060
+    void PreloadVehicleModels(uint8_t* usage) { samp::Thiscall<void>(0x100A0EE0, this, usage); }   // the 80 most used models (sorts usage)
+    void Unk_100A1060(int crime, VECTOR* pos, int inVehicle, int model, int color) {
+        samp::Thiscall<void>(0x100A1060, this, crime, pos, inVehicle, model, color);
+    }
     void   ProcessFrameLimiter();                  // 0x100A14E0 time step and FPS limit
+    CCamera* GetCamera() { return samp::Thiscall<CCamera*>(0x10002D10, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CGame* ConstructImpl();
+    CObject* NewObjectImpl(int model, float x, float y, float z, VECTOR rot, float drawDist, int a, int b);
+    float FindGroundZForCoordImpl(float x, float y, float z);
+    void Unk_1009FEC0Impl();
+    void Unk_100A0180Impl();
+    void Unk_100A01D0Impl();
+    void RequestModelImpl(int model, int flags);
+    void LoadRequestedModelsImpl();
+    int IsModelLoadedImpl(int model);
+    void ReleaseModelImpl(int model, bool deletable);
+    void GetWorldTimeImpl(uint8_t* hour, uint8_t* minute);
+    void Unk_100A04A0Impl(int v);
+    void DisplayGameTextImpl(const char* text, int time, int style);
+    void Unk_100A0840Impl(int v);
+    void Unk_100A0E10Impl(int v);
+    void Unk_100A0E30Impl();
+    uint32_t GetStreamingMemUsedImpl();
+    uint32_t GetStreamingMemTotalImpl();
+    uint32_t GetLoadedVehicleModelCountImpl();
+    void PreloadVehicleModelsImpl(uint8_t* usage);
+    void Unk_100A1020Impl(int v);
+    int GetRwObjectCountImpl();
+    void Unk_100A1060Impl(int crime, VECTOR* pos, int inVehicle, int model, int color);
+    void Unk_100A14A0Impl();
+    void SetCheckpointImpl(VECTOR* pos, VECTOR* size);
+    void SetRaceCheckpointImpl(uint8_t type, VECTOR* pos, VECTOR* next, float size);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CGame, m_pCamera, 0x04);
@@ -611,43 +724,11 @@ VALIDATE_OFFSET(CGame, m_bRaceCheckpointEnabled, 0x29);
 VALIDATE_OFFSET(CGame, m_bCheckpointEnabled, 0x4D);
 
 namespace game::orig {
-// 0x100B3280: GTA's CWorld::ProcessLineOfSight (cdecl, 12 arguments).
-inline bool ProcessLineOfSight(VECTOR* from, VECTOR* to, void* colPoint, void** entity, int buildings, int vehicles,
-                               int peds, int objects, int dummies, int seeThrough, int camera, int shootThrough) {
-    return samp::Cdecl<bool>(0x100B3280, from, to, colPoint, entity, buildings, vehicles, peds, objects, dummies,
-                             seeThrough, camera, shootThrough);
-}
-// 0x100B3370: GTA script handle of a vehicle (stdcall).
-inline int GetVehicleRef(void* gtaVehicle) { return samp::Stdcall<int>(0x100B3370, gtaVehicle); }
-// Quaternions and vector checks (cdecl).
-inline void QuaternionToMatrix(QUATERNION* q, MATRIX4X4* m)  { samp::Cdecl<void>(0x100B61F0, q, m); }
-inline void InvertMatrix(MATRIX4X4* out, MATRIX4X4* in)      { samp::Cdecl<void>(0x100B4EB0, out, in); }
-inline float* GetLocalCameraAim() { return samp::Cdecl<float*>(0x1009C270); }   // front[3], source[3]
-inline void QuaternionToMatrix2(QUATERNION* q, MATRIX4X4* m) { samp::Cdecl<void>(0x100B4BE0, q, m); }   // [~] the version without normalization
-inline void MatrixToQuaternion2(MATRIX4X4* m, QUATERNION* q) { samp::Cdecl<void>(0x100B4980, m, q); }
-inline void Slerp(QUATERNION* out, QUATERNION* to, QUATERNION* from, float t) { samp::Cdecl<void>(0x100B4BF0, out, to, from, t); }
-inline bool IsValidNormal(VECTOR* v)   { return samp::Cdecl<bool>(0x100B41E0, v); }
-inline bool IsValidPosition(VECTOR* v) { return samp::Cdecl<bool>(0x100B42C0, v); }
-inline bool IsValidSpeed(VECTOR* v)    { return samp::Cdecl<bool>(0x100B4250, v); }
-// Cameras of remote players, by ped number (stdcall).
-inline void   SetPlayerCameraMode(uint8_t mode, uint8_t player) { samp::Stdcall<void>(0x1009C180, static_cast<uint32_t>(mode), static_cast<uint32_t>(player)); }
-inline void   SetPlayerCameraZoomAspect(uint8_t player, float zoom, float aspect) { samp::Stdcall<void>(0x1009C0F0, static_cast<uint32_t>(player), zoom, aspect); }
-inline float* GetPlayerCameraFront(uint8_t player) { return samp::Stdcall<float*>(0x1009C2E0, static_cast<uint32_t>(player)); }
-inline void   CalcCameraUp(VECTOR* front, VECTOR* up) { samp::Stdcall<void>(0x100B6070, front, up); }
-inline void Unk_1009C580()                       { samp::Cdecl<void>(0x1009C580); }
-inline void Unk_100A6B40()                       { samp::Cdecl<void>(0x100A6B40); }
-inline void Unk_100AA350()                       { samp::Cdecl<void>(0x100AA350); }
 // 0x100B1A80: runs a GTA SCM opcode (ScriptCommand(&cmd, ...)).
 template <typename... Args> int ScriptCommand(uintptr_t cmdAddr, Args... a) {
     return samp::Cdecl<int>(0x100B1A80, reinterpret_cast<void*>(samp::VA(cmdAddr)), a...);
 }
 inline constexpr uintptr_t kCmd_DisableMarker = 0x100E5958; // SCRIPT_COMMAND { 0x0164, "i" }
-
-// 0x100A6C70: pad state (keys) of the local player.
-inline CPadGta* GetPadState() { return samp::Cdecl<CPadGta*>(0x100A6C70); }
-
-// 0x100A9C30: unprotects a page before patching gta_sa.exe (cdecl)
-inline void UnprotectMemory(uintptr_t addr, size_t size) { samp::Cdecl<void>(0x100A9C30, addr, size); }
 
 // Game window HWND (a gta_sa.exe global, not relocated)
 inline HWND GetGameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }

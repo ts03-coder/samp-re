@@ -4,11 +4,14 @@
 #include "../../Globals.h"
 #include "../../core/Hook.h"
 #include "../../raknet/BitStream.h"
+#include "../../raknet/StringCompressor.h"
 #include "../../game/CGame.h"
 #include "../../game/GameObjects.h"
 #include "../../gui/CChat.h"
 #include "../../gui/CDialog.h"
+#include "../../gui/CChatBubble.h"
 #include "../../gui/CObjectEdit.h"
+#include "../../gui/CObjectSelection.h"
 #include <cstring>
 
 namespace rpc {
@@ -22,15 +25,15 @@ inline NetGamePools*    Pools()    { return samp::pNetGame()->m_pPools; }
 inline NetGameSettings* Settings() { return samp::pNetGame()->m_pSettings; }
 
 // Singletons for the object editor/selection and chat bubbles.
-inline CObjectEdit* ObjEditA()  { return samp::Var<CObjectEdit*>(samp::addr::pObjEditA); }
-inline int*     ObjectSelection()      { return samp::Var<int*>(samp::addr::pObjectSelection); }
-inline int*     TextDrawSelection()  { return samp::Var<int*>(samp::addr::pTextDrawSelection); }
-inline void*    ChatBubbleObj() { return samp::Var<void*>(samp::addr::pChatBubble); }
+inline CObjectEdit* ObjEditA() { return samp::Var<CObjectEdit*>(samp::addr::pObjEditA); }
+inline CObjectSelection* ObjectSelection() { return samp::Var<CObjectSelection*>(samp::addr::pObjectSelection); }
+inline CTextDrawSelection* TextDrawSelection() { return samp::Var<CTextDrawSelection*>(samp::addr::pTextDrawSelection); }
+inline CChatBubble* ChatBubbleObj() { return samp::Var<CChatBubble*>(samp::addr::pChatBubble); }
 
 // RakNet StringCompressor (Huffman): Instance() 0x100534F0, DecodeString 0x10053B90.
 inline bool DecodeString(char* out, int maxChars, raknet::BitStream* in) {
-    void* sc = samp::Cdecl<void*>(0x100534F0);
-    return samp::Thiscall<bool>(0x10053B90, sc, out, maxChars, in, 0);
+    raknet::StringCompressor* sc = raknet::StringCompressor::Instance();
+    return sc->DecodeString(out, maxChars, in, 0);
 }
 
 } // namespace rpc

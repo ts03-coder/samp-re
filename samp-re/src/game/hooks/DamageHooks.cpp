@@ -25,8 +25,8 @@ static int __cdecl SkipObjectBody(CEntityGta* e) {
     G<CEntityGta*>(0x101514D0) = e;
     auto isObj = [](CEntityGta* p) { return p && p->vtable == 0x866F60 && (p->flags & 0x80000000); };
     if (samp::pNetGame() && isObj(G<CEntityGta*>(0x101514D0))) {
-        void* pool = samp::Thiscall<void*>(0x10002DF0, samp::pNetGame());   // CNetGame::GetObjectPool
-        CObject* obj = samp::Thiscall<CObject*>(0x10012680, pool, G<CEntityGta*>(0x101514D0));   // GetObjectFromGtaPtr
+        CObjectPool* pool = samp::pNetGame()->GetObjectPool();
+        CObject* obj = pool->GetObjectFromGtaPtr(G<CEntityGta*>(0x101514D0));
         G<CObject*>(0x10151430) = obj;
         if (obj) {
             if (obj->m_bHasMaterials) return 1;
@@ -35,7 +35,7 @@ static int __cdecl SkipObjectBody(CEntityGta* e) {
         }
     }
     if (G<void*>(0x1014FCFC) && isObj(G<CEntityGta*>(0x101514D0))) {
-        CObject* obj = samp::Thiscall<CObject*>(0x10012680, G<void*>(0x1014FCFC), G<CEntityGta*>(0x101514D0));
+        CObject* obj = G<CObjectPool*>(0x1014FCFC)->GetObjectFromGtaPtr(G<CEntityGta*>(0x101514D0));
         G<CObject*>(0x10151430) = obj;
         if (obj) {
             if (obj->m_bHasMaterials) return 1;
@@ -70,7 +70,7 @@ static int __cdecl VehicleDamageBody(uint32_t ecx, uint32_t ret, uint32_t a1, ui
     G<uint32_t>(0x101514F0) = ret;
     G<uint32_t>(0x101514E0) = a1;
     G<uint32_t>(0x101514E8) = a2;
-    G<int>(0x101514EC) = samp::Cdecl<int>(0x100A4B30, G<uint32_t>(0x101514E4), G<uint32_t>(0x101514E0), G<uint32_t>(0x101514E8));   // game::IsTeammateShootingMyVehicle
+    G<int>(0x101514EC) = game::orig::IsTeammateShootingMyVehicle(G<uint32_t>(0x101514E4), G<uint32_t>(0x101514E0), G<uint32_t>(0x101514E8));
     if (G<int>(0x101514EC)) return 1;
     return G<int>(0x1026E870) == 1 ? 2 : 3;
 }
@@ -106,7 +106,7 @@ static int __cdecl LocalInContextBody(uint32_t ecx, uint32_t ped) {
     G<uint32_t>(0x101514F4) = ecx;
     G<uint32_t>(0x101514F8) = ped;
     if (!samp::pNetGame()) return 0;
-    if (G<uint32_t>(0x101514F8) != reinterpret_cast<uint32_t>(samp::Cdecl<void*>(0x100B33D0))) return 0;   // FindPlayerPedGta
+    if (G<uint32_t>(0x101514F8) != reinterpret_cast<uint32_t>(game::orig::FindPlayerPedGta())) return 0;
     return *G<uint8_t*>(0x10113960) != 0;   // a remote player is being processed
 }
 // 0x100A4C90: start of 0x4B35A0: returns 1 for the local ped while in a remote player's context.
@@ -120,10 +120,10 @@ __declspec(naked) void LocalInContextHook() {
         add esp, 8
         test eax, eax
         popad
-        jz orig
+        jz original
         mov eax, 1
         ret 4
-    orig:
+    original:
         sub esp, 0xC
         push esi
         mov esi, ecx
@@ -156,9 +156,9 @@ void __stdcall BulletHitHook(const VECTOR* from, uint32_t, const VECTOR* to, CEn
         if (!G<int>(0x10118970)) {
             std::memset(&G<uint8_t>(0x101506E0), 0, 0x40);
             std::memset(&G<uint8_t>(0x10150918), 0, 0x40);
-            samp::Cdecl<void>(0x100B5080, &G<uint8_t>(0x10150918), e->matrix);                  // game::Unk_100B5080
-            samp::Cdecl<void>(0x100B4EB0, &G<uint8_t>(0x101506E0), &G<uint8_t>(0x10150918));           // game::InvertMatrix
-            samp::Cdecl<void>(0x100B4480, &info.vecOffsets, &G<uint8_t>(0x101506E0), to);       // game::ProjectPoint
+            game::orig::OrthoNormalizeMatrix(&G<uint8_t>(0x10150918), e->matrix);
+            game::orig::InvertMatrix(&G<MATRIX4X4>(0x101506E0), &G<MATRIX4X4>(0x10150918));
+            game::orig::ProjectPoint(&info.vecOffsets, &G<uint8_t>(0x101506E0), to);
             e = G<CEntityGta*>(0x101514FC);
         } else {
             const VECTOR& pos = e->matrix->pos;

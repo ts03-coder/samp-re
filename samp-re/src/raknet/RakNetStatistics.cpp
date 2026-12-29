@@ -4,9 +4,9 @@
 // objects, and atexit just clears an empty tree.
 #include "../core/Hook.h"
 #include "RakNetStatistics.h"
+#include "RakClient.h"
 
 namespace {
-uint32_t GetTime() { return samp::Cdecl<uint32_t>(0x1002E0B0); }   // RakNet::GetTime
 constexpr uint64_t BitsToBytes(uint64_t bits) { return (bits + 7) >> 3; }
 constexpr uint32_t BytesLow(uint64_t bits) { return static_cast<uint32_t>(BitsToBytes(bits)); }
 uint32_t Sum(const uint32_t (&v)[4]) { return v[0] + v[1] + v[2] + v[3]; }
@@ -21,7 +21,7 @@ uint64_t& LastBitsReceived() { return samp::Var<uint64_t>(0x10118AC8); }
 } // namespace
 
 // 0x10037920: acknowlegementsSent is increased by packetsContainingOnlyAcknowlegements. A RakNet bug, kept as is.
-void raknet::RakNetStatisticsStruct::AddAssign(const RakNetStatisticsStruct* other) {
+void raknet::RakNetStatisticsStruct::AddAssignImpl(const RakNetStatisticsStruct* other) {
     for (int i = 0; i < 4; ++i) {
         messageSendBuffer[i] += other->messageSendBuffer[i];
         messagesSent[i] += other->messagesSent[i];
@@ -69,7 +69,7 @@ void __cdecl raknet::StatisticsToString(const RakNetStatisticsStruct* s, char* o
     const double packetLoss = static_cast<double>(s->messagesTotalBitsResent) * 100.0 / static_cast<double>(s->totalBitsSent);
     const uint32_t messagesTotal = s->messagesReceived + s->invalidMessagesReceived + s->duplicateMessagesReceived;
     if (verbosity == 1) {
-        const uint32_t now = GetTime();
+        const uint32_t now = raknet::orig::GetTime();
         if (LastTime() == 0) LastTime() = s->connectionStartTime;
         const double perSecond = 1.0 / (static_cast<int32_t>(now - LastTime()) * 0.001);
         // only the low 32 bits are used for the differences
@@ -77,14 +77,14 @@ void __cdecl raknet::StatisticsToString(const RakNetStatisticsStruct* s, char* o
         const double receivedRate = static_cast<uint32_t>(s->bitsReceived - LastBitsReceived()) * perSecond;
         LastBitsSent() = s->totalBitsSent;
         LastBitsReceived() = s->bitsReceived;
-        LastTime() = GetTime();
+        LastTime() = raknet::orig::GetTime();
         PrintStats(out, 0x100E8720, Sum(s->messageSendBuffer), Sum(s->messagesSent), BytesLow(s->totalBitsSent), s->acknowlegementsSent,
               s->acknowlegementsPending, s->messagesOnResendQueue, s->messageResends, BytesLow(s->messagesTotalBitsResent), packetLoss,
               messagesTotal, BytesLow(s->bitsReceived + s->bitsWithBadCRCReceived), s->acknowlegementsReceived,
               s->duplicateAcknowlegementsReceived, s->bitsPerSecond * 0.001, sentRate * 0.001, receivedRate * 0.001);
     } else if (verbosity == 2) {
         // Bug in the original: 64-bit arguments are printed with %u, so every line after the first one is shifted.
-        const double elapsed = (GetTime() - s->connectionStartTime) * static_cast<double>(0.001f);
+        const double elapsed = (raknet::orig::GetTime() - s->connectionStartTime) * static_cast<double>(0.001f);
         const double perSecond = 1.0 / elapsed;
         const uint64_t(&data)[4] = s->messageDataBitsSent;
         const uint64_t(&total)[4] = s->messageTotalBitsSent;
@@ -115,5 +115,5 @@ void __cdecl raknet::StatisticsToString(const RakNetStatisticsStruct* s, char* o
 
 void InjectRakNetStatisticsHooks() {
     RH_FN("RakNet::StatisticsToString", 0x10035ED0, &raknet::StatisticsToString);
-    RH_METHOD("RakNetStatisticsStruct::operator+=", 0x10037920, &raknet::RakNetStatisticsStruct::AddAssign);
+    RH_METHOD("RakNetStatisticsStruct::operator+=", 0x10037920, &raknet::RakNetStatisticsStruct::AddAssignImpl);
 }

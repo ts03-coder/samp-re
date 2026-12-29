@@ -16,7 +16,6 @@ inline NetGamePools* Pools() { return NetGame()->m_pPools; }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
 inline char* UserDir() { return &G<char>(0x1026E660); }
 inline char* CacheDir() { return &G<char>(0x1026E768); }
-inline int FileExists(const char* p) { return samp::Cdecl<int>(0x100B5530, p); }
 // Fills GTA code with NOPs (unprotects the page and never restores the protection, same as in the original).
 void Nop(uintptr_t at, size_t n) {
     DWORD old;
@@ -31,9 +30,9 @@ namespace game {
 uint16_t __cdecl FindPlayerIdByGtaEntity(void* gta) {
     if (!gta) return 0xFFFF;
     CPlayerPool* pp = Pools()->m_pPlayer;
-    uint16_t id = samp::Thiscall<uint16_t>(0x10013570, pp, gta);   // CPlayerPool::FindRemotePlayerIDFromGtaPtr
+    uint16_t id = pp->FindRemotePlayerIDFromGtaPtr(gta);
     if (id != 0xFFFF) return id;
-    uint16_t vid = samp::Thiscall<uint16_t>(0x1001E440, Pools()->m_pVehicle, gta);   // CVehiclePool::FindIDFromGtaPtr
+    uint16_t vid = Pools()->m_pVehicle->FindIDFromGtaPtr(gta);
     if (vid == 0xFFFF) return 0xFFFF;
     int last = pp->m_nLastIndex;
     for (int i = 0; i <= last; ++i) {
@@ -60,7 +59,7 @@ int __cdecl IsTeammateShootingMyVehicle(void* veh, void* shooter) {
     if (!NetGame()->m_pSettings->m_bFriendlyFire) return 0;
     uint8_t team = pp->m_pLocalPlayer->m_byteTeam;
     if (team == 0xFF) return 0;
-    CRemotePlayer* rp = samp::Thiscall<CRemotePlayer*>(0x100010F0, Pools()->m_pPlayer, static_cast<uint32_t>(id));   // CPlayerPool::GetAt
+    CRemotePlayer* rp = Pools()->m_pPlayer->GetAt(id);
     return rp->m_byteTeam == team ? 1 : 0;
 }
 // 0x100A51E0: calls 0x736010 with arguments 5–7 multiplied by 50, then 0x7360D0 (patched call at 0x73AC4B).
@@ -104,10 +103,10 @@ void __cdecl InitCacheDir() {
     if (!RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\SAMP", 0, KEY_READ, &key) &&
         !RegQueryValueExA(key, "model_cache", nullptr, &type, reinterpret_cast<BYTE*>(reg), &size))
         std::strncpy(CacheDir(), reg, 0x105);   // the key is never closed, same as in the original
-    if (!FileExists(CacheDir())) CreateDirectoryA(CacheDir(), nullptr);
+    if (!game::orig::FileExists(CacheDir())) CreateDirectoryA(CacheDir(), nullptr);
     char local[0x105];
     std::sprintf(local, "%s\\local", CacheDir());
-    if (!FileExists(local)) CreateDirectoryA(local, nullptr);
+    if (!game::orig::FileExists(local)) CreateDirectoryA(local, nullptr);
 }
 // 0x100C44F0: user folder: <GTA User Files>\SAMP (+ \screens) and the cache; without a GTA path, the current folder.
 void __cdecl InitUserFilesDir() {
@@ -118,10 +117,10 @@ void __cdecl InitUserFilesDir() {
         return;
     }
     std::sprintf(UserDir(), "%s\\SAMP", gtaUser);
-    if (!FileExists(UserDir())) CreateDirectoryA(UserDir(), nullptr);
+    if (!game::orig::FileExists(UserDir())) CreateDirectoryA(UserDir(), nullptr);
     char screens[0x105];
     std::sprintf(screens, "%s\\screens", UserDir());
-    if (!FileExists(screens)) CreateDirectoryA(screens, nullptr);
+    if (!game::orig::FileExists(screens)) CreateDirectoryA(screens, nullptr);
     InitCacheDir();
 }
 // 0x100C45B0: D3D fog: FOGENABLE (off if 0x1026E928 is set), FOGTABLEMODE = NONE, FOGVERTEXMODE = LINEAR.

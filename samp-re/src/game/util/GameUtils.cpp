@@ -2,6 +2,7 @@
 // codes, dumping rasters to BMP, model collision, visibility checks, ped bone matrix.
 #include "../CGame.h"
 #include "../../Globals.h"
+#include "../../gui/CChat.h"
 #include "../../core/Hook.h"
 #include <cstdlib>
 #include <cstring>
@@ -13,11 +14,10 @@ namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 template <typename T> inline T& Abs(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 inline uintptr_t V(uintptr_t us, uintptr_t d) { return G<int>(0x1026E870) == 1 ? us : us + d; }
-inline CModelInfoGta* GetModelInfo(int model) { return samp::Stdcall<CModelInfoGta*>(0x100A71B0, model); }
-inline void* Chat() { return G<void*>(0x1026E8C8); }
+inline CChat* Chat() { return samp::pChat(); }
 inline CColModelGta* ModelCol(int model) {
-    if (!GetModelInfo(model)) return nullptr;
-    return GetModelInfo(model)->colModel;
+    if (!game::orig::GetModelInfo(model)) return nullptr;
+    return game::orig::GetModelInfo(model)->colModel;
 }
 constexpr float kPi = 3.14159274f, kInv180 = 0.00555555569f;
 // Rasters for 0x100B5490 (0x1026DD00 / 0x1026DD04) and the size of the current raster.
@@ -42,9 +42,9 @@ void __cdecl MatrixComponentToAngle(void* m, int axis, float* out) {
 }
 // 0x100B5010 / 0x100B5040 / 0x100B5080 / 0x100B50B0: RW 0x7EBA80(a, b, c), RwMatrixRotate(m, axis, angle, 1),
 // 0x7F1920(a, b) which looks like RwMatrixTranslate, RwMatrixScale(m, scale, 1).
-void* __cdecl Unk_100B5010(void* a, void* b, void* c) { return samp::Cdecl<void*>(V(0x7EBA80, 0x40), a, b, c); }
+void* __cdecl QuaternionToAxisAngle(void* a, void* b, void* c) { return samp::Cdecl<void*>(V(0x7EBA80, 0x40), a, b, c); }
 void* __cdecl MatrixRotate(void* m, void* axis, float angle) { return samp::Cdecl<void*>(V(0x7F1FD0, 0x40), m, axis, angle, 1); }
-void* __cdecl Unk_100B5080(void* a, void* b) { return samp::Cdecl<void*>(V(0x7F1920, 0x40), a, b); }
+void* __cdecl OrthoNormalizeMatrix(void* a, void* b) { return samp::Cdecl<void*>(V(0x7F1920, 0x40), a, b); }
 void* __cdecl MatrixScale(void* m, void* scale) { return samp::Cdecl<void*>(V(0x7F22C0, 0x40), m, scale, 1); }
 // 0x100B50E0: degrees 0..360 -> GTA heading in radians (-π..π); 0 if out of range.
 float __cdecl DegToHeading(float deg) {
@@ -77,7 +77,7 @@ bool __cdecl IsNumeric(const char* s) {
 void* __cdecl Unk_100B5240() {
     G<void*>(0x1026DCF8) = Abs<void*>(0xC402D8);
     G<void*>(0x1026DCFC) = samp::Cdecl<void*>(0x7F37C0, G<void*>(0x1026DCF8));
-    if (!G<void*>(0x1026DCFC)) samp::Cdecl<void>(0x10067970, Chat(), "No texture!");
+    if (!G<void*>(0x1026DCFC)) Chat()->AddInfoMessage("No texture!");
     Abs<void*>(0xB4E690) = G<void*>(0x1026DCFC);
     Abs<void*>(0xB4E68C) = G<void*>(0x1026DCFC);
     Abs<void*>(0xB4E47C) = G<void*>(0x1026DCFC);
@@ -99,15 +99,13 @@ void __cdecl DumpRasters() {
     LoadRasterDims(G<RwRaster*>(0x1026DCF8));
     if (G<void*>(0x1026DCF8)) {
         SaveRasterBmp(G<void*>(0x1026DCF8), "Raster1.bmp");
-        samp::Cdecl<void>(0x10067970, Chat(), "Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54),
-                          G<uint32_t>(0x1026B8F8), G<uint32_t>(0x1026BC50));
+        Chat()->AddInfoMessage("Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54), G<uint32_t>(0x1026B8F8), G<uint32_t>(0x1026BC50));
     }
     if (!Raster1()) return;
     LoadRasterDims(Raster1());
     if (!Raster1()) return;
     SaveRasterBmp(Raster1(), "Raster2.bmp");
-    samp::Cdecl<void>(0x10067970, Chat(), "Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54),
-                      G<uint32_t>(0x1026B8F8), G<uint32_t>(0x1026BC50));
+    Chat()->AddInfoMessage("Width %u Height: %u Depth: %u", G<uint32_t>(0x1026BC54), G<uint32_t>(0x1026B8F8), G<uint32_t>(0x1026BC50));
 }
 // 0x100B5400: creates two 2048×1024 rasters (type 5 camera, type 1 z-buffer) with the depth of the camera raster.
 void __cdecl CreateRasters() {
@@ -216,9 +214,9 @@ int __cdecl GetVehicleType(void* veh) {
     }
 }
 // 0x100B59C0: a model method (vtable +0x2C), if CGame exists.
-int __cdecl Unk_100B59C0(int model) {
-    if (!G<void*>(0x1026E8F4) || !GetModelInfo(model)) return 0;
-    CModelInfoGta* mi = GetModelInfo(model);
+int __cdecl CreateModelInstance(int model) {
+    if (!G<void*>(0x1026E8F4) || !game::orig::GetModelInfo(model)) return 0;
+    CModelInfoGta* mi = game::orig::GetModelInfo(model);
     if (!mi) return 0;
     return (*reinterpret_cast<int(__thiscall***)(void*)>(mi))[0x2C / 4](mi);
 }
@@ -227,17 +225,17 @@ void __cdecl DestroyRwObject(RwObject* o) {
     if (!o) return;
     if (o->type == 1) {
         RwFrame* frame = o->frame;
-        samp::Cdecl<void>(0x100B0F70, o);
-        if (frame) samp::Cdecl<void>(0x100B0F40, frame);
+        rw::orig::AtomicDestroy(o);
+        if (frame) rw::orig::FrameDestroy(frame);
     } else if (o->type == 2) {
-        samp::Cdecl<void>(0x100B13F0, o);
+        rw::orig::ClumpDestroy(o);
     }
 }
 // 0x100B5A60: draws an atomic through its render callback.
 int __stdcall RenderAtomic(RwObject* o) {
     if (!o || o->type != 1) return 0;
     using RenderFn = void(__cdecl*)(void*);
-    RenderFn render = samp::Cdecl<RenderFn>(0x100B0BA0, o);
+    auto render = reinterpret_cast<RenderFn>(rw::orig::AtomicGetRenderCallback(o));
     render(o);
     return 1;
 }
@@ -245,7 +243,7 @@ int __stdcall RenderAtomic(RwObject* o) {
 int __stdcall RenderRwObject(RwObject* o) {
     if (!o) return 0;
     if (o->type == 1) return RenderAtomic(o);
-    if (o->type == 2) return samp::Cdecl<int>(0x100B1140, o);
+    if (o->type == 2) return rw::orig::ClumpRender(o);
     return 0;
 }
 // 0x100B5AD0 / 0x100B5B20: radius of the model's collision sphere: get / set.
@@ -274,11 +272,11 @@ uint16_t __cdecl Unk_100B5BE0(void* p) {
 }
 // 0x100B5C10 / 0x100B5C30: model flags as a byte / a word.
 uint8_t __stdcall GetModelFlags(int model) {
-    CModelInfoGta* mi = GetModelInfo(model);
+    CModelInfoGta* mi = game::orig::GetModelInfo(model);
     return mi ? static_cast<uint8_t>(mi->flags) : 0;
 }
 uint16_t __stdcall GetModelFlags16(int model) {
-    CModelInfoGta* mi = GetModelInfo(model);
+    CModelInfoGta* mi = game::orig::GetModelInfo(model);
     return mi ? mi->flags : 0;
 }
 // 0x100B5C50: CWeapon 0x73FB10 (this + 8 arguments).
@@ -286,7 +284,7 @@ int __stdcall WeaponFire(void* weapon, void* a1, void* a2, void* a3, void* a4, i
     return samp::Thiscall<int>(0x73FB10, weapon, a1, a2, a3, a4, a5, a6, a7, a8);
 }
 // 0x100B5C80 — CWeapon 0x73AAC0(a, 0, 0).
-int __stdcall WeaponUnk_100B5C80(void* weapon, void* a) { return samp::Thiscall<int>(0x73AAC0, weapon, a, 0, 0); }
+int __stdcall WeaponFireSniper(void* weapon, void* a) { return samp::Thiscall<int>(0x73AAC0, weapon, a, 0, 0); }
 // 0x100B5CA0: line test (pointer 0x10117414, GTA's 0x419F00).
 bool __stdcall ProcessLineOfSight1(void* a, void* b, void* c) {
     return samp::Cdecl<bool>(G<uintptr_t>(0x10117414), a, b, c);
@@ -308,11 +306,11 @@ bool __stdcall IsLineOfSightClear(const VECTOR* from, const VECTOR* to, CEntityG
                                   uint8_t flag) {
     if (!ent || !ent->matrix) return false;
     float line[8] = {};   // CColLine: start, pad, end, pad
-    CColModelGta* col = GetModelInfo(ent->modelIndex)->colModel;
+    CColModelGta* col = game::orig::GetModelInfo(ent->modelIndex)->colModel;
     if (!col) return false;
     if (flag) {
         float sphere[4] = {point->X, point->Y, point->Z, col->radius};
-        if (!samp::Cdecl<void*>(0x100B3960, sphere)) return false;
+        if (!orig::CameraTestSphere(sphere)) return false;
     }
     float sph[4] = {0.0f, 0.0f, 0.0f, 0.0f};   // CColSphere centered at point
     line[0] = from->X - point->X;
@@ -351,13 +349,13 @@ int __cdecl GetBoneMatrix(CEntityGta* e, MATRIX4X4* out, int bone) {
     return 1;
 }
 // 0x100B5FC0: a new GTA object of 0x30 bytes (0x40FC30) built with constructor 0x40FB60.
-void* __cdecl Unk_100B5FC0() {
+void* __cdecl NewColModel() {
     void* p = samp::Cdecl<void*>(0x40FC30, 0x30);
     samp::Thiscall<void>(0x40FB60, p);
     return p;
 }
 // 0x100B5FF0: if p[1] isn't above limit, calls 0x537CE0(p + 8, p[1] − 0x18, a, 0) and returns 1.
-int __cdecl Unk_100B5FF0(uint32_t* p, uint32_t limit, void* a) {
+int __cdecl LoadColModel(uint32_t* p, uint32_t limit, void* a) {
     uint32_t v = p[1];
     if (v > limit) return 0;
     samp::Cdecl<void*>(0x537CE0, p + 8, v - 0x18, a, 0);
@@ -367,9 +365,9 @@ int __cdecl Unk_100B5FF0(uint32_t* p, uint32_t limit, void* a) {
 
 void InjectGameUtilsHooks() {
     RH_FN("game::MatrixComponentToAngle",  0x100B4FA0, &game::MatrixComponentToAngle);
-    RH_FN("game::Unk_100B5010",            0x100B5010, &game::Unk_100B5010);
+    RH_FN("game::QuaternionToAxisAngle",            0x100B5010, &game::QuaternionToAxisAngle);
     RH_FN("game::MatrixRotate",            0x100B5040, &game::MatrixRotate);
-    RH_FN("game::Unk_100B5080",            0x100B5080, &game::Unk_100B5080);
+    RH_FN("game::OrthoNormalizeMatrix",            0x100B5080, &game::OrthoNormalizeMatrix);
     RH_FN("game::MatrixScale",             0x100B50B0, &game::MatrixScale);
     RH_FN("game::DegToHeading",            0x100B50E0, &game::DegToHeading);
     RH_FN("game::DegToHeadingNeg",         0x100B5150, &game::DegToHeadingNeg);
@@ -391,7 +389,7 @@ void InjectGameUtilsHooks() {
     RH_FN("game::InsertControlKeys",       0x100B5870, &game::InsertControlKeys);
     RH_FN("game::Unk_100B5940",            0x100B5940, &game::Unk_100B5940);
     RH_FN("game::GetVehicleType",          0x100B5950, &game::GetVehicleType);
-    RH_FN("game::Unk_100B59C0",            0x100B59C0, &game::Unk_100B59C0);
+    RH_FN("game::CreateModelInstance",            0x100B59C0, &game::CreateModelInstance);
     RH_FN("game::DestroyRwObject",         0x100B5A20, &game::DestroyRwObject);
     RH_FN("game::RenderAtomic",            0x100B5A60, &game::RenderAtomic);
     RH_FN("game::RenderRwObject",          0x100B5AA0, &game::RenderRwObject);
@@ -402,13 +400,13 @@ void InjectGameUtilsHooks() {
     RH_FN("game::GetModelFlags",           0x100B5C10, &game::GetModelFlags);
     RH_FN("game::GetModelFlags16",         0x100B5C30, &game::GetModelFlags16);
     RH_FN("game::WeaponFire",              0x100B5C50, &game::WeaponFire);
-    RH_FN("game::WeaponUnk_100B5C80",      0x100B5C80, &game::WeaponUnk_100B5C80);
+    RH_FN("game::WeaponFireSniper",      0x100B5C80, &game::WeaponFireSniper);
     RH_FN("game::ProcessLineOfSight1",     0x100B5CA0, &game::ProcessLineOfSight1);
     RH_FN("game::ProcessLineOfSight2",     0x100B5CC0, &game::ProcessLineOfSight2);
     RH_FN("game::Unk_100B5D10",            0x100B5D10, &game::Unk_100B5D10);
     RH_FN("game::IsLineOfSightClear",      0x100B5D40, &game::IsLineOfSightClear);
     RH_FN("game::GetEntityPosHeading",     0x100B5E90, &game::GetEntityPosHeading);
     RH_FN("game::GetBoneMatrix",           0x100B5F20, &game::GetBoneMatrix);
-    RH_FN("game::Unk_100B5FC0",            0x100B5FC0, &game::Unk_100B5FC0);
-    RH_FN("game::Unk_100B5FF0",            0x100B5FF0, &game::Unk_100B5FF0);
+    RH_FN("game::NewColModel",            0x100B5FC0, &game::NewColModel);
+    RH_FN("game::LoadColModel",            0x100B5FF0, &game::LoadColModel);
 }

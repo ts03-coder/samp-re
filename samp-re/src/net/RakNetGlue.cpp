@@ -98,13 +98,13 @@ void __cdecl UnregisterScriptRPCs(raknet::RakClientInterface* rak) { UnregisterA
 } // namespace net
 
 // 0x1000E130: the player is a bot (NPC). The limit is id <= 1004.
-int CPlayerPool::IsNPC(uint16_t id) {
+int CPlayerPool::IsNPCImpl(uint16_t id) {
     if (id > MAX_PLAYERS || !m_pObject[id]) return 0;
     return m_pObject[id]->m_bIsNPC;
 }
 
 // 0x1000E0E0: resets surfing (for the RPC that removes the vehicle we stand on).
-void CLocalPlayer::ResetSurfing() {
+void CLocalPlayer::ResetSurfingImpl() {
     m_nSurfingMode = 0;
     SetUnk2DA(0, 0);
 }
@@ -120,6 +120,6 @@ void InjectRakNetGlueHooks() {
     RH_FN("RakNet::UnregisterCoreRPCs",    0x1000E980, &net::UnregisterCoreRPCs);
     RH_FN("RakNet::RegisterScriptRPCs",    0x1001D9E0, &net::RegisterScriptRPCs);
     RH_FN("RakNet::UnregisterScriptRPCs",  0x10017A40, &net::UnregisterScriptRPCs);
-    RH_METHOD("CPlayerPool::IsNPC",        0x1000E130, &CPlayerPool::IsNPC);
-    RH_METHOD("CLocalPlayer::ResetSurfing",0x1000E0E0, &CLocalPlayer::ResetSurfing);
+    RH_METHOD("CPlayerPool::IsNPC",        0x1000E130, &CPlayerPool::IsNPCImpl);
+    RH_METHOD("CLocalPlayer::ResetSurfing",0x1000E0E0, &CLocalPlayer::ResetSurfingImpl);
 }

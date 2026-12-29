@@ -16,10 +16,7 @@ using game::orig::ScriptCommand;
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline double D(float f) { return static_cast<double>(f); }
 inline double KD(uintptr_t a) { return G<double>(a); }
-inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
-inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
-inline void* GetObjectFromRef(int h) { return samp::Stdcall<void*>(0x100B33A0, h); }
-inline int GetModelAnimGroup(int model) { return samp::Cdecl<int>(0x100B3870, model); }
+inline bool IsPedRefValid(CPlayerPed* p) { return game::orig::GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline void* PedClump(CPlayerPed* p) {
     CPedGta* g = p->m_pPed;
     if (!g || g->vtable == kPlaceableVtable) return nullptr;
@@ -31,8 +28,7 @@ inline RpHAnimFrame* HAnimFrameData(RpHAnimHierarchy* h, int i) {
     return reinterpret_cast<RpHAnimFrame*>(&interpolator->frames[interpolator->frameSize * i]);
 }
 inline void GtaUpdateRpHAnim(CPedGta* g) { samp::Thiscall<void>(0x532B20, g); }
-inline void RotateMatrixAxis(MATRIX4X4* m, int axis, float angle) { samp::Cdecl<void>(0x100B4F00, m, axis, angle); }
-inline void RotateFrame(void* fd, int axis, float angle) { samp::Cdecl<void>(0x100B4F50, fd, axis, angle, 1); }
+inline void RotateFrame(void* fd, int axis, float angle) { game::orig::RotateFrame(fd, axis, angle, 1); }
 inline void NoTailCall() { volatile int keep = 0; (void)keep; }
 template <typename R, size_t Off, typename... A> R VCall(void* obj, A... a) {
     using Fn = R(__thiscall*)(void*, A...);
@@ -45,7 +41,7 @@ struct HandBone { int node; float q[4]; };
 // Beer/cigarette/wine (0x070A puts an object in the ped's hand, bone 6).
 void AttachStuff(CPlayerPed* p, int model, double ox, double oy, double oz, int type, int& obj, const MATRIX4X4& m) {
     ScriptCommand(0x100ECE54, model, D(m.pos.X), D(m.pos.Y), D(m.pos.Z), &obj);
-    if (!GetObjectFromRef(obj)) {
+    if (!game::orig::GetObjectFromHandle(obj)) {
         obj = 0;
         return;
     }
@@ -93,10 +89,10 @@ void CPlayerPed::ProcessAttachedObjects() {
         VECTOR pos;
         game::orig::ProjectPoint(&pos, &m, &info->m_offset);
         m.pos = pos;
-        if (info->m_rotation.X != 0.0f) RotateMatrixAxis(&m, 0, info->m_rotation.X);
-        if (info->m_rotation.Y != 0.0f) RotateMatrixAxis(&m, 1, info->m_rotation.Y);
-        if (info->m_rotation.Z != 0.0f) RotateMatrixAxis(&m, 2, info->m_rotation.Z);
-        samp::Cdecl<void>(0x100B50B0, &m, &info->m_scale);   // scale the matrix axes
+        if (info->m_rotation.X != 0.0f) game::orig::RotateMatrixAxis(&m, 0, info->m_rotation.X);
+        if (info->m_rotation.Y != 0.0f) game::orig::RotateMatrixAxis(&m, 1, info->m_rotation.Y);
+        if (info->m_rotation.Z != 0.0f) game::orig::RotateMatrixAxis(&m, 2, info->m_rotation.Z);
+        game::orig::MatrixScale(&m, &info->m_scale);
         m_pAttachedObject[i]->SetMatrix(m);
         m_pAttachedObject[i]->UpdateRwFrame();
         VCall<void, 8>(ent);     // put it back into the world
@@ -118,11 +114,11 @@ void CPlayerPed::Unk_100AFED0() {
     if (fd0) {
         VECTOR v = {0.0f, 0.0f, 0.0f};
         tilt = 0.0f;
-        samp::Cdecl<void>(0x100B5010, fd0, &v, &tilt);
+        game::orig::QuaternionToAxisAngle(fd0, &v, &tilt);
         tilt = static_cast<float>(G<float>(0x100E5B2C) - static_cast<double>(v.Z));
     }
-    bool female = (m_pPed && GetModelAnimGroup(m_pPed->modelIndex) == 5) ||
-                  (m_pPed && GetModelAnimGroup(m_pPed->modelIndex) == 22);
+    bool female = (m_pPed && game::orig::GetModelAnimGroup(m_pPed->modelIndex) == 5) ||
+                  (m_pPed && game::orig::GetModelAnimGroup(m_pPed->modelIndex) == 22);
     if (female) {
         if (void* cl = PedClump(this)) {
             if (RpHAnimFrame* f9 = HAnimFrameData(GetAnimHierarchy(cl), 9)) {
@@ -136,7 +132,7 @@ void CPlayerPed::Unk_100AFED0() {
                 RotateFrame(f15, 0, -12.5f);
             }
         }
-    } else if (m_pPed && samp::Cdecl<int>(0x100B38F0, static_cast<int>(m_pPed->modelIndex)) == 0x7C) {
+    } else if (m_pPed && game::orig::Unk_100B38F0(static_cast<int>(m_pPed->modelIndex)) == 0x7C) {
         if (void* f9 = GetFrameData(9)) {
             RotateFrame(f9, 1, 10.0f);
             RotateFrame(f9, 0, 25.0f);
@@ -207,11 +203,11 @@ CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y,
     ScriptCommand(0x100ECD50, &player, D(x), D(y), D(z), &handle);
     ScriptCommand(0x100ECD64, &player, &handle);
     m_nGtaHandle = handle;
-    CPedGta* g = GetPedFromRef(handle);
+    CPedGta* g = game::orig::GetPedFromRef(handle);
     m_pPed = g;
     m_pGtaEntity = g;
     m_bytePlayerNumber = num;
-    samp::Stdcall<void>(0x100B3A90, static_cast<uint32_t>(num), g);
+    game::orig::SetPedSlot(static_cast<uint32_t>(num), g);
     ScriptCommand(0x100ECF80, GtaHandle(), 1);
     ScriptCommand(0x100ECE2C, GtaHandle(), 0, 0, 1, 0, 0);
     ScriptCommand(0x100ECE40, GtaHandle(), 0);
@@ -232,10 +228,10 @@ CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y,
     m_bCarrying = 0;
     SetModelIndex(skin);
     if (m_pPed && IsPedRefValid(this)) {
-        m_pPed->aimingRotation = samp::Cdecl<float>(0x100B50E0, rot);   // DegToHeading
-        m_pPed->currentRotation = samp::Cdecl<float>(0x100B50E0, rot);
+        m_pPed->aimingRotation = game::orig::DegToHeading(rot);
+        m_pPed->currentRotation = game::orig::DegToHeading(rot);
     }
-    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(m_bytePlayerNumber));
+    game::orig::ClearPad(static_cast<int>(m_bytePlayerNumber));
     m_nStuffType = 0;
     m_nStuffObject = 0;
     m_nDrunkLevel = 0;
@@ -264,8 +260,8 @@ CPlayerPed* CPlayerPed::ConstructRemote(uint8_t num, int skin, float x, float y,
 // 0x100B0710: deletes the GTA ped of a remote player (parachute, objects, vehicle, then the ped).
 void CPlayerPed::Destroy() {
     CPedGta* g = m_pPed;
-    samp::Cdecl<void>(0x100A6CA0, static_cast<int>(m_bytePlayerNumber));
-    samp::Stdcall<void>(0x100B3A90, static_cast<uint32_t>(m_bytePlayerNumber), nullptr);
+    game::orig::ClearPad(static_cast<int>(m_bytePlayerNumber));
+    game::orig::SetPedSlot(static_cast<uint32_t>(m_bytePlayerNumber), nullptr);
     if (!m_pPed || !IsPedRefValid(this) || m_pPed->vtable == kPlaceableVtable) {
         m_pPed = nullptr;
         m_pGtaEntity = nullptr;
@@ -295,7 +291,7 @@ void* CPlayerPed::GetAimEntity(VECTOR* out) {
     VECTOR target, fire;
     GetAimTarget(&fire, &target);
     uint8_t colPoint[0x30];
-    samp::Cdecl<bool>(0x100B3280, &fire, &target, colPoint, &entity, 0, 1, 1, 1, 0, 0, 0, 0);
+    game::orig::ProcessLineOfSight(&fire, &target, colPoint, &entity, 0, 1, 1, 1, 0, 0, 0, 0);
     if (entity) *out = *reinterpret_cast<VECTOR*>(colPoint);
     return entity;
 }
@@ -313,7 +309,7 @@ void UpdateAimMarker(CPlayerPed* p, bool hit, const VECTOR& at, int model) {
     }
     if (!marker) {
         VECTOR rot = {0.0f, 0.0f, 0.0f};
-        samp::Cdecl<void>(0x100CB8A9, samp::Cdecl<uint32_t>(0x100CAB0B, 0));   // srand(time(0)) from the original CRT
+        samp::crt::SRand(samp::crt::Time(nullptr));
         marker = samp::pGame()->NewObject(model, 0.0f, 0.0f, 0.0f, rot, 200.0f, 0, 0);
         marker->SetUsesCollision(0);
         VCall<void, 4>(marker);

@@ -6,6 +6,8 @@
 #include "../core/OrigCrt.h"
 #include "BitStream.h"
 #include "RakPeer.h"
+#include "HuffmanEncodingTree.h"
+#include "ReliabilityLayer.h"
 
 using raknet::BitStream;
 using raknet::Packet;
@@ -39,13 +41,11 @@ constexpr unsigned kMaxLocalIPs = 10;
 
 // UNASSIGNED_PLAYER_ID: RakPeer.cpp has its own copy.
 const PlayerID& Unassigned() { return samp::Var<const PlayerID>(0x100FE7CC); }
-void* SocketLayerInstance() { return reinterpret_cast<void*>(samp::VA(0x10121911)); }   // SocketLayer::I
+raknet::SocketLayer* SocketLayerInstance() { return reinterpret_cast<raknet::SocketLayer*>(samp::VA(0x10121911)); }   // SocketLayer::I
 using IpList = char[kMaxLocalIPs][16];
-void GetMyIP(IpList ipList) { samp::Thiscall<void>(0x10053430, SocketLayerInstance(), ipList); }   // SocketLayer::GetMyIP
+void GetMyIP(IpList ipList) { SocketLayerInstance()->GetMyIP(ipList); }
 
-void* OfflinePingMutex(RakPeer* p) { return p->rakPeerMutexes; }
-void LockMutex(void* m) { samp::Thiscall<void>(0x100530C0, m); }     // SimpleMutex::Lock
-void UnlockMutex(void* m) { samp::Thiscall<void>(0x100530D0, m); }   // SimpleMutex::Unlock
+raknet::SimpleMutex* OfflinePingMutex(RakPeer* p) { return p->rakPeerMutexes; }
 
 BitStream* AsBitStream(uint8_t* p) { return reinterpret_cast<BitStream*>(p); }
 
@@ -60,7 +60,7 @@ float RatioOf(unsigned part, unsigned whole) {
 // 0x10037170
 raknet::RakClientInterface* __cdecl raknet::GetRakClientInterface() {
     void* mem = samp::crt::New(kRakClientSize);
-    void* client = mem ? samp::Thiscall<void*>(0x10034460, mem) : nullptr;   // RakClient::RakClient
+    void* client = mem ? raknet::orig::ConstructRakClient(mem) : nullptr;
     if (!client) return nullptr;
     return reinterpret_cast<RakClientInterface*>(static_cast<uint8_t*>(client) + kRakClientIfaceOffset);
 }
@@ -123,16 +123,16 @@ Packet* __cdecl raknet::AllocPacketWithData(unsigned dataSize, uint8_t* data) {
 
 // 0x10037C00
 RemoteSystemStruct* raknet::RemoteSystemStruct::Construct() {
-    samp::Thiscall<void*>(0x100486D0, reliabilityLayer);              // ReliabilityLayer::ReliabilityLayer
+    ReliabilityLayer()->Construct();
     AsBitStream(staticData)->Construct();
-    samp::Thiscall<void*>(0x10050EF0, rpcMap);                        // RPCMap::RPCMap
+    rpcMap.Construct();
     return this;
 }
 // 0x10037C60
 void raknet::RemoteSystemStruct::Destruct() {
-    samp::Thiscall<void>(0x10050FA0, rpcMap);                         // RPCMap::~RPCMap
+    rpcMap.Destruct();
     AsBitStream(staticData)->Destruct();
-    samp::Thiscall<void>(0x10049AB0, reliabilityLayer);               // ReliabilityLayer::~ReliabilityLayer
+    ReliabilityLayer()->Destruct();
 }
 
 // ---- RakPeer: settings ----
@@ -163,7 +163,7 @@ void raknet::RakPeer::GetIncomingPassword(char* passwordData, int* passwordDataL
     if (*passwordDataLength > 0) memcpy(passwordData, incomingPassword, *passwordDataLength);
 }
 // 0x10037D90: always returns false (as in RakNet 2.x).
-bool raknet::RakPeer::GetConnectionList(PlayerID* remoteSystems, uint16_t* numberOfSystems) const {
+bool raknet::RakPeer::GetConnectionListImpl(PlayerID* remoteSystems, uint16_t* numberOfSystems) const {
     if (remoteSystemList == nullptr || endThreads == true) {
         *numberOfSystems = 0;
         return false;
@@ -187,7 +187,7 @@ bool raknet::RakPeer::GetConnectionList(PlayerID* remoteSystems, uint16_t* numbe
     return false;
 }
 // 0x10037E70
-void raknet::RakPeer::DeallocatePacket(Packet* packet) {
+void raknet::RakPeer::DeallocatePacketImpl(Packet* packet) {
     if (packet == nullptr) return;
     if (packet->deleteData && packet->data) samp::crt::Delete(packet->data);
     samp::crt::Free(packet);
@@ -195,21 +195,21 @@ void raknet::RakPeer::DeallocatePacket(Packet* packet) {
 // 0x10037EA0
 uint16_t raknet::RakPeer::GetMaximumNumberOfPeers() const { return maximumNumberOfPeers; }
 // 0x10037EB0: SA-MP uses one-byte RPC IDs.
-void raknet::RakPeer::RegisterAsRemoteProcedureCall(int* uniqueID, void* functionPointer) {
+void raknet::RakPeer::RegisterAsRemoteProcedureCallImpl(int* uniqueID, void* functionPointer) {
     if (uniqueID == nullptr) return;
     const char id = *reinterpret_cast<const char*>(uniqueID);
     if (id == 0 || functionPointer == nullptr) return;
-    samp::Thiscall<void>(0x10050F70, rpcMap, static_cast<int>(id), functionPointer, false);   // RPCMap::AddIdentifierWithFunction
+    rpcMap.AddIdentifierWithFunction(id, functionPointer, false);
 }
 // 0x10037EE0
-void raknet::RakPeer::RegisterClassMemberRPC(int* uniqueID, void* functionPointer) {
+void raknet::RakPeer::RegisterClassMemberRPCImpl(int* uniqueID, void* functionPointer) {
     if (uniqueID == nullptr) return;
     const char id = *reinterpret_cast<const char*>(uniqueID);
     if (id == 0 || functionPointer == nullptr) return;
-    samp::Thiscall<void>(0x10050F70, rpcMap, static_cast<int>(id), functionPointer, true);
+    rpcMap.AddIdentifierWithFunction(id, functionPointer, true);
 }
 // 0x10037F10: empty in SA-MP.
-void raknet::RakPeer::UnregisterAsRemoteProcedureCall(int*) {}
+void raknet::RakPeer::UnregisterAsRemoteProcedureCallImpl(int*) {}
 // 0x10037F20
 PlayerID raknet::RakPeer::GetPlayerIDFromIndex(int index) {
     if (index >= 0 && index < maximumNumberOfPeers)
@@ -217,22 +217,22 @@ PlayerID raknet::RakPeer::GetPlayerIDFromIndex(int index) {
     return Unassigned();
 }
 // 0x10037FE0
-void raknet::RakPeer::SetOccasionalPing(bool doPing) { occasionalPing = doPing; }
+void raknet::RakPeer::SetOccasionalPingImpl(bool doPing) { occasionalPing = doPing; }
 // 0x10037FF0
 void raknet::RakPeer::SetOfflinePingResponse(const char* data, unsigned length) {
-    LockMutex(OfflinePingMutex(this));
+    OfflinePingMutex(this)->Lock();
     BitStream* response = AsBitStream(offlinePingResponse);
     response->Reset();
     if (data && length > 0) response->Write(data, static_cast<int>(length));
-    UnlockMutex(OfflinePingMutex(this));
+    OfflinePingMutex(this)->Unlock();
 }
 
 // ---- Addresses ----
 
 // 0x10038040
-PlayerID raknet::RakPeer::GetInternalID() const { return myPlayerId; }
+PlayerID raknet::RakPeer::GetInternalIDImpl() const { return myPlayerId; }
 // 0x10038060
-PlayerID raknet::RakPeer::GetExternalID(PlayerID target) const {
+PlayerID raknet::RakPeer::GetExternalIDImpl(PlayerID target) const {
     PlayerID inactiveExternalId = Unassigned();
     for (unsigned i = 0; i < maximumNumberOfPeers; i++) {
         const RemoteSystemStruct& rs = remoteSystemList[i];
@@ -244,7 +244,7 @@ PlayerID raknet::RakPeer::GetExternalID(PlayerID target) const {
     return inactiveExternalId;
 }
 // 0x10038120
-bool raknet::RakPeer::SetMTUSize(int size) {
+bool raknet::RakPeer::SetMTUSizeImpl(int size) {
     if (IsActive()) return false;
     if (size < kMinMTU) size = kMinMTU;
     else if (size > kMaxMTU) size = kMaxMTU;
@@ -252,7 +252,7 @@ bool raknet::RakPeer::SetMTUSize(int size) {
     return true;
 }
 // 0x10038170
-int raknet::RakPeer::GetMTUSize() const { return MTUSize; }
+int raknet::RakPeer::GetMTUSizeImpl() const { return MTUSize; }
 // 0x10038180
 unsigned raknet::RakPeer::GetNumberOfAddresses() {
     char ipList[kMaxLocalIPs][16];
@@ -263,8 +263,8 @@ unsigned raknet::RakPeer::GetNumberOfAddresses() {
     return i;
 }
 // 0x100381D0
-const char* raknet::RakPeer::PlayerIDToDottedIP(PlayerID playerId) const {
-    return samp::Stdcall<const char*>(samp::Var<uintptr_t>(0x100E5444), playerId.binaryAddress);   // inet_ntoa
+const char* raknet::RakPeer::PlayerIDToDottedIPImpl(PlayerID playerId) const {
+    return samp::imports::InetNtoa(playerId.binaryAddress);
 }
 // 0x100381E0
 const char* raknet::RakPeer::GetLocalIP(unsigned index) {
@@ -275,11 +275,11 @@ const char* raknet::RakPeer::GetLocalIP(unsigned index) {
     return ipList[index];
 }
 // 0x10038220
-void raknet::RakPeer::AllowConnectionResponseIPMigration(bool allow) { allowConnectionResponseIPMigration = allow; }
+void raknet::RakPeer::AllowConnectionResponseIPMigrationImpl(bool allow) { allowConnectionResponseIPMigration = allow; }
 // 0x10038570
 void raknet::RakPeer::IPToPlayerID(const char* host, uint16_t remotePort, PlayerID* playerID) {
     if (host == nullptr) return;
-    playerID->binaryAddress = samp::Stdcall<uint32_t>(samp::Var<uintptr_t>(0x100E5440), host);   // inet_addr
+    playerID->binaryAddress = samp::imports::InetAddr(host);
     playerID->port = remotePort;
 }
 // 0x100385A0
@@ -300,62 +300,62 @@ uint16_t raknet::RakPeer::GetNumberOfRemoteInitiatedConnections() const {
 void raknet::RakPeer::SetSplitMessageProgressInterval(int interval) {
     splitMessageProgressInterval = interval;
     for (uint16_t i = 0; i < maximumNumberOfPeers; i++)
-        samp::Thiscall<void>(0x10043720, remoteSystemList[i].ReliabilityLayer(), splitMessageProgressInterval);
+        remoteSystemList[i].ReliabilityLayer()->SetSplitMessageProgressInterval(splitMessageProgressInterval);
 }
 // 0x10038280
 void raknet::RakPeer::SetUnreliableTimeout(unsigned timeoutMS) {
     unreliableTimeout = timeoutMS;
     for (uint16_t i = 0; i < maximumNumberOfPeers; i++)
-        samp::Thiscall<void>(0x10043730, remoteSystemList[i].ReliabilityLayer(), unreliableTimeout);
+        remoteSystemList[i].ReliabilityLayer()->SetUnreliableTimeout(unreliableTimeout);
 }
 
 // ---- Compression ----
 
 // 0x100382D0
-void raknet::RakPeer::SetCompileFrequencyTable(bool doCompile) { trackFrequencyTable = doCompile; }
+void raknet::RakPeer::SetCompileFrequencyTableImpl(bool doCompile) { trackFrequencyTable = doCompile; }
 // 0x100382E0
-bool raknet::RakPeer::GetOutgoingFrequencyTable(unsigned* outputFrequencyTable) {
+bool raknet::RakPeer::GetOutgoingFrequencyTableImpl(unsigned* outputFrequencyTable) {
     if (IsActive()) return false;
     if (trackFrequencyTable == false) return false;
     memcpy(outputFrequencyTable, frequencyTable, sizeof(frequencyTable));
     return true;
 }
 // 0x10038320
-bool raknet::RakPeer::GenerateCompressionLayer(unsigned* inputFrequencyTable, bool inputLayer) {
+bool raknet::RakPeer::GenerateCompressionLayerImpl(unsigned* inputFrequencyTable, bool inputLayer) {
     if (IsActive()) return false;
     VCall<bool, 0xDC>(inputLayer);   // DeleteCompressionLayer
     void* mem = samp::crt::New(0x604);
-    void* tree = mem ? samp::Thiscall<void*>(0x10026020, mem) : nullptr;   // HuffmanEncodingTree::HuffmanEncodingTree
+    HuffmanEncodingTree* tree = mem ? static_cast<raknet::HuffmanEncodingTree*>(mem)->Construct() : nullptr;
     if (inputLayer) inputTree = tree;
     else outputTree = tree;
-    samp::Thiscall<void>(0x10026880, tree, inputFrequencyTable);          // GenerateFromFrequencyTable
+    tree->GenerateFromFrequencyTable(inputFrequencyTable);
     return true;
 }
 // 0x10038410
-float raknet::RakPeer::GetCompressionRatio() const { return RatioOf(compressedBytesSent, rawBytesSent); }
+float raknet::RakPeer::GetCompressionRatioImpl() const { return RatioOf(compressedBytesSent, rawBytesSent); }
 // 0x10038450
-float raknet::RakPeer::GetDecompressionRatio() const { return RatioOf(compressedBytesReceived, rawBytesReceived); }
+float raknet::RakPeer::GetDecompressionRatioImpl() const { return RatioOf(compressedBytesReceived, rawBytesReceived); }
 
 // ---- Router and network simulator ----
 
 // 0x10038490
-void raknet::RakPeer::SetRouterInterface(void* routerInterface) { router = routerInterface; }
+void raknet::RakPeer::SetRouterInterfaceImpl(void* routerInterface) { router = routerInterface; }
 // 0x100384A0
-void raknet::RakPeer::RemoveRouterInterface(void* routerInterface) {
+void raknet::RakPeer::RemoveRouterInterfaceImpl(void* routerInterface) {
     if (router == routerInterface) router = nullptr;
 }
 // 0x100384C0
-void raknet::RakPeer::ApplyNetworkSimulator(double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance) {
+void raknet::RakPeer::ApplyNetworkSimulatorImpl(double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance) {
     if (remoteSystemList) {
         for (uint16_t i = 0; i < maximumNumberOfPeers; i++)
-            samp::Thiscall<void>(0x100436E0, remoteSystemList[i].ReliabilityLayer(), maxSendBPS, minExtraPing, extraPingVariance);
+            remoteSystemList[i].ReliabilityLayer()->ApplyNetworkSimulator(maxSendBPS, minExtraPing, extraPingVariance);
     }
     _maxSendBPS = maxSendBPS;
     _minExtraPing = minExtraPing;
     _extraPingVariance = extraPingVariance;
 }
 // 0x10038540
-bool raknet::RakPeer::IsNetworkSimulatorActive() { return _maxSendBPS > 0 || _minExtraPing > 0 || _extraPingVariance > 0; }
+bool raknet::RakPeer::IsNetworkSimulatorActiveImpl() { return _maxSendBPS > 0 || _minExtraPing > 0 || _extraPingVariance > 0; }
 
 void InjectRakPeerSettingsHooks() {
     RH_FN("RakNetworkFactory::GetRakClientInterface", 0x10037170, &raknet::GetRakClientInterface);
@@ -373,34 +373,34 @@ void InjectRakPeerSettingsHooks() {
     RH_METHOD("RakPeer::GetMaximumIncomingConnections", 0x10037CE0, &raknet::RakPeer::GetMaximumIncomingConnections);
     RH_METHOD("RakPeer::SetIncomingPassword", 0x10037CF0, &raknet::RakPeer::SetIncomingPassword);
     RH_METHOD("RakPeer::GetIncomingPassword", 0x10037D40, &raknet::RakPeer::GetIncomingPassword);
-    RH_METHOD("RakPeer::GetConnectionList", 0x10037D90, &raknet::RakPeer::GetConnectionList);
-    RH_METHOD("RakPeer::DeallocatePacket", 0x10037E70, &raknet::RakPeer::DeallocatePacket);
+    RH_METHOD("RakPeer::GetConnectionList", 0x10037D90, &raknet::RakPeer::GetConnectionListImpl);
+    RH_METHOD("RakPeer::DeallocatePacket", 0x10037E70, &raknet::RakPeer::DeallocatePacketImpl);
     RH_METHOD("RakPeer::GetMaximumNumberOfPeers", 0x10037EA0, &raknet::RakPeer::GetMaximumNumberOfPeers);
-    RH_METHOD("RakPeer::RegisterAsRemoteProcedureCall", 0x10037EB0, &raknet::RakPeer::RegisterAsRemoteProcedureCall);
-    RH_METHOD("RakPeer::RegisterClassMemberRPC", 0x10037EE0, &raknet::RakPeer::RegisterClassMemberRPC);
-    RH_METHOD("RakPeer::UnregisterAsRemoteProcedureCall", 0x10037F10, &raknet::RakPeer::UnregisterAsRemoteProcedureCall);
+    RH_METHOD("RakPeer::RegisterAsRemoteProcedureCall", 0x10037EB0, &raknet::RakPeer::RegisterAsRemoteProcedureCallImpl);
+    RH_METHOD("RakPeer::RegisterClassMemberRPC", 0x10037EE0, &raknet::RakPeer::RegisterClassMemberRPCImpl);
+    RH_METHOD("RakPeer::UnregisterAsRemoteProcedureCall", 0x10037F10, &raknet::RakPeer::UnregisterAsRemoteProcedureCallImpl);
     RH_METHOD("RakPeer::GetPlayerIDFromIndex", 0x10037F20, &raknet::RakPeer::GetPlayerIDFromIndex);
-    RH_METHOD("RakPeer::SetOccasionalPing", 0x10037FE0, &raknet::RakPeer::SetOccasionalPing);
+    RH_METHOD("RakPeer::SetOccasionalPing", 0x10037FE0, &raknet::RakPeer::SetOccasionalPingImpl);
     RH_METHOD("RakPeer::SetOfflinePingResponse", 0x10037FF0, &raknet::RakPeer::SetOfflinePingResponse);
-    RH_METHOD("RakPeer::GetInternalID", 0x10038040, &raknet::RakPeer::GetInternalID);
-    RH_METHOD("RakPeer::GetExternalID", 0x10038060, &raknet::RakPeer::GetExternalID);
-    RH_METHOD("RakPeer::SetMTUSize", 0x10038120, &raknet::RakPeer::SetMTUSize);
-    RH_METHOD("RakPeer::GetMTUSize", 0x10038170, &raknet::RakPeer::GetMTUSize);
+    RH_METHOD("RakPeer::GetInternalID", 0x10038040, &raknet::RakPeer::GetInternalIDImpl);
+    RH_METHOD("RakPeer::GetExternalID", 0x10038060, &raknet::RakPeer::GetExternalIDImpl);
+    RH_METHOD("RakPeer::SetMTUSize", 0x10038120, &raknet::RakPeer::SetMTUSizeImpl);
+    RH_METHOD("RakPeer::GetMTUSize", 0x10038170, &raknet::RakPeer::GetMTUSizeImpl);
     RH_METHOD("RakPeer::GetNumberOfAddresses", 0x10038180, &raknet::RakPeer::GetNumberOfAddresses);
-    RH_METHOD("RakPeer::PlayerIDToDottedIP", 0x100381D0, &raknet::RakPeer::PlayerIDToDottedIP);
+    RH_METHOD("RakPeer::PlayerIDToDottedIP", 0x100381D0, &raknet::RakPeer::PlayerIDToDottedIPImpl);
     RH_METHOD("RakPeer::GetLocalIP", 0x100381E0, &raknet::RakPeer::GetLocalIP);
-    RH_METHOD("RakPeer::AllowConnectionResponseIPMigration", 0x10038220, &raknet::RakPeer::AllowConnectionResponseIPMigration);
+    RH_METHOD("RakPeer::AllowConnectionResponseIPMigration", 0x10038220, &raknet::RakPeer::AllowConnectionResponseIPMigrationImpl);
     RH_METHOD("RakPeer::SetSplitMessageProgressInterval", 0x10038230, &raknet::RakPeer::SetSplitMessageProgressInterval);
     RH_METHOD("RakPeer::SetUnreliableTimeout", 0x10038280, &raknet::RakPeer::SetUnreliableTimeout);
-    RH_METHOD("RakPeer::SetCompileFrequencyTable", 0x100382D0, &raknet::RakPeer::SetCompileFrequencyTable);
-    RH_METHOD("RakPeer::GetOutgoingFrequencyTable", 0x100382E0, &raknet::RakPeer::GetOutgoingFrequencyTable);
-    RH_METHOD("RakPeer::GenerateCompressionLayer", 0x10038320, &raknet::RakPeer::GenerateCompressionLayer);
-    RH_METHOD("RakPeer::GetCompressionRatio", 0x10038410, &raknet::RakPeer::GetCompressionRatio);
-    RH_METHOD("RakPeer::GetDecompressionRatio", 0x10038450, &raknet::RakPeer::GetDecompressionRatio);
-    RH_METHOD("RakPeer::SetRouterInterface", 0x10038490, &raknet::RakPeer::SetRouterInterface);
-    RH_METHOD("RakPeer::RemoveRouterInterface", 0x100384A0, &raknet::RakPeer::RemoveRouterInterface);
-    RH_METHOD("RakPeer::ApplyNetworkSimulator", 0x100384C0, &raknet::RakPeer::ApplyNetworkSimulator);
-    RH_METHOD("RakPeer::IsNetworkSimulatorActive", 0x10038540, &raknet::RakPeer::IsNetworkSimulatorActive);
+    RH_METHOD("RakPeer::SetCompileFrequencyTable", 0x100382D0, &raknet::RakPeer::SetCompileFrequencyTableImpl);
+    RH_METHOD("RakPeer::GetOutgoingFrequencyTable", 0x100382E0, &raknet::RakPeer::GetOutgoingFrequencyTableImpl);
+    RH_METHOD("RakPeer::GenerateCompressionLayer", 0x10038320, &raknet::RakPeer::GenerateCompressionLayerImpl);
+    RH_METHOD("RakPeer::GetCompressionRatio", 0x10038410, &raknet::RakPeer::GetCompressionRatioImpl);
+    RH_METHOD("RakPeer::GetDecompressionRatio", 0x10038450, &raknet::RakPeer::GetDecompressionRatioImpl);
+    RH_METHOD("RakPeer::SetRouterInterface", 0x10038490, &raknet::RakPeer::SetRouterInterfaceImpl);
+    RH_METHOD("RakPeer::RemoveRouterInterface", 0x100384A0, &raknet::RakPeer::RemoveRouterInterfaceImpl);
+    RH_METHOD("RakPeer::ApplyNetworkSimulator", 0x100384C0, &raknet::RakPeer::ApplyNetworkSimulatorImpl);
+    RH_METHOD("RakPeer::IsNetworkSimulatorActive", 0x10038540, &raknet::RakPeer::IsNetworkSimulatorActiveImpl);
     RH_METHOD("RakPeer::IPToPlayerID", 0x10038570, &raknet::RakPeer::IPToPlayerID);
     RH_METHOD("RakPeer::GetNumberOfRemoteInitiatedConnections", 0x100385A0, &raknet::RakPeer::GetNumberOfRemoteInitiatedConnections);
 }

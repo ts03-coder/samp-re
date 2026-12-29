@@ -9,6 +9,8 @@
 #include "../core/OrigCrt.h"
 #include "BitStream.h"
 #include "RakPeer.h"
+#include "HuffmanEncodingTree.h"
+#include "ReliabilityLayer.h"
 
 using raknet::BanStruct;
 using raknet::BitStream;
@@ -34,33 +36,21 @@ constexpr unsigned kMaxUnsignedLong = 0xFFFFFFFF;
 
 const PlayerID& Unassigned() { return samp::Var<const PlayerID>(0x100FE7CC); }   // UNASSIGNED_PLAYER_ID (TU RakPeer)
 
-void LockMutex(void* m) { samp::Thiscall<void>(0x100530C0, m); }     // SimpleMutex::Lock
-void UnlockMutex(void* m) { samp::Thiscall<void>(0x100530D0, m); }   // SimpleMutex::Unlock
-
-void* SocketLayerInstance() { return reinterpret_cast<void*>(samp::VA(0x10121911)); }   // SocketLayer::I
+raknet::SocketLayer* SocketLayerInstance() { return reinterpret_cast<raknet::SocketLayer*>(samp::VA(0x10121911)); }   // SocketLayer::I
 const char* DomainNameToIP(const char* domainName) {
-    return samp::Thiscall<const char*>(0x10053280, SocketLayerInstance(), domainName);   // SocketLayer::DomainNameToIP
+    return SocketLayerInstance()->DomainNameToIP(domainName);
 }
 int SendTo(uintptr_t s, const char* data, int length, const char* ip, uint16_t port) {
-    return samp::Thiscall<int>(0x10053400, SocketLayerInstance(), s, data, length, ip, port);   // SocketLayer::SendTo
+    return SocketLayerInstance()->SendTo(s, data, length, ip, port);
 }
 
-uint8_t GetIndexFromFunctionName(void* rpcMap, uint8_t uniqueIdentifier) {
-    return samp::Thiscall<uint8_t>(0x10050F60, rpcMap, uniqueIdentifier);   // RPCMap::GetIndexFromFunctionName
-}
-uint8_t* GetNodeFromIndex(void* rpcMap, uint8_t index) {
-    return samp::Thiscall<uint8_t*>(0x10050F40, rpcMap, index);              // RPCMap::GetNodeFromIndex
-}
-bool ReliabilityLayerSend(void* rl, char* data, int numberOfBitsToSend, PacketPriority priority, PacketReliability reliability,
+bool ReliabilityLayerSend(raknet::ReliabilityLayer* rl, char* data, int numberOfBitsToSend, PacketPriority priority, PacketReliability reliability,
                           char orderingChannel, bool makeDataCopy, int MTUSize, int64_t currentTime) {
-    return samp::Thiscall<bool>(0x100463C0, rl, data, numberOfBitsToSend, priority, reliability, orderingChannel,   // ReliabilityLayer::Send
+    return rl->Send(reinterpret_cast<const uint8_t*>(data), numberOfBitsToSend, priority, reliability, orderingChannel,
                                 makeDataCopy, MTUSize, currentTime);
 }
-void EncodeArray(void* tree, uint8_t* input, unsigned sizeInBytes, BitStream* output) {
-    samp::Thiscall<void>(0x100266C0, tree, input, sizeInBytes, output);      // HuffmanEncodingTree::EncodeArray
-}
-void DestroyHuffmanTree(void* tree) {
-    samp::Thiscall<void>(0x10026860, tree);                                  // HuffmanEncodingTree::~HuffmanEncodingTree
+void DestroyHuffmanTree(raknet::HuffmanEncodingTree* tree) {
+    tree->Destruct();
     samp::crt::Delete(tree);
 }
 
@@ -80,7 +70,7 @@ using RPCFunction = void(__cdecl*)(RPCParametersPacked*);
 } // namespace
 
 // 0x10039FE0: RPC(BitStream) -> virtual RPC(data) (slot 0x54).
-bool raknet::RakPeer::RPCBitStream(int* uniqueID, const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
+bool raknet::RakPeer::RPCBitStreamImpl(int* uniqueID, const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
                                    char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp, NetworkID networkID,
                                    BitStream* replyFromTarget) {
     if (bitStream)
@@ -100,45 +90,45 @@ void raknet::RakPeer::AddToBanList(const char* IP, unsigned milliseconds) {
     if (IP == nullptr || IP[0] == 0 || strlen(IP) > 15) return;
 
     unsigned index = 0;
-    LockMutex(banListMutex);
+    banListMutex.Lock();
     for (; index < banList.Size(); index++) {
         BanStruct* ban = reinterpret_cast<BanStruct*>(banList[index]);
         if (strcmp(IP, ban->IP) == 0) {
             // Already in the list, so only the expiry time is updated.
             if (milliseconds == 0) ban->timeout = 0;
             else ban->timeout = time + milliseconds;
-            UnlockMutex(banListMutex);
+            banListMutex.Unlock();
             return;
         }
     }
-    UnlockMutex(banListMutex);
+    banListMutex.Unlock();
 
     auto* banStruct = static_cast<BanStruct*>(samp::crt::New(sizeof(BanStruct)));
     banStruct->IP = static_cast<char*>(samp::crt::New(16));
     if (milliseconds == 0) banStruct->timeout = 0;
     else banStruct->timeout = time + milliseconds;
     strcpy(banStruct->IP, IP);
-    LockMutex(banListMutex);
+    banListMutex.Lock();
     banList.Insert(reinterpret_cast<char*>(banStruct));
-    UnlockMutex(banListMutex);
+    banListMutex.Unlock();
 }
 // 0x1003A220
 void raknet::RakPeer::ClearBanList() {
     unsigned index = 0;
-    LockMutex(banListMutex);
+    banListMutex.Lock();
     for (; index < banList.Size(); index++) {
         samp::crt::Delete(reinterpret_cast<BanStruct*>(banList[index])->IP);
         samp::crt::Delete(banList[index]);
     }
     banList.Clear(false);
-    UnlockMutex(banListMutex);
+    banListMutex.Unlock();
 }
 // 0x1003BD90
 void raknet::RakPeer::RemoveFromBanList(const char* IP) {
     if (IP == nullptr || IP[0] == 0 || strlen(IP) > 15) return;
     unsigned index = 0;
     BanStruct* temp = nullptr;
-    LockMutex(banListMutex);
+    banListMutex.Lock();
     for (; index < banList.Size(); index++) {
         if (strcmp(IP, reinterpret_cast<BanStruct*>(banList[index])->IP) == 0) {
             temp = reinterpret_cast<BanStruct*>(banList[index]);
@@ -147,7 +137,7 @@ void raknet::RakPeer::RemoveFromBanList(const char* IP) {
             break;
         }
     }
-    UnlockMutex(banListMutex);
+    banListMutex.Unlock();
     if (temp) {
         samp::crt::Delete(temp->IP);
         samp::crt::Delete(temp);
@@ -160,7 +150,7 @@ bool raknet::RakPeer::IsBanned(const char* IP) {
     if (banList.Size() == 0) return false;   // no mutex if the list is empty
 
     const unsigned time = orig::GetTime();
-    LockMutex(banListMutex);
+    banListMutex.Lock();
     while (banListIndex < banList.Size()) {
         BanStruct* ban = reinterpret_cast<BanStruct*>(banList[banListIndex]);
         if (ban->timeout > 0 && ban->timeout < time) {
@@ -175,14 +165,14 @@ bool raknet::RakPeer::IsBanned(const char* IP) {
             for (;;) {
                 if (ban->IP[characterIndex] == IP[characterIndex]) {
                     if (IP[characterIndex] == 0) {
-                        UnlockMutex(banListMutex);
+                        banListMutex.Unlock();
                         return true;
                     }
                     characterIndex++;
                 } else {
                     if (ban->IP[characterIndex] == 0 || IP[characterIndex] == 0) break;
                     if (ban->IP[characterIndex] == '*') {
-                        UnlockMutex(banListMutex);
+                        banListMutex.Unlock();
                         return true;
                     }
                     break;
@@ -191,14 +181,14 @@ bool raknet::RakPeer::IsBanned(const char* IP) {
             banListIndex++;
         }
     }
-    UnlockMutex(banListMutex);
+    banListMutex.Unlock();
     return false;
 }
 
 // ---- Systems we aren't connected to ----
 
 // 0x1003A290: Ping(host, port, onlyReplyOnAcceptingConnections); SA-MP doesn't check IsActive.
-void raknet::RakPeer::PingHost(const char* host, uint16_t remotePort, bool onlyReplyOnAcceptingConnections) {
+void raknet::RakPeer::PingHostImpl(const char* host, uint16_t remotePort, bool onlyReplyOnAcceptingConnections) {
     if (host == nullptr) return;
     if (host[0] < '0' || host[0] > '2') host = DomainNameToIP(host);
 
@@ -217,7 +207,7 @@ void raknet::RakPeer::PingHost(const char* host, uint16_t remotePort, bool onlyR
            host, remotePort);
 }
 // 0x1003A3F0
-void raknet::RakPeer::AdvertiseSystem(const char* host, uint16_t remotePort, const char* data, int dataLength) {
+void raknet::RakPeer::AdvertiseSystemImpl(const char* host, uint16_t remotePort, const char* data, int dataLength) {
     if (IsActive() == false) return;
     if (host == nullptr) return;
     if (host[0] < '0' || host[0] > '2') host = DomainNameToIP(host);
@@ -240,7 +230,7 @@ void raknet::RakPeer::AdvertiseSystem(const char* host, uint16_t remotePort, con
 // ---- Compression, plugins, packet queues ----
 
 // 0x1003A560
-bool raknet::RakPeer::DeleteCompressionLayer(bool inputLayer) {
+bool raknet::RakPeer::DeleteCompressionLayerImpl(bool inputLayer) {
     if (IsActive()) return false;
     if (inputLayer) {
         if (inputTree) {
@@ -256,14 +246,14 @@ bool raknet::RakPeer::DeleteCompressionLayer(bool inputLayer) {
     return true;
 }
 // 0x1003A5E0
-void raknet::RakPeer::AttachPlugin(PluginInterface* plugin) {
+void raknet::RakPeer::AttachPluginImpl(PluginInterface* plugin) {
     if (messageHandlerList.GetIndexOf(plugin) == kMaxUnsignedLong) {
         messageHandlerList.Insert(plugin);
         VirtualCall<void, 0x00>(plugin, this);   // OnAttach
     }
 }
 // 0x1003A620
-void raknet::RakPeer::DetachPlugin(PluginInterface* plugin) {
+void raknet::RakPeer::DetachPluginImpl(PluginInterface* plugin) {
     if (plugin == nullptr) return;
     const unsigned index = messageHandlerList.GetIndexOf(plugin);
     if (index != kMaxUnsignedLong) {
@@ -274,7 +264,7 @@ void raknet::RakPeer::DetachPlugin(PluginInterface* plugin) {
     }
 }
 // 0x1003A670: returned packets go to packetPool (+0xDCE), which Receive reads.
-void raknet::RakPeer::PushBackPacket(Packet* packet, bool pushAtHead) {
+void raknet::RakPeer::PushBackPacketImpl(Packet* packet, bool pushAtHead) {
     if (pushAtHead) packetPool.PushAtHead(packet, 0);
     else packetPool.Push(packet);
 }
@@ -298,14 +288,14 @@ bool raknet::RakPeer::HandleRPCPacket(const char* data, int length, PlayerID pla
 
     uint8_t uniqueIdentifier;
     incomingBitStream.Read<uint8_t>(uniqueIdentifier);
-    const uint8_t rpcIndex = GetIndexFromFunctionName(rpcMap, uniqueIdentifier);
+    const uint8_t rpcIndex = rpcMap.GetIndexFromFunctionName(uniqueIdentifier);
 
     if (incomingBitStream.ReadCompressed(reinterpret_cast<uint8_t*>(&rpcParms.numberOfBitsOfData), 32, true) == false ||
         rpcIndex == UNDEFINED_RPC_INDEX)
         return false;
-    uint8_t* node = GetNodeFromIndex(rpcMap, rpcIndex);   // RPCNode: uniqueIdentifier, functionPointer (+1)
+    RPCNode* node = rpcMap.GetNodeFromIndex(rpcIndex);
     if (node == nullptr) return false;
-    const RPCFunction functionPointer = *reinterpret_cast<RPCFunction*>(node + 1);
+    const RPCFunction functionPointer = reinterpret_cast<RPCFunction>(node->functionPointer);
 
     if (rpcParms.numberOfBitsOfData == 0) {
         rpcParms.input = nullptr;
@@ -333,7 +323,7 @@ bool raknet::RakPeer::HandleRPCPacket(const char* data, int length, PlayerID pla
 // ---- Sending ----
 
 // 0x1003BB80: Send(data, length in bytes). SA-MP: connectionMode = NO_ACTION.
-bool raknet::RakPeer::SendData(const char* data, int length, PacketPriority priority, PacketReliability reliability,
+bool raknet::RakPeer::SendDataImpl(const char* data, int length, PacketPriority priority, PacketReliability reliability,
                                char orderingChannel, PlayerID playerId, bool broadcast) {
     if (data == nullptr || length < 0) return false;
     if (remoteSystemList == nullptr || endThreads == true) return false;
@@ -344,7 +334,7 @@ bool raknet::RakPeer::SendData(const char* data, int length, PacketPriority prio
     return true;
 }
 // 0x1003BC90 — Send(BitStream).
-bool raknet::RakPeer::SendBitStream(const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
+bool raknet::RakPeer::SendBitStreamImpl(const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
                                     char orderingChannel, PlayerID playerId, bool broadcast) {
     if (BitsToBytes(bitStream->GetNumberOfBitsUsed()) == 0) return false;
     if (remoteSystemList == nullptr || endThreads == true) return false;
@@ -428,7 +418,7 @@ bool raknet::RakPeer::SendImmediate(char* data, int numberOfBitsToSend, PacketPr
         RemoteSystemStruct& rs = remoteSystemList[sendList[sendListIndex]];
         if (outputTree) {
             BitStream bitStreamCopy(static_cast<int>(numberOfBytesUsed));
-            EncodeArray(outputTree, reinterpret_cast<uint8_t*>(data), numberOfBytesUsed, &bitStreamCopy);
+            outputTree->EncodeArray(reinterpret_cast<uint8_t*>(data), numberOfBytesUsed, &bitStreamCopy);
             compressedBytesSent += BitsToBytes(bitStreamCopy.GetNumberOfBitsUsed());
             ReliabilityLayerSend(rs.ReliabilityLayer(), reinterpret_cast<char*>(bitStreamCopy.GetData()), bitStreamCopy.GetNumberOfBitsUsed(),
                                  priority, reliability, orderingChannel, true, MTUSize, currentTime);
@@ -560,22 +550,22 @@ unsigned raknet::RemoteSystemLookup::Remove(const PlayerID& key) {
 }
 
 void InjectRakPeerSendHooks() {
-    RH_METHOD("RakPeer::RPC(bitStream)", 0x10039FE0, &raknet::RakPeer::RPCBitStream);
+    RH_METHOD("RakPeer::RPC(bitStream)", 0x10039FE0, &raknet::RakPeer::RPCBitStreamImpl);
     RH_METHOD("RakPeer::AddToBanList", 0x1003A090, &raknet::RakPeer::AddToBanList);
     RH_METHOD("RakPeer::ClearBanList", 0x1003A220, &raknet::RakPeer::ClearBanList);
-    RH_METHOD("RakPeer::PingHost", 0x1003A290, &raknet::RakPeer::PingHost);
-    RH_METHOD("RakPeer::AdvertiseSystem", 0x1003A3F0, &raknet::RakPeer::AdvertiseSystem);
-    RH_METHOD("RakPeer::DeleteCompressionLayer", 0x1003A560, &raknet::RakPeer::DeleteCompressionLayer);
-    RH_METHOD("RakPeer::AttachPlugin", 0x1003A5E0, &raknet::RakPeer::AttachPlugin);
-    RH_METHOD("RakPeer::DetachPlugin", 0x1003A620, &raknet::RakPeer::DetachPlugin);
-    RH_METHOD("RakPeer::PushBackPacket", 0x1003A670, &raknet::RakPeer::PushBackPacket);
+    RH_METHOD("RakPeer::PingHost", 0x1003A290, &raknet::RakPeer::PingHostImpl);
+    RH_METHOD("RakPeer::AdvertiseSystem", 0x1003A3F0, &raknet::RakPeer::AdvertiseSystemImpl);
+    RH_METHOD("RakPeer::DeleteCompressionLayer", 0x1003A560, &raknet::RakPeer::DeleteCompressionLayerImpl);
+    RH_METHOD("RakPeer::AttachPlugin", 0x1003A5E0, &raknet::RakPeer::AttachPluginImpl);
+    RH_METHOD("RakPeer::DetachPlugin", 0x1003A620, &raknet::RakPeer::DetachPluginImpl);
+    RH_METHOD("RakPeer::PushBackPacket", 0x1003A670, &raknet::RakPeer::PushBackPacketImpl);
     RH_METHOD("RakPeer::HandleRPCPacket", 0x1003A6A0, &raknet::RakPeer::HandleRPCPacket);
     RH_METHOD("RakPeer::SendBuffered", 0x1003A840, &raknet::RakPeer::SendBuffered);
     RH_METHOD("RakPeer::ClearBufferedCommands", 0x1003A8D0, &raknet::RakPeer::ClearBufferedCommands);
     RH_METHOD("RakPeer::ClearRequestedConnectionList", 0x1003A910, &raknet::RakPeer::ClearRequestedConnectionList);
     RH_METHOD("RakPeer::AddPacketToProducer", 0x1003A950, &raknet::RakPeer::AddPacketToProducer);
-    RH_METHOD("RakPeer::SendData", 0x1003BB80, &raknet::RakPeer::SendData);
-    RH_METHOD("RakPeer::SendBitStream", 0x1003BC90, &raknet::RakPeer::SendBitStream);
+    RH_METHOD("RakPeer::SendData", 0x1003BB80, &raknet::RakPeer::SendDataImpl);
+    RH_METHOD("RakPeer::SendBitStream", 0x1003BC90, &raknet::RakPeer::SendBitStreamImpl);
     RH_METHOD("RakPeer::RemoveFromBanList", 0x1003BD90, &raknet::RakPeer::RemoveFromBanList);
     RH_METHOD("RakPeer::IsBanned", 0x1003BEA0, &raknet::RakPeer::IsBanned);
     RH_METHOD("RakPeer::GetIndexFromPlayerIDThreaded", 0x1003BFF0, &raknet::RakPeer::GetIndexFromPlayerIDThreaded);

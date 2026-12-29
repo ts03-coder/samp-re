@@ -5,6 +5,8 @@
 #include "../core/Base.h"
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
+#include "../core/Functions.h"
+#include "CHttpClient.h"
 #include <winsock2.h>
 #include <cstdio>
 #include <cstdlib>
@@ -75,40 +77,9 @@ void __cdecl Base64Encode(const char* in, char* out) {
 }
 } // namespace util
 
-#pragma pack(push, 1)
-class CHttpClient {
-public:
-    SOCKET   m_socket;        // +0x00
-    uint16_t m_port;          // +0x04
-    int      m_type;          // +0x06 1 GET, 2 POST, 3 HEAD
-    char*    m_host;          // +0x0A
-    char*    m_path;          // +0x0E
-    char*    m_postData;      // +0x12 only for POST
-    char*    m_referer;       // +0x16
-    char*    m_header;        // +0x1A response headers
-    char*    m_body;          // +0x1E response body
-    int      m_headerLen;     // +0x22
-    int      m_bodyLen;       // +0x26
-    int      m_responseCode;  // +0x2A
-    int      m_contentType;   // +0x2E 2 text/html, 1 text/plain, 0 anything else
-    int      m_error;         // +0x32 1 DNS, 2 socket, 3 connect, 4 send, 5 body too large, 6 not HTTP
-
-    CHttpClient* Construct();                                                       // 0x100022C0
-    void         Destruct();                                                        // 0x10002320
-    bool         GetHeaderValue(const char* name, char* out, int maxLen);           // 0x10002390
-    int          CloseConnection();                                                 // 0x10002420
-    bool         Send(const char* data);                                            // 0x10002430
-    int          Recv(char* buf, int len);                                          // 0x10002470
-    void         InitRequest(int type, const char* url, const char* post, const char* referer);   // 0x10002490
-    void         Process();                                                         // 0x10002660
-    bool         Connect(const char* host, int port);                               // 0x10002980
-    void         Request();                                                         // 0x10002A40
-    int          ProcessURL(int type, const char* url, const char* post, const char* referer);    // 0x10002C20
-};
-#pragma pack(pop)
 static_assert(sizeof(CHttpClient) == 0x36);
 
-CHttpClient* CHttpClient::Construct() {
+CHttpClient* CHttpClient::ConstructImpl() {
     std::memset(&m_port, 0, 0x16);
     m_header = m_body = nullptr;
     m_headerLen = m_bodyLen = m_responseCode = m_contentType = 0;
@@ -119,7 +90,7 @@ CHttpClient* CHttpClient::Construct() {
     return this;
 }
 
-void CHttpClient::Destruct() {
+void CHttpClient::DestructImpl() {
     if (m_path) samp::crt::Free(m_path);
     if (m_host) samp::crt::Free(m_host);
     if (m_referer) samp::crt::Free(m_referer);
@@ -130,9 +101,9 @@ void CHttpClient::Destruct() {
 }
 
 // Value of header name (after "name "), up to the end of the line; false if it is missing or longer than maxLen.
-bool CHttpClient::GetHeaderValue(const char* name, char* out, int maxLen) {
+bool CHttpClient::GetHeaderValueImpl(const char* name, char* out, int maxLen) {
     const int nameLen = static_cast<int>(std::strlen(name));
-    const char* found = samp::Cdecl<char*>(0x10017190, m_header, name);   // util::StrStrI
+    const char* found = util::orig::StrStrI(m_header, name);
     if (!found) return false;
     const char* start = found + nameLen + 1;
     const char* end = std::strchr(start, '\n');
@@ -157,7 +128,7 @@ bool CHttpClient::Send(const char* data) {
 int CHttpClient::Recv(char* buf, int len) { return recv(m_socket, buf, len, 0); }
 
 // Splits url ("host[:port]/path") and remembers the type, referer and POST data.
-void CHttpClient::InitRequest(int type, const char* url, const char* post, const char* referer) {
+void CHttpClient::InitRequestImpl(int type, const char* url, const char* post, const char* referer) {
     char* buf = static_cast<char*>(samp::crt::Malloc(std::strlen(url) + 0x100));
     std::strcpy(buf, url);
     m_type = type;
@@ -193,7 +164,7 @@ void CHttpClient::InitRequest(int type, const char* url, const char* post, const
 }
 
 // Reads the response: headers up to "\r\n\r\n"/"\n\n", then the body up to CONTENT-LENGTH or until the connection closes.
-void CHttpClient::Process() {
+void CHttpClient::ProcessImpl() {
     char* chunk = static_cast<char*>(samp::crt::Malloc(0x1000));
     char* data = static_cast<char*>(samp::crt::Malloc(1));
     bool headerDone = false, hasLength = false;
@@ -219,7 +190,7 @@ void CHttpClient::Process() {
                     const int skip = data[headerLen] == '\n' ? 2 : 4;
                     total = total - headerLen - skip;
                     std::memmove(data, data + headerLen + skip, total);
-                    char* cl = samp::Cdecl<char*>(0x10017190, header, "CONTENT-LENGTH:");   // util::StrStrI
+                    char* cl = util::orig::StrStrI(header, "CONTENT-LENGTH:");
                     if (cl) {
                         const char* digits = cl + 0x10;
                         hasLength = true;
@@ -261,7 +232,7 @@ void CHttpClient::Process() {
     m_header = header;
     m_body = data;
     m_contentType = 2;
-    if (samp::Thiscall<bool>(0x10002390, this, "CONTENT-TYPE:", contentType, 0x100) != true)   // GetHeaderValue
+    if (GetHeaderValue("CONTENT-TYPE:", contentType, 0x100) != true)
         return;
     if (std::strstr(contentType, "text/html")) {
         m_contentType = 2;
@@ -270,7 +241,7 @@ void CHttpClient::Process() {
     m_contentType = std::strstr(contentType, "text/plain") ? 1 : 0;
 }
 
-bool CHttpClient::Connect(const char* host, int port) {
+bool CHttpClient::ConnectImpl(const char* host, int port) {
     hostent* he = gethostbyname(host);
     if (!he) {
         m_error = 1;
@@ -294,8 +265,8 @@ bool CHttpClient::Connect(const char* host, int port) {
 }
 
 // Connects, sends the request for m_type and reads the response.
-void CHttpClient::Request() {
-    if (!samp::Thiscall<bool>(0x10002980, this, m_host, static_cast<int>(m_port))) return;   // Connect
+void CHttpClient::RequestImpl() {
+    if (!Connect(m_host, static_cast<int>(m_port))) return;
     char* req;   // uninitialized in the original for an unknown type
     switch (m_type) {
     case 1:
@@ -329,13 +300,13 @@ void CHttpClient::Request() {
         return;
     }
     samp::crt::Free(req);
-    samp::Thiscall<void>(0x10002660, this);   // CHttpClient::Process
+    Process();
 }
 
-int CHttpClient::ProcessURL(int type, const char* url, const char* post, const char* referer) {
+int CHttpClient::ProcessURLImpl(int type, const char* url, const char* post, const char* referer) {
     std::printf("CHttpClient::ProcessURL %s\n", url);
-    samp::Thiscall<void>(0x10002490, this, type, url, post, referer);   // CHttpClient::InitRequest
-    samp::Thiscall<void>(0x10002A40, this);                             // CHttpClient::Request
+    InitRequest(type, url, post, referer);
+    Request();
     return m_error;
 }
 
@@ -346,17 +317,17 @@ struct LocalPlayerPed {
 void* LocalPlayerPed::GetPlayerPed() { return m_pPed; }
 
 void InjectHttpClientHooks() {
-    RH_METHOD("CHttpClient::CHttpClient", 0x100022C0, &CHttpClient::Construct);
-    RH_METHOD("CHttpClient::~CHttpClient", 0x10002320, &CHttpClient::Destruct);
-    RH_METHOD("CHttpClient::GetHeaderValue", 0x10002390, &CHttpClient::GetHeaderValue);
+    RH_METHOD("CHttpClient::CHttpClient", 0x100022C0, &CHttpClient::ConstructImpl);
+    RH_METHOD("CHttpClient::~CHttpClient", 0x10002320, &CHttpClient::DestructImpl);
+    RH_METHOD("CHttpClient::GetHeaderValue", 0x10002390, &CHttpClient::GetHeaderValueImpl);
     RH_METHOD("CHttpClient::CloseConnection", 0x10002420, &CHttpClient::CloseConnection);
     RH_METHOD("CHttpClient::Send", 0x10002430, &CHttpClient::Send);
     RH_METHOD("CHttpClient::Recv", 0x10002470, &CHttpClient::Recv);
-    RH_METHOD("CHttpClient::InitRequest", 0x10002490, &CHttpClient::InitRequest);
-    RH_METHOD("CHttpClient::Process", 0x10002660, &CHttpClient::Process);
-    RH_METHOD("CHttpClient::Connect", 0x10002980, &CHttpClient::Connect);
-    RH_METHOD("CHttpClient::Request", 0x10002A40, &CHttpClient::Request);
-    RH_METHOD("CHttpClient::ProcessURL", 0x10002C20, &CHttpClient::ProcessURL);
+    RH_METHOD("CHttpClient::InitRequest", 0x10002490, &CHttpClient::InitRequestImpl);
+    RH_METHOD("CHttpClient::Process", 0x10002660, &CHttpClient::ProcessImpl);
+    RH_METHOD("CHttpClient::Connect", 0x10002980, &CHttpClient::ConnectImpl);
+    RH_METHOD("CHttpClient::Request", 0x10002A40, &CHttpClient::RequestImpl);
+    RH_METHOD("CHttpClient::ProcessURL", 0x10002C20, &CHttpClient::ProcessURLImpl);
     RH_FN("util::StrStrI", 0x10017190, &util::StrStrI);
     RH_FN("util::Base64Encode", 0x100174B0, &util::Base64Encode);
     RH_METHOD("CLocalPlayer::GetPlayerPed", 0x10002D50, &LocalPlayerPed::GetPlayerPed);

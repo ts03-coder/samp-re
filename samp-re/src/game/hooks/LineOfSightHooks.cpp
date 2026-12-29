@@ -13,7 +13,6 @@ namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 // gta_sa.exe variables (samp::VA leaves them alone, but this makes it clear they belong to GTA).
 template <typename T> inline T& A(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-inline CPedGta* LocalGtaPed() { return samp::Cdecl<CPedGta*>(0x100B33D0); }   // game::FindPlayerPedGta
 inline bool CollisionDisabled() { return samp::pNetGame() && samp::pNetGame()->m_bDisableCollision; }
 } // namespace
 
@@ -33,7 +32,7 @@ static uint32_t __cdecl ProcessLineOfSightHook(float* origin, float* target, uin
         if (bi && bi->pHitEntity && bi->pHitEntity->vtable != kPlaceableVtable && bi->pHitEntity->matrix) {
             float* c = &G<float>(0x10150A34);
             if (G<int>(0x10118970) == 0) {
-                samp::Cdecl<void>(0x100B4480, c, bi->pHitEntity->matrix, &bi->vecOffsets);   // game::ProjectPoint
+                game::orig::ProjectPoint(reinterpret_cast<VECTOR*>(c), bi->pHitEntity->matrix, &bi->vecOffsets);
             } else {
                 // The original rereads bi->hitEntity->matrix for every component.
                 c[0] = bi->pHitEntity->matrix->pos.X + bi->vecOffsets.X;
@@ -43,17 +42,18 @@ static uint32_t __cdecl ProcessLineOfSightHook(float* origin, float* target, uin
             for (int i = 0; i < 3; ++i) target[i] = (c[i] - origin[i]) + c[i];
         }
     }
-    G<uint32_t>(0x10151500) = samp::Cdecl<uint32_t>(0x100B3280, origin, target, colPoint, outEntity, buildings,
-            vehicles, peds, objects, dummies, seeThrough, camera, shootThrough);   // game::ProcessLineOfSight
+    G<uint32_t>(0x10151500) = game::orig::ProcessLineOfSight(
+        reinterpret_cast<VECTOR*>(origin), reinterpret_cast<VECTOR*>(target), colPoint, outEntity,
+        buildings, vehicles, peds, objects, dummies, seeThrough, camera, shootThrough);
     if (G<int>(0x10118970) != 2) {
         if (!G<CPlayerPed*>(0x1015151C)) return G<uint32_t>(0x10151500);
         if (G<CPlayerPed*>(0x1015151C) != samp::pGame()->FindPlayerPed()) {
             BULLET_HIT_INFO* bi = G<BULLET_HIT_INFO*>(0x10151520);
             if (bi && !bi->pHitEntity) {
                 // A hit on the local player or their vehicle (ped flag 0x100 = in a vehicle) is cancelled.
-                bool cancel = *outEntity == LocalGtaPed();
-                if (!cancel && (LocalGtaPed()->pedFlags & 0x100))
-                    cancel = *outEntity == LocalGtaPed()->vehicle;
+                bool cancel = *outEntity == game::orig::FindPlayerPedGta();
+                if (!cancel && (game::orig::FindPlayerPedGta()->pedFlags & 0x100))
+                    cancel = *outEntity == game::orig::FindPlayerPedGta()->vehicle;
                 if (cancel) {
                     *outEntity = nullptr;
                     colPoint[0] = colPoint[1] = colPoint[2] = 0;
@@ -63,7 +63,8 @@ static uint32_t __cdecl ProcessLineOfSightHook(float* origin, float* target, uin
         }
     }
     if (G<CPlayerPed*>(0x1015151C) && G<CPlayerPed*>(0x1015151C) == samp::pGame()->FindPlayerPed())
-        samp::Stdcall<void>(0x100A4D00, origin, target, colPoint, outEntity);   // gamehooks::BulletHitHook
+        orig::BulletHitHook(reinterpret_cast<VECTOR*>(origin), reinterpret_cast<uint32_t>(target), reinterpret_cast<VECTOR*>(colPoint),
+                            reinterpret_cast<CEntityGta**>(outEntity));
     return G<uint32_t>(0x10151500);
 }
 
@@ -87,7 +88,7 @@ static uint32_t __cdecl FireInstantHitBody(uint32_t firingEntity, uint32_t origi
     G<uint32_t>(0x10151538) = damageOrigin;
     G<uint32_t>(0x1015153C) = a7;
     G<uint32_t>(0x10151540) = a8;
-    if (G<uint32_t>(0x10151524) != reinterpret_cast<uint32_t>(LocalGtaPed())) return a8;
+    if (G<uint32_t>(0x10151524) != reinterpret_cast<uint32_t>(game::orig::FindPlayerPedGta())) return a8;
     if (CNetGame* ng = samp::pNetGame())
         if (CPlayerPool* pool = ng->m_pPools->m_pPlayer) pool->Unk_100138C0();   // 0x100138C0
     UpdateLocalPedAfterShot();
@@ -117,7 +118,7 @@ __declspec(naked) int FireInstantHitHook() {
 // local player. The GTA original isn't called; eax = arg1.
 static uint32_t __cdecl FireSniperBody(uint32_t a1) {
     G<uint32_t>(0x10151524) = a1;
-    if (G<uint32_t>(0x10151524) == reinterpret_cast<uint32_t>(LocalGtaPed())) UpdateLocalPedAfterShot();
+    if (G<uint32_t>(0x10151524) == reinterpret_cast<uint32_t>(game::orig::FindPlayerPedGta())) UpdateLocalPedAfterShot();
     return a1;
 }
 __declspec(naked) int FireSniperHook() {
@@ -164,10 +165,10 @@ __declspec(naked) int SkipPhysicalProcessingHook() {
         call SkipPhysicalProcessingBody
         test eax, eax
         popad
-        jz orig
+        jz original
         xor eax, eax
         ret
-    orig:
+    original:
         mov eax, 0x41A990
         jmp eax
     }

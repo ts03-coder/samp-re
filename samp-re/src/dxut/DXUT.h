@@ -37,8 +37,13 @@ constexpr unsigned EVENT_LISTBOX_SELECTION = 0x702;
 struct DXUTBlendColor {
     uint32_t States[6];                                                               // +0x00
     float Current[4];                                                                 // +0x18 D3DXCOLOR
-    void Init(uint32_t defaultColor, uint32_t disabledColor, uint32_t hiddenColor);   // 0x10085D00
+    void Init(uint32_t defaultColor, uint32_t disabledColor, uint32_t hiddenColor) {
+        samp::Thiscall<void>(0x10085D00, this, defaultColor, disabledColor, hiddenColor);
+    }
     void Blend(unsigned state, float elapsed, float rate);                            // 0x10085DB0
+
+    // Implementations of the methods above that are called through their original addresses.
+    void InitImpl(uint32_t defaultColor, uint32_t disabledColor, uint32_t hiddenColor);
 };
 
 struct CDXUTElement {
@@ -142,6 +147,7 @@ struct CInputLocale {                // CDXUTIMEEditBox::s_Locale, filled in by 
 struct CDXUTControl;
 struct CDXUTButton;
 struct CDXUTSlider;
+struct CDXUTEditBox;
 struct CDXUTDialogResourceManager;
 using GuiEventCallback = void(__stdcall*)(unsigned event, int controlId, CDXUTControl* control, void* userContext);
 
@@ -161,14 +167,20 @@ struct CDXUTDialogResourceManager {
     FontNodeArray m_FontCache;            // +0x14
     void* m_pd3dDevice;                   // +0x20
 
-    CDXUTDialogResourceManager* Construct();                         // 0x1008C5F0
-    long OnCreateDevice(void* device);                               // 0x1008C6D0
-    long OnResetDevice();                                            // 0x10086870
-    void OnLostDevice();                                             // 0x100868D0
+    CDXUTDialogResourceManager* Construct() { return samp::Thiscall<CDXUTDialogResourceManager*>(0x1008C5F0, this); }
+    long OnCreateDevice(void* device) { return samp::Thiscall<long>(0x1008C6D0, this, device); }
+    long OnResetDevice() { return samp::Thiscall<long>(0x10086870, this); }
+    void OnLostDevice() { samp::Thiscall<void>(0x100868D0, this); }
     int AddFont(const char* face, int height, int weight);           // 0x1008C760
     int AddTexture(const char* filename);                            // 0x10089640
     long CreateFont_(unsigned index);                                // 0x1008BFE0
     long CreateTexture(unsigned index);                              // 0x10087320
+
+    // Implementations of the methods above that are called through their original addresses.
+    long OnResetDeviceImpl();
+    void OnLostDeviceImpl();
+    CDXUTDialogResourceManager* ConstructImpl();
+    long OnCreateDeviceImpl(void* device);
 };
 
 struct CDXUTDialog {
@@ -200,47 +212,77 @@ struct CDXUTDialog {
     CDXUTDialog* m_pPrevDialog;           // +0x1E6
 
     // BasicControls.cpp
-    void SetCallback(GuiEventCallback callback, void* userContext);                                       // 0x100842B0
+    void SetCallback(GuiEventCallback callback, void* userContext) {
+        samp::Thiscall<void>(0x100842B0, this, callback, userContext);
+    }
     void SendEvent(unsigned event, bool triggeredByUser, CDXUTControl* control);                          // 0x100842D0
-    void RequestFocus(CDXUTControl* control);                                                             // 0x10084320
-    void SetBackgroundColors(uint32_t topLeft, uint32_t topRight, uint32_t bottomLeft, uint32_t bottomRight);   // 0x10084690
+    void RequestFocus(CDXUTControl* control) { samp::Thiscall<void>(0x10084320, this, control); }
+    void SetBackgroundColors(uint32_t topLeft, uint32_t topRight, uint32_t bottomLeft, uint32_t bottomRight) {
+        samp::Thiscall<void>(0x10084690, this, topLeft, topRight, bottomLeft, bottomRight);
+    }
     static void __cdecl ClearFocus();                                                                     // 0x100846F0
 
     // Dialog.cpp
-    CDXUTDialog* Construct();                                                                             // 0x1008C450
-    void Destruct();                                                                                      // 0x1008C520
-    void Init(CDXUTDialogResourceManager* manager);                                                       // 0x100901B0
+    CDXUTDialog* Construct() { return samp::Thiscall<CDXUTDialog*>(0x1008C450, this); }
+    void Destruct() { samp::Thiscall<void>(0x1008C520, this); }
+    void Init(CDXUTDialogResourceManager* manager) { samp::Thiscall<void>(0x100901B0, this, manager); }
     void Refresh();                                                                                       // 0x100895C0
-    bool MsgProc(HWND wnd, unsigned msg, WPARAM wParam, LPARAM lParam);                                   // 0x10089770
+    bool MsgProc(HWND wnd, unsigned msg, WPARAM wParam, LPARAM lParam) {
+        return samp::Thiscall<bool>(0x10089770, this, wnd, msg, wParam, lParam);
+    }
     void RemoveAllControls();                                                                             // 0x1008BEC0
     long InitControl(CDXUTControl* control);                                                              // 0x1008BF40
-    long AddControl(CDXUTControl* control);                                                               // 0x1008BFB0
-    long AddButton(int id, const char* text, int x, int y, int width, int height, unsigned hotkey, bool isDefault, CDXUTButton** out);   // 0x10090600
-    long AddSlider(int id, int x, int y, int width, int height, int min, int max, int value, bool isDefault, CDXUTSlider** out);         // 0x10090810
-    long AddEditBox(int id, const char* text, int x, int y, int width, int height, bool isDefault, CDXUTControl** out);                 // 0x100909A0
+    long AddControl(CDXUTControl* control) { return samp::Thiscall<long>(0x1008BFB0, this, control); }
+    long AddButton(int id, const char* text, int x, int y, int width, int height, unsigned hotkey, bool isDefault,
+                   CDXUTButton** out) {
+        return samp::Thiscall<long>(0x10090600, this, id, text, x, y, width, height, hotkey, isDefault, out);
+    }
+    long AddSlider(int id, int x, int y, int width, int height, int min, int max, int value, bool isDefault, CDXUTSlider** out) {
+        return samp::Thiscall<long>(0x10090810, this, id, x, y, width, height, min, max, value, isDefault, out);
+    }
+    long AddEditBox(int id, const char* text, int x, int y, int width, int height, bool isDefault, CDXUTEditBox** out) {
+        return samp::Thiscall<long>(0x100909A0, this, id, text, x, y, width, height, isDefault, out);
+    }
     CDXUTControl* GetControl(int id);                                                                     // 0x10086B30
-    CDXUTControl* GetControlOfType(int id, int type);                                                     // 0x10086B60
+    CDXUTControl* GetControlOfType(int id, int type) { return samp::Thiscall<CDXUTControl*>(0x10086B60, this, id, type); }
     CDXUTControl* GetControlAtPoint(POINT pt);                                                            // 0x10086A10
     void OnMouseMove(POINT pt);                                                                           // 0x10086A90
     void FocusDefaultControl();                                                                           // 0x10087250
     bool OnCycleFocus(bool forward);                                                                      // 0x10087290
     static CDXUTControl* __cdecl GetNextControl(CDXUTControl* control);                                   // 0x10086BA0
     static CDXUTControl* __cdecl GetPrevControl(CDXUTControl* control);                                   // 0x10086BF0
-    DXUTFontNode* GetFont(unsigned index);                                                                // 0x100869B0
+    DXUTFontNode* GetFont(unsigned index) { return samp::Thiscall<DXUTFontNode*>(0x100869B0, this, index); }
     DXUTTextureNode* GetTexture(unsigned index);                                                          // 0x100869E0
     long SetFont(unsigned index, const char* face, int height, int weight);                               // 0x1008C8C0
     long SetTexture(unsigned index, const char* filename);                                                // 0x10089700
     long SetDefaultElement(int controlType, unsigned element, const CDXUTElement* value);                 // 0x10089B20
 
     // DialogDraw.cpp
-    void SetFonts();                                                                                      // 0x1008D030
+    void SetFonts() { samp::Thiscall<void>(0x1008D030, this); }
     void InitDefaultElements();                                                                           // 0x1008D070
-    long OnRender(float elapsed);                                                                         // 0x100901D0
+    long OnRender(float elapsed) { return samp::Thiscall<long>(0x100901D0, this, elapsed); }
     long DrawRect(const RECT* rect, uint32_t color);                                                      // 0x10084360
     long DrawSprite(CDXUTElement* element, const RECT* dest);                                             // 0x10086C90
     long DrawText_(const char* text, CDXUTElement* element, const RECT* dest, bool shadow, int count);    // 0x1008C950
     long DrawTextWide(const wchar_t* text, CDXUTElement* element, const RECT* dest, bool shadow, int count);   // 0x1008CCC0
     long CalcTextRectWide(const wchar_t* text, CDXUTElement* element, RECT* dest, int count);             // 0x100870D0
+
+    // Implementations of the methods above that are called through their original addresses.
+    void SetCallbackImpl(GuiEventCallback callback, void* userContext);
+    void RequestFocusImpl(CDXUTControl* control);
+    void SetBackgroundColorsImpl(uint32_t topLeft, uint32_t topRight, uint32_t bottomLeft, uint32_t bottomRight);
+    DXUTFontNode* GetFontImpl(unsigned index);
+    CDXUTControl* GetControlOfTypeImpl(int id, int type);
+    bool MsgProcImpl(HWND wnd, unsigned msg, WPARAM wParam, LPARAM lParam);
+    long AddControlImpl(CDXUTControl* control);
+    CDXUTDialog* ConstructImpl();
+    void DestructImpl();
+    void SetFontsImpl();
+    void InitImpl(CDXUTDialogResourceManager* manager);
+    long OnRenderImpl(float elapsed);
+    long AddButtonImpl(int id, const char* text, int x, int y, int width, int height, unsigned hotkey, bool isDefault, CDXUTButton** out);
+    long AddSliderImpl(int id, int x, int y, int width, int height, int min, int max, int value, bool isDefault, CDXUTSlider** out);
+    long AddEditBoxImpl(int id, const char* text, int x, int y, int width, int height, bool isDefault, CDXUTEditBox** out);
 };
 
 struct CDXUTControl {
@@ -297,7 +339,10 @@ struct CDXUTStatic : CDXUTControl {
     void* ScalarDelete(unsigned flags);                                   // 0x10090B30
     void Render(void* device, float elapsed);                             // 0x1008DD40
     int ContainsPoint(POINT pt);                                          // 0x1008DD20
-    long SetText(const char* text);                                       // 0x10087430
+    long SetText(const char* text) { return samp::Thiscall<long>(0x10087430, this, text); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    long SetTextImpl(const char* text);
 };
 
 struct CDXUTButton : CDXUTStatic {
@@ -356,7 +401,7 @@ struct CDXUTScrollBar : CDXUTControl {
     int m_Arrow;                                                          // +0xA6 ArrowState
     double m_dArrowTS;                                                    // +0xAA
 
-    CDXUTScrollBar* Construct(CDXUTDialog* dialog);                       // 0x1008E5C0
+    CDXUTScrollBar* Construct(CDXUTDialog* dialog) { return samp::Thiscall<CDXUTScrollBar*>(0x1008E5C0, this, dialog); }
     void Destruct();                                                      // 0x1008E670
     void* ScalarDelete(unsigned flags);                                   // 0x10090CC0
     void Render(void* device, float elapsed);                             // 0x10088340
@@ -365,9 +410,13 @@ struct CDXUTScrollBar : CDXUTControl {
     void UpdateRects();                                                   // 0x10088020
     void UpdateThumbRect();                                               // 0x10084C10
     void Cap();                                                           // 0x10084CF0
-    void Scroll(int delta);                                               // 0x100880A0
+    void Scroll(int delta) { samp::Thiscall<void>(0x100880A0, this, delta); }
     void ShowItem(int index);                                             // 0x10084CA0
     void SetTrackRange(int start, int end);                               // 0x10088540
+
+    // Implementations of the methods above that are called through their original addresses.
+    void ScrollImpl(int delta);
+    CDXUTScrollBar* ConstructImpl(CDXUTDialog* dialog);
 };
 
 struct CDXUTListBox : CDXUTControl {
@@ -386,7 +435,7 @@ struct CDXUTListBox : CDXUTControl {
     bool m_bDrag;                                                         // +0x14B
     ListItemArray m_Items;                                                // +0x14C
 
-    CDXUTListBox* Construct(CDXUTDialog* dialog);                         // 0x1008E680
+    CDXUTListBox* Construct(CDXUTDialog* dialog) { return samp::Thiscall<CDXUTListBox*>(0x1008E680, this, dialog); }
     void Destruct();                                                      // 0x1008E740
     void* ScalarDelete(unsigned flags);                                   // 0x10090CE0
     long OnInit();                                                        // 0x1008E730
@@ -395,16 +444,27 @@ struct CDXUTListBox : CDXUTControl {
     bool HandleMouse(unsigned msg, POINT pt, WPARAM wParam, LPARAM lParam);   // 0x1008A550
     int CanHaveFocus();                                                   // 0x1008E710
     void UpdateRects();                                                   // 0x10088570
-    long AddItem(const char* text, void* data, uint32_t color);           // 0x1008A0E0
-    void SetItemColumn(int row, int column, const char* text);            // 0x100886F0
-    void RemoveAllItems();                                                // 0x1008C0E0
-    DXUTListBoxItem* GetItem(int index);                                  // 0x1008A2B0
-    int GetSelectedIndex(int previous);                                   // 0x10088760
-    void SelectItem(int index);                                           // 0x1008A2E0
+    long AddItem(const char* text, void* data, uint32_t color) {
+        return samp::Thiscall<long>(0x1008A0E0, this, text, data, color);
+    }
+    void SetItemColumn(int row, int column, const char* text) { samp::Thiscall<void>(0x100886F0, this, row, column, text); }
+    void RemoveAllItems() { samp::Thiscall<void>(0x1008C0E0, this); }
+    DXUTListBoxItem* GetItem(int index) { return samp::Thiscall<DXUTListBoxItem*>(0x1008A2B0, this, index); }
+    int GetSelectedIndex(int previous) { return samp::Thiscall<int>(0x10088760, this, previous); }
+    void SelectItem(int index) { samp::Thiscall<void>(0x1008A2E0, this, index); }
 
     bool IsMultiSelect() const { return m_dwStyle & 1; }
     void NotifySelection() { m_pDialog->CDXUTDialog::SendEvent(EVENT_LISTBOX_SELECTION, true, this); }
     int ItemFromY(int y) const { return m_nTextHeight ? m_ScrollBar.m_nPosition + (y - m_rcText.top) / m_nTextHeight : -1; }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void SetItemColumnImpl(int row, int column, const char* text);
+    int GetSelectedIndexImpl(int previous);
+    long AddItemImpl(const char* text, void* data, uint32_t color);
+    DXUTListBoxItem* GetItemImpl(int index);
+    void SelectItemImpl(int index);
+    void RemoveAllItemsImpl();
+    CDXUTListBox* ConstructImpl(CDXUTDialog* dialog);
 };
 
 // A UTF-16 string laid out with Uniscribe (usp10.dll is loaded at run time).
@@ -470,14 +530,18 @@ struct CDXUTEditBox : CDXUTControl {
     void SetTextColor(uint32_t color);                                    // 0x1008EC90
     void UpdateRects();                                                   // 0x10084FA0
     void PlaceCaret(int cp);                                              // 0x10084D60
-    void SetText(const char* text, bool selected);                        // 0x10084E70
-    char* GetText();                                                      // 0x10084F40
+    void SetText(const char* text, bool selected) { samp::Thiscall<void>(0x10084E70, this, text, selected); }
+    char* GetText() { return samp::Thiscall<char*>(0x10084F40, this); }
     void DeleteSelectionText();                                           // 0x10084F50
     void CopyToClipboard();                                               // 0x100850D0
     void PasteFromClipboard();                                            // 0x10085190
     void ResetCaretBlink();                                               // 0x10085B60
 
     void NotifyChange() { m_pDialog->CDXUTDialog::SendEvent(EVENT_EDITBOX_CHANGE, true, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void SetTextImpl(const char* text, bool selected);
+    char* GetTextImpl();
 };
 
 struct ImeCandList {                 // CDXUTIMEEditBox::s_CandList: the candidate list or the reading string
@@ -502,7 +566,7 @@ struct CDXUTIMEEditBox : CDXUTEditBox {
     int m_nIndicatorWidth;                                                // +0x180
     RECT m_rcIndicator;                                                   // +0x184
 
-    CDXUTIMEEditBox* Construct(CDXUTDialog* dialog);                      // 0x1008F1E0
+    CDXUTIMEEditBox* Construct(CDXUTDialog* dialog) { return samp::Thiscall<CDXUTIMEEditBox*>(0x1008F1E0, this, dialog); }
     void Destruct();                                                      // 0x1008F2E0
     void* ScalarDelete(unsigned flags);                                   // 0x10090D20
     void Render(void* device, float elapsed);                             // 0x100900A0
@@ -519,11 +583,13 @@ struct CDXUTIMEEditBox : CDXUTEditBox {
     void FinalizeString(bool send);                                       // 0x100859E0
 
     static void __cdecl Initialize();                                     // 0x1008BB30
-    static long __cdecl StaticOnCreateDevice();                           // 0x100852D0
-    static bool __cdecl StaticMsgProc(unsigned msg, WPARAM wParam, LPARAM lParam);   // 0x1008C130
-    static void __cdecl EnableImeSystem(bool enable);                     // 0x100857B0
+    static long StaticOnCreateDevice() { return samp::Cdecl<long>(0x100852D0); }
+    static bool StaticMsgProc(unsigned msg, WPARAM wParam, LPARAM lParam) {
+        return samp::Cdecl<bool>(0x1008C130, msg, wParam, lParam);
+    }
+    static void EnableImeSystem(bool enable) { samp::Cdecl<void>(0x100857B0, enable); }
     static void __cdecl SendKey(uint8_t key);                             // 0x100852A0
-    static bool __cdecl IsImeActive();                                    // 0x10085CD0 used by the chat input and by dialogs
+    static bool IsImeActive() { return samp::Cdecl<bool>(0x10085CD0); }   // used by the chat input and by dialogs
     static uint32_t __cdecl GetImeId(unsigned index);                     // 0x10085370
     static void __cdecl CheckInputLocale();                               // 0x100855D0
     static void __cdecl CheckToggleState();                               // 0x100856D0
@@ -534,6 +600,13 @@ struct CDXUTIMEEditBox : CDXUTEditBox {
 
     void OnImeOpenCandidate();
     void OnImeComposition(LPARAM lParam);
+
+    // Implementations of the methods above that are called through their original addresses.
+    static long __cdecl StaticOnCreateDeviceImpl();
+    static void __cdecl EnableImeSystemImpl(bool enable);
+    static bool __cdecl IsImeActiveImpl();
+    static bool __cdecl StaticMsgProcImpl(unsigned msg, WPARAM wParam, LPARAM lParam);
+    CDXUTIMEEditBox* ConstructImpl(CDXUTDialog* dialog);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(DXUTBlendColor, 0x28);
@@ -584,6 +657,10 @@ inline void* DXUTGetGlobalTimer() { return samp::Cdecl<void*>(0x10095CA0); }
 inline double DXUTTimerAbsoluteTime(void* timer) { return samp::Thiscall<double>(0x10092FC0, timer); }
 inline HWND DXUTGetHWND() { return samp::Cdecl<HWND>(0x1007BD40); }
 inline double DXUTGetTime() { return samp::Cdecl<double>(0x1007D2C0); }
+inline bool DXUTGetKeyboardFlag() { return samp::Cdecl<bool>(0x1007D370); }
+inline long DXUTFindDXSDKMediaFileCch(char* out, int cch, const char* filename) {
+    return samp::Cdecl<long>(0x10097120, out, cch, filename);
+}
 inline CDXUTControl*& ControlFocus() { return samp::Var<CDXUTControl*>(0x101424D0); }   // CDXUTDialog::s_pControlFocus
 inline CDXUTControl*& ControlPressed() { return samp::Var<CDXUTControl*>(0x101424D4); }   // CDXUTDialog::s_pControlPressed
 inline double& TimeRefresh() { return samp::Var<double>(0x101424C8); }   // CDXUTDialog::s_fTimeRefresh

@@ -20,26 +20,8 @@ template <size_t Off, typename... A> inline void GtaVCall(void* g, A... a) {
 }
 
 // Models and RenderWare (samp.dll functions).
-inline CModelInfoGta* GetModelInfo(int model) { return samp::Stdcall<CModelInfoGta*>(0x100A71B0, model); }
-inline int   IsValidModel(int model)        { return samp::Stdcall<int>(0x100B3CE0, model); }
-inline uint8_t GetModelFlags(int model)     { return samp::Stdcall<uint8_t>(0x100B5C10, model); }
-inline int   ModelHasDrawDist(CModelInfoGta* mi)     { return samp::Stdcall<int>(0x100B3C50, mi); }
-inline void  SetModelDrawDist(CModelInfoGta* mi, float d) { samp::Stdcall<void>(0x100B3CC0, mi, d); }
-inline float GetModelDrawDist(CModelInfoGta* mi) { return samp::Stdcall<float>(0x100B3CD0, mi); }
-inline CPhysicalGta* GetObjectFromHandle(int h) { return samp::Stdcall<CPhysicalGta*>(0x100B33A0, h); }
-inline float GetModelColRadius(int model)   { return samp::Cdecl<float>(0x100B5AD0, model); }
-inline int   GetModelBoundCenter(int model, VECTOR* out) { return samp::Cdecl<int>(0x100B5B80, model, out); }
-inline void  RotateMatrixAxis(MATRIX4X4* m, int axis, float angle) { samp::Cdecl<void>(0x100B4F00, m, axis, angle); }
-inline void  TextureDestroy(RwTexture* t)    { samp::Cdecl<void>(0x100B30D0, t); }
-inline RwTexture* TextureRead(const char* txd, const char* name) { return samp::Cdecl<RwTexture*>(0x100B23D0, txd, name); }
-inline void  TextureLoadTxd(const char* a, const char* b, int c) { samp::Cdecl<void>(0x100B2300, a, b, c); }
-inline uint16_t GetModelRefCount(int model) { return samp::Stdcall<uint16_t>(0x100B3E70, model); }
-inline RwRaster* RasterCreate(int w, int h, int d, int f) { return samp::Cdecl<RwRaster*>(0x100B0E40, w, h, d, f); }
-inline RwTexture* TextureCreate(RwRaster* raster) { return samp::Cdecl<RwTexture*>(0x100B0E90, raster); }
-inline void* RasterToD3DTexture(RwRaster* r)    { return samp::Stdcall<void*>(0x100B0CA0, r); }
-inline void  FrameForAllObjects(RwFrame* frame, uintptr_t cb, void* data) { samp::Cdecl<void>(0x100B0C30, frame, samp::VA(cb), data); }
+inline void  FrameForAllObjects(RwFrame* frame, uintptr_t cb, void* data) { rw::orig::FrameForAllObjects(frame, samp::VA(cb), data); }
 
-inline float NormalizeAngle(float a) { return samp::Cdecl<float>(0x100B4050, a); }
 constexpr int kMaxMaterials = 16;
 // Material arrays (16 elements each).
 }
@@ -47,7 +29,7 @@ constexpr int kMaxMaterials = 16;
 // 0x100A7520 — vtable[1]
 void CObject::AddToWorldV() {
     CPhysicalGta* g = m_pGtaEntity;
-    if (IsGtaEntityValid()) samp::Stdcall<void>(0x100B3290, g);   // CWorld::Add
+    if (IsGtaEntityValid()) game::orig::WorldAdd(g);
 }
 
 // 0x100A7540
@@ -59,20 +41,20 @@ int CObject::Unk_100A7540() {
 // 0x100A7570 — vtable[2]
 void CObject::RemoveFromWorldV() {
     CPhysicalGta* g = m_pGtaEntity;
-    if (IsGtaEntityValid()) samp::Stdcall<void>(0x100B32B0, g);   // CWorld::Remove
+    if (IsGtaEntityValid()) game::orig::WorldRemove(g);
 }
 
 // 0x100A7590: matrix axes at the moment of attaching, turned by the attachment angles; the speeds are cleared.
-void CObject::Unk_100A7590() {
+void CObject::Unk_100A7590Impl() {
     if (m_attachedObject == 0xFFFF || m_bSyncRotation) return;
     auto& m = G<MATRIX4X4>(0x101A2308);
     GetMatrix(&m);
     m.right = m_attachMatrix.right;
     m.up = m_attachMatrix.up;
     m.at = m_attachMatrix.at;
-    RotateMatrixAxis(&m, 0, m_attachRotation.X);
-    RotateMatrixAxis(&m, 1, m_attachRotation.Y);
-    RotateMatrixAxis(&m, 2, m_attachRotation.Z);
+    game::orig::RotateMatrixAxis(&m, 0, m_attachRotation.X);
+    game::orig::RotateMatrixAxis(&m, 1, m_attachRotation.Y);
+    game::orig::RotateMatrixAxis(&m, 2, m_attachRotation.Z);
     SetMatrix(m);
     SetTurnSpeedVector(G<VECTOR>(0x101A2354));
     SetMoveSpeedVector(G<VECTOR>(0x101A2354));
@@ -100,12 +82,12 @@ double CObject::GetDistanceToTarget(MATRIX4X4* m) {
 
 // 0x100A7770
 float CObject::AngleDifference(float a, float b) {
-    float d = static_cast<float>(D(NormalizeAngle(b)) - a);
-    return NormalizeAngle(d);
+    float d = static_cast<float>(D(game::orig::NormalizeAngle(b)) - a);
+    return game::orig::NormalizeAngle(d);
 }
 
 // 0x100A77A0
-void CObject::StopMoving() {
+void CObject::StopMovingImpl() {
     VECTOR zero{0, 0, 0};
     SetMoveSpeedVector(zero);
     SetTurnSpeedVector(zero);
@@ -113,14 +95,14 @@ void CObject::StopMoving() {
 }
 
 // 0x100A7810
-void CObject::SetRotation(VECTOR* rot) {
-    if (!m_pGtaEntity || !GetObjectFromHandle(GtaHandle())) return;
+void CObject::SetRotationImpl(VECTOR* rot) {
+    if (!m_pGtaEntity || !game::orig::GetObjectFromHandle(GtaHandle())) return;
     ScriptCommand(0x100ECCAC, GtaHandle(), D(rot->X), D(rot->Y), D(rot->Z));   // 0x0453 set_object_rotation
     m_rotation = *rot;
 }
 
 // 0x100A7880
-void CObject::SetAttachedVehicle(uint16_t id, VECTOR* offset, VECTOR* rot) {
+void CObject::SetAttachedVehicleImpl(uint16_t id, VECTOR* offset, VECTOR* rot) {
     m_attachedVehicle = id;
     if (id == 0xFFFF) {
         m_attachOffset = {0, 0, 0};
@@ -132,7 +114,7 @@ void CObject::SetAttachedVehicle(uint16_t id, VECTOR* offset, VECTOR* rot) {
 }
 
 // 0x100A7910
-void CObject::SetAttachedObject(uint16_t id, VECTOR* offset, VECTOR* rot, uint8_t sync) {
+void CObject::SetAttachedObjectImpl(uint16_t id, VECTOR* offset, VECTOR* rot, uint8_t sync) {
     m_attachedObject = id;
     if (id == 0xFFFF) {
         m_attachOffset = {0, 0, 0};
@@ -212,11 +194,11 @@ int CObject::Unk_100A7C30() {
 }
 
 // 0x100A7CA0: a material: texture txd/texture of the given model (0 is the empty "blanktex") and a color.
-void CObject::SetMaterial(int model, int index, const char* txd, const char* texture, uint32_t color) {
+void CObject::SetMaterialImpl(int model, int index, const char* txd, const char* texture, uint32_t color) {
     if (index > kMaxMaterials) return;
-    if (model > 0 && !IsValidModel(model)) return;
+    if (model > 0 && !game::orig::IsValidModel(model)) return;
     if (m_pTexture[index]) {
-        TextureDestroy(m_pTexture[index]);
+        game::orig::TextureDestroy(m_pTexture[index]);
         void* d3d = m_pD3DTexture[index];
         m_pTexture[index] = nullptr;
         if (d3d) m_pD3DTexture[index] = nullptr;
@@ -239,13 +221,13 @@ void CObject::SetMaterial(int model, int index, const char* txd, const char* tex
                 }
             }
         }
-        m_pTexture[index] = loaded ? TextureRead(txd, texture) : nullptr;
-        if (!GetModelRefCount(model) && samp::pGame()->IsModelLoaded(model)) samp::pGame()->ReleaseModel(model, false);
+        m_pTexture[index] = loaded ? game::orig::TextureRead(txd, texture) : nullptr;
+        if (!game::orig::GetModelRefCount(model) && samp::pGame()->IsModelLoaded(model)) samp::pGame()->ReleaseModel(model, false);
     } else if (model == 0) {
         RwTexture*& blank = G<RwTexture*>(0x101A2350);
         if (!blank) {
-            TextureLoadTxd("blanktex", "blanktex", 1);
-            blank = TextureRead("blanktex", "blanktex");
+            game::orig::TextureLoadTxd("blanktex", "blanktex", 1);
+            blank = game::orig::TextureRead("blanktex", "blanktex");
         }
         m_pTexture[index] = blank;
     }
@@ -255,11 +237,11 @@ void CObject::SetMaterial(int model, int index, const char* txd, const char* tex
 }
 
 // 0x100A7E20: text on a material: a 2×2 texture to draw into, font settings in a 0xD7-byte entry.
-void CObject::SetMaterialText(int index, const char* text, uint8_t size, const char* font, uint8_t fontSize,
+void CObject::SetMaterialTextImpl(int index, const char* text, uint8_t size, const char* font, uint8_t fontSize,
                               uint8_t bold, uint32_t fontColor, uint32_t backColor, uint8_t align) {
     if (index > kMaxMaterials) return;
     if (m_pTexture[index]) {
-        TextureDestroy(m_pTexture[index]);
+        game::orig::TextureDestroy(m_pTexture[index]);
         void* d3d = m_pD3DTexture[index];
         m_pTexture[index] = nullptr;
         if (d3d) m_pD3DTexture[index] = nullptr;
@@ -274,7 +256,7 @@ void CObject::SetMaterialText(int index, const char* text, uint8_t size, const c
         samp::crt::Free(m_szText[index]);
         m_szText[index] = nullptr;
     }
-    RwTexture* tex = TextureCreate(RasterCreate(2, 2, 0, 0));
+    RwTexture* tex = rw::orig::TextureCreate(rw::orig::RasterCreate(2, 2, 0, 0));
     m_pTexture[index] = tex;
     if (!tex) return;
     ++tex->filterAddressing;
@@ -292,7 +274,7 @@ void CObject::SetMaterialText(int index, const char* text, uint8_t size, const c
     e.align = align;
     m_color[index] = 0;
     m_nMaterialType[index] = 2;
-    if (RwRaster* raster = m_pTexture[index]->raster) m_pD3DTexture[index] = RasterToD3DTexture(raster);
+    if (RwRaster* raster = m_pTexture[index]->raster) m_pD3DTexture[index] = rw::orig::RasterToD3DTexture(raster);
     m_bHasMaterials = 1;
 }
 
@@ -390,7 +372,7 @@ void CObject::DeleteRwObject() {
 // 0x100A8710: clears flag 1 of the model.
 void CObject::Unk_100A8710() {
     if (!IsGtaEntityValid()) return;
-    if (CModelInfoGta* mi = GetModelInfo(m_nModel)) *reinterpret_cast<uint32_t*>(&mi->flags) &= ~1u;
+    if (CModelInfoGta* mi = game::orig::GetModelInfo(m_nModel)) *reinterpret_cast<uint32_t*>(&mi->flags) &= ~1u;
 }
 
 // 0x100A8740: center of the model's bounds in world coordinates.
@@ -399,7 +381,7 @@ void CObject::UpdateBoundCenter() {
     MATRIX4X4 m;
     GetMatrix(&m);
     VECTOR c;
-    if (GetModelBoundCenter(m_nModel, &c)) {
+    if (game::orig::GetModelBoundCenter(m_nModel, &c)) {
         game::orig::ProjectPoint(&m_center, &m, &c);
         return;
     }
@@ -435,7 +417,7 @@ bool CObject::Unk_100A8840() {
 }
 
 // 0x100A8880: creates a GTA object (opcode 0x0107), visible between the hours from..to.
-CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t from, uint8_t to) {
+CObject* CObject::ConstructImpl(int model, float x, float y, float z, VECTOR rot, float drawDist, uint8_t a, uint8_t from, uint8_t to) {
     std::memset(reinterpret_cast<uint8_t*>(this) + 4, 0, 0x3C);
     m_attachedVehicle = 0xFFFF;
     m_attachedObject = 0xFFFF;
@@ -459,10 +441,10 @@ CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, fl
         m_byteHourFrom = from;
         m_byteHourTo = to;
     }
-    if (!IsValidModel(model)) model = 18631;
-    CModelInfoGta* mi = GetModelInfo(model);
-    m_bTransparent = (GetModelFlags(model) >> 1) & 1;
-    if (drawDist != 0.0f && mi && ModelHasDrawDist(mi)) SetModelDrawDist(mi, drawDist);
+    if (!game::orig::IsValidModel(model)) model = 18631;
+    CModelInfoGta* mi = game::orig::GetModelInfo(model);
+    m_bTransparent = (game::orig::GetModelFlags(model) >> 1) & 1;
+    if (drawDist != 0.0f && mi && game::orig::ModelHasDrawDist(mi)) game::orig::SetModelDrawDist(mi, drawDist);
     if (model < 0) {
         game::orig::UnprotectMemory(0x46977F, 1);
         G<uint8_t>(0x46977F) = 0x75;
@@ -470,8 +452,8 @@ CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, fl
     int handle = 0;
     ScriptCommand(0x100ECC98, model, D(x), D(y), D(z), &handle);   // 0x0107 create_object
     if (model < 0) G<uint8_t>(0x46977F) = 0x7D;
-    if (handle && GetObjectFromHandle(handle)) {
-        m_pGtaEntity = GetObjectFromHandle(handle);
+    if (handle && game::orig::GetObjectFromHandle(handle)) {
+        m_pGtaEntity = game::orig::GetObjectFromHandle(handle);
         m_nGtaHandle = handle;
         m_bCreated = 1;
         m_byteMoving = 0;
@@ -479,9 +461,9 @@ CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, fl
         m_byteUnk1B6 = 0;
         m_dwMoveTime = 0;
         m_nModel = model;
-        if (ModelHasDrawDist(mi)) {
+        if (game::orig::ModelHasDrawDist(mi)) {
             m_bModelHasDrawDistance = 1;
-            m_fDrawDistance = GetModelDrawDist(mi);
+            m_fDrawDistance = game::orig::GetModelDrawDist(mi);
         } else {
             m_bModelHasDrawDistance = 0;
             m_fDrawDistance = drawDist;
@@ -494,7 +476,7 @@ CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, fl
         SetFlag80000000();
         m_bVisible = 0;
         m_nFramesOutOfRange = 0;
-        m_fRadius = GetModelColRadius(model);
+        m_fRadius = game::orig::GetModelColRadius(model);
         UpdateBoundCenter();
     }
     m_bRenderedOnce = 0;
@@ -522,25 +504,25 @@ CObject* CObject::Construct(int model, float x, float y, float z, VECTOR rot, fl
 }
 
 void InjectObjectHooks() {
-    RH_METHOD("CObject::CObject",              0x100A8880, &CObject::Construct);
+    RH_METHOD("CObject::CObject",              0x100A8880, &CObject::ConstructImpl);
     RH_METHOD("CObject::AddToWorldV",          0x100A7520, &CObject::AddToWorldV);
     RH_METHOD("CObject::Unk_100A7540",         0x100A7540, &CObject::Unk_100A7540);
     RH_METHOD("CObject::RemoveFromWorldV",     0x100A7570, &CObject::RemoveFromWorldV);
-    RH_METHOD("CObject::Unk_100A7590",         0x100A7590, &CObject::Unk_100A7590);
+    RH_METHOD("CObject::Unk_100A7590",         0x100A7590, &CObject::Unk_100A7590Impl);
     RH_METHOD("CObject::IsInTimeWindow",       0x100A76C0, &CObject::IsInTimeWindow);
     RH_METHOD("CObject::GetDistanceToTarget",  0x100A7730, &CObject::GetDistanceToTarget);
     RH_METHOD("CObject::AngleDifference",      0x100A7770, &CObject::AngleDifference);
-    RH_METHOD("CObject::StopMoving",           0x100A77A0, &CObject::StopMoving);
-    RH_METHOD("CObject::SetRotation",          0x100A7810, &CObject::SetRotation);
-    RH_METHOD("CObject::SetAttachedVehicle",   0x100A7880, &CObject::SetAttachedVehicle);
-    RH_METHOD("CObject::SetAttachedObject",    0x100A7910, &CObject::SetAttachedObject);
+    RH_METHOD("CObject::StopMoving",           0x100A77A0, &CObject::StopMovingImpl);
+    RH_METHOD("CObject::SetRotation",          0x100A7810, &CObject::SetRotationImpl);
+    RH_METHOD("CObject::SetAttachedVehicle",   0x100A7880, &CObject::SetAttachedVehicleImpl);
+    RH_METHOD("CObject::SetAttachedObject",    0x100A7910, &CObject::SetAttachedObjectImpl);
     RH_METHOD("CObject::AttachToVehicle",      0x100A79B0, &CObject::AttachToVehicle);
     RH_METHOD("CObject::AttachToObject",       0x100A7A30, &CObject::AttachToObject);
     RH_METHOD("CObject::Unk_100A7AB0",         0x100A7AB0, &CObject::Unk_100A7AB0);
     RH_METHOD("CObject::SetRotationMatrix",    0x100A7B30, &CObject::SetRotationMatrix);
     RH_METHOD("CObject::Unk_100A7C30",         0x100A7C30, &CObject::Unk_100A7C30);
-    RH_METHOD("CObject::SetMaterial",          0x100A7CA0, &CObject::SetMaterial);
-    RH_METHOD("CObject::SetMaterialText",      0x100A7E20, &CObject::SetMaterialText);
+    RH_METHOD("CObject::SetMaterial",          0x100A7CA0, &CObject::SetMaterialImpl);
+    RH_METHOD("CObject::SetMaterialText",      0x100A7E20, &CObject::SetMaterialTextImpl);
     RH_FN("CObject::SaveAtomicMaterials",      0x100A8240, &SaveAtomicMaterials);
     RH_FN("CObject::RestoreAtomicMaterials",   0x100A82C0, &RestoreAtomicMaterials);
     RH_METHOD("CObject::ProcessMaterials",     0x100A8370, &CObject::ProcessMaterials);

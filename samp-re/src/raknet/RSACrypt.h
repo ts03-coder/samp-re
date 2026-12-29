@@ -92,12 +92,25 @@ struct RSACrypt256 {
         factorsAvailable = false;
     }
 
-    void Reset();                                                   // 0x1003A990 reset() (= ~RSACrypt)
-    void Encrypt(const Word* M, Word* x);                           // 0x100404B0
-    void Decrypt(const Word* C, Word* x);                           // 0x10040520
-    void SetPrivateKey(const Word* c_p, const Word* c_q);           // 0x10040580
-    void GenerateKeys();                                            // 0x10042000
+    void Reset() { samp::Thiscall<void>(0x1003A990, this); }   // reset() (= ~RSACrypt)
+    void Encrypt(const Word* M, Word* x) { samp::Thiscall<void>(0x100404B0, this, M, x); }
+    void Decrypt(const Word* C, Word* x) { samp::Thiscall<void>(0x10040520, this, C, x); }
+    void SetPrivateKey(const Word* c_p, const Word* c_q) { samp::Thiscall<void>(0x10040580, this, c_p, c_q); }
+    void GenerateKeys() { samp::Thiscall<void>(0x10042000, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    void ResetImpl();
+    void EncryptImpl(const Word* M, Word* x);
+    void DecryptImpl(const Word* C, Word* x);
+    void SetPrivateKeyImpl(const Word* c_p, const Word* c_q);
+    void GenerateKeysImpl();
 };
 #pragma pack(pop)
 static_assert(sizeof(RSACrypt256) == 0x131);
+
+// Called through their original addresses.
+namespace orig {
+inline void RModN256(const Word* n, Word* Rn) { samp::Cdecl<void>(0x1003C660, n, Rn); }
+inline void ComputeNRinverse256(const Word* n0, Word* np) { samp::Cdecl<void>(0x1003F6B0, n0, np); }
+}
 } // namespace big

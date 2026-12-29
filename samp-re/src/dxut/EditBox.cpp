@@ -106,14 +106,14 @@ void dxut::CDXUTEditBox::PlaceCaret(int cp) {
     m_nFirstVisible = x < left ? first + 1 : first;
 }
 
-void dxut::CDXUTEditBox::SetText(const char* text, bool selected) {
+void dxut::CDXUTEditBox::SetTextImpl(const char* text, bool selected) {
     m_Buffer.CUniBuffer::SetTextAnsi(text);
     m_nFirstVisible = 0;
     PlaceCaret(m_Buffer.Length());
     m_nSelStart = selected ? 0 : m_nCaret;
 }
 
-char* dxut::CDXUTEditBox::GetText() { return WideToAnsi(m_Buffer.m_pwszBuffer); }
+char* dxut::CDXUTEditBox::GetTextImpl() { return WideToAnsi(m_Buffer.m_pwszBuffer); }
 
 void dxut::CDXUTEditBox::DeleteSelectionText() {
     const int first = (std::min)(m_nCaret, m_nSelStart), last = (std::max)(m_nCaret, m_nSelStart);
@@ -375,8 +375,8 @@ void InjectDxutEditBoxHooks() {
     RH_METHOD("CDXUTEditBox::SetTextColor", 0x1008EC90, &dxut::CDXUTEditBox::SetTextColor);
     RH_METHOD("CDXUTEditBox::UpdateRects", 0x10084FA0, &dxut::CDXUTEditBox::UpdateRects);
     RH_METHOD("CDXUTEditBox::PlaceCaret", 0x10084D60, &dxut::CDXUTEditBox::PlaceCaret);
-    RH_METHOD("CDXUTEditBox::SetText", 0x10084E70, &dxut::CDXUTEditBox::SetText);
-    RH_METHOD("CDXUTEditBox::GetText", 0x10084F40, &dxut::CDXUTEditBox::GetText);
+    RH_METHOD("CDXUTEditBox::SetText", 0x10084E70, &dxut::CDXUTEditBox::SetTextImpl);
+    RH_METHOD("CDXUTEditBox::GetText", 0x10084F40, &dxut::CDXUTEditBox::GetTextImpl);
     RH_METHOD("CDXUTEditBox::DeleteSelectionText", 0x10084F50, &dxut::CDXUTEditBox::DeleteSelectionText);
     RH_METHOD("CDXUTEditBox::CopyToClipboard", 0x100850D0, &dxut::CDXUTEditBox::CopyToClipboard);
     RH_METHOD("CDXUTEditBox::PasteFromClipboard", 0x10085190, &dxut::CDXUTEditBox::PasteFromClipboard);

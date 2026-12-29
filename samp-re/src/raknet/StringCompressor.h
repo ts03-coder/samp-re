@@ -67,12 +67,20 @@ struct HuffmanTreeMap {
 struct StringCompressor {
     HuffmanTreeMap huffmanEncodingTrees;
 
-    static void __cdecl AddReference();                              // 0x10053F50
-    static void __cdecl RemoveReference();                           // 0x10053FE0
-    static StringCompressor* __cdecl Instance();                     // 0x100534F0
+    static void AddReference() { samp::Cdecl<void>(0x10053F50); }
+    static void RemoveReference() { samp::Cdecl<void>(0x10053FE0); }
+    static StringCompressor* Instance() { return samp::Cdecl<StringCompressor*>(0x100534F0); }
     StringCompressor* Construct();                                   // 0x10053D20
     void Destruct();                                                 // 0x10053ED0
-    bool DecodeString(char* output, int maxCharsToWrite, BitStream* input, int languageID);   // 0x10053B90
+    bool DecodeString(char* output, int maxCharsToWrite, BitStream* input, int languageID) {
+        return samp::Thiscall<bool>(0x10053B90, this, output, maxCharsToWrite, input, languageID);
+    }
+
+    // Implementations of the methods above that are called through their original addresses.
+    static StringCompressor* __cdecl InstanceImpl();
+    bool DecodeStringImpl(char* output, int maxCharsToWrite, BitStream* input, int languageID);
+    static void __cdecl AddReferenceImpl();
+    static void __cdecl RemoveReferenceImpl();
 };
 VALIDATE_SIZE(StringCompressor, 0x15);
 
@@ -98,10 +106,14 @@ struct StrAndBoolOrderedList {
 struct StringTable {
     StrAndBoolOrderedList orderedStringList;
 
-    static void __cdecl AddReference();        // 0x10054620
-    static void __cdecl RemoveReference();     // 0x10054680
+    static void AddReference() { samp::Cdecl<void>(0x10054620); }
+    static void RemoveReference() { samp::Cdecl<void>(0x10054680); }
     StringTable* Construct();                  // 0x10054590
     void Destruct();                           // 0x100545A0
+
+    // Implementations of the methods above that are called through their original addresses.
+    static void __cdecl AddReferenceImpl();
+    static void __cdecl RemoveReferenceImpl();
 };
 VALIDATE_SIZE(StringTable, 0xC);
 } // namespace raknet

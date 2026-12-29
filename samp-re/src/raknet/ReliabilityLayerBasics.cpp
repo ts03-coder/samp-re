@@ -9,6 +9,7 @@
 #include "../core/Hook.h"
 #include "BitStream.h"
 #include "ReliabilityLayer.h"
+#include "SocketLayer.h"
 
 using raknet::InternalPacket;
 using raknet::OrderingStream;
@@ -30,33 +31,23 @@ constexpr unsigned kNumberOfOrderedStreams = 32;   // NUMBER_OF_ORDERED_STREAMS
 constexpr unsigned kMinimumAckTime = 30;           // milliseconds: lower bound for ackTimeIncrement and ping
 constexpr unsigned kMaxPingAfterTimeout = 500;
 
-void* SocketLayerInstance() { return reinterpret_cast<void*>(samp::VA(0x10121911)); }
-uint32_t GetTime() { return samp::Cdecl<uint32_t>(0x1002E0B0); }      // RakNet::GetTime
-uint64_t GetTimeNS() { return samp::Cdecl<uint64_t>(0x1002E110); }    // RakNet::GetTimeNS
+raknet::SocketLayer* SocketLayerInstance() { return reinterpret_cast<raknet::SocketLayer*>(samp::VA(0x10121911)); }
 
 // DataBlockEncryptor (+0x463).
-bool IsKeySet(void* encryptor) { return samp::Thiscall<bool>(0x10056250, encryptor); }
-void SetKey(void* encryptor, const uint8_t* key) { samp::Thiscall<void>(0x10056260, encryptor, key); }
-void UnsetKey(void* encryptor) { samp::Thiscall<void>(0x10056270, encryptor); }
-void Encrypt(void* encryptor, uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
-    samp::Thiscall<void>(0x10056590, encryptor, input, inputLength, output, outputLength);
-}
 // InternalPacketPool (+0x6F2) and Queue<InternalPacket*>::Push (InternalPacketPool.cpp).
-InternalPacket* GetPointer(void* pool) { return samp::Thiscall<InternalPacket*>(0x10044CC0, pool); }
-void Push(raknet::InternalPacketQueueT* queue, InternalPacket* const& input) { samp::Thiscall<void>(0x1002E200, queue, &input); }
 } // namespace
 
 // 0x10043560
-void raknet::ReliabilityLayer::SetEncryptionKey(const uint8_t* key) {
-    if (key) SetKey(encryptor, key);
-    else UnsetKey(encryptor);
+void raknet::ReliabilityLayer::SetEncryptionKeyImpl(const uint8_t* key) {
+    if (key) encryptor.SetKey(key);
+    else encryptor.UnsetKey();
 }
 
 // 0x100435A0
-void raknet::ReliabilityLayer::SetTimeoutTime(unsigned time) { timeoutTime = time; }
+void raknet::ReliabilityLayer::SetTimeoutTimeImpl(unsigned time) { timeoutTime = time; }
 
 // 0x100435B0
-unsigned raknet::ReliabilityLayer::GetTimeoutTime() { return timeoutTime; }
+unsigned raknet::ReliabilityLayer::GetTimeoutTimeImpl() { return timeoutTime; }
 
 // 0x100435D0: encrypts (if a key is set), updates the statistics and sends. With the simulator on, a packet is
 // dropped with a probability of currentBandwidth / maxSendBPS.
@@ -66,22 +57,21 @@ void raknet::ReliabilityLayer::SendBitStream(unsigned s, PlayerID playerId, BitS
         const double chanceToLosePacket = currentBandwidth / maxSendBPS;
         if (raknet::frandomMT() < static_cast<float>(chanceToLosePacket)) return;
     }
-    if (IsKeySet(encryptor)) {
+    if (encryptor.IsKeySet()) {
         length = (bitStream->GetNumberOfBitsUsed() + 7) >> 3;
         oldLength = length;
-        Encrypt(encryptor, bitStream->GetData(), length, bitStream->GetData(), &length);
+        encryptor.Encrypt(bitStream->GetData(), length, bitStream->GetData(), &length);
         Stat<uint64_t>(kStatEncryptionBitsSent) += static_cast<int64_t>((length - oldLength) * 8);
     } else {
         length = (bitStream->GetNumberOfBitsUsed() + 7) >> 3;
     }
     Stat<unsigned>(kStatPacketsSent)++;
     Stat<uint64_t>(kStatTotalBitsSent) += static_cast<int64_t>(length * 8);
-    samp::Thiscall<int>(0x10053370, SocketLayerInstance(), s, reinterpret_cast<char*>(bitStream->GetData()), length,
-                        playerId.binaryAddress, playerId.port);   // SocketLayer::SendTo
+    SocketLayerInstance()->SendToAddress(s, reinterpret_cast<char*>(bitStream->GetData()), length, playerId.binaryAddress, playerId.port);
 }
 
 // 0x100436E0
-void raknet::ReliabilityLayer::ApplyNetworkSimulator(double _maxSendBPS, unsigned _minExtraPing, unsigned _extraPingVariance) {
+void raknet::ReliabilityLayer::ApplyNetworkSimulatorImpl(double _maxSendBPS, unsigned _minExtraPing, unsigned _extraPingVariance) {
     maxSendBPS = _maxSendBPS;
     minExtraPing = _minExtraPing;
     extraPingVariance = _extraPingVariance;
@@ -89,10 +79,10 @@ void raknet::ReliabilityLayer::ApplyNetworkSimulator(double _maxSendBPS, unsigne
 }
 
 // 0x10043720
-void raknet::ReliabilityLayer::SetSplitMessageProgressInterval(int interval) { splitMessageProgressInterval = interval; }
+void raknet::ReliabilityLayer::SetSplitMessageProgressIntervalImpl(int interval) { splitMessageProgressInterval = interval; }
 
 // 0x10043730
-void raknet::ReliabilityLayer::SetUnreliableTimeout(unsigned timeoutMS) {
+void raknet::ReliabilityLayer::SetUnreliableTimeoutImpl(unsigned timeoutMS) {
     unreliableTimeout = static_cast<uint64_t>(timeoutMS) * 1000;
 }
 
@@ -123,10 +113,10 @@ bool raknet::ReliabilityLayer::IsOlderOrderedPacket(uint16_t newPacketOrderingIn
 }
 
 // 0x10043900
-bool raknet::ReliabilityLayer::IsCheater() { return cheater; }
+bool raknet::ReliabilityLayer::IsCheaterImpl() { return cheater; }
 
 // 0x10043910
-bool raknet::ReliabilityLayer::IsDeadConnection() { return deadConnection; }
+bool raknet::ReliabilityLayer::IsDeadConnectionImpl() { return deadConnection; }
 
 // 0x10043930
 void raknet::ReliabilityLayer::UpdateNextActionTime() {
@@ -151,16 +141,16 @@ void raknet::ReliabilityLayer::InsertPacketIntoResendList(InternalPacket* intern
     raknet::ResendTree& tree = resendList;
     if (firstResend && (lastAckTime == 0 || tree.IsEmpty())) lastAckTime = time;
     if (makeCopyOfInternalPacket) {
-        InternalPacket* pool = GetPointer(internalPacketPool);
+        InternalPacket* pool = internalPacketPool.GetPointer();
         memcpy(pool, internalPacket, sizeof(InternalPacket));
-        Push(&resendQueue, pool);
+        resendQueue.Push(pool);
     } else {
-        Push(&resendQueue, internalPacket);
+        resendQueue.Push(internalPacket);
     }
 }
 
 // 0x100454C0
-void raknet::ReliabilityLayer::SetPing(unsigned i) {
+void raknet::ReliabilityLayer::SetPingImpl(unsigned i) {
     if (i > timeoutTime) ping = kMaxPingAfterTimeout;
     else ping = i;
     if (ping < kMinimumAckTime) ping = kMinimumAckTime;
@@ -175,18 +165,18 @@ void raknet::ReliabilityLayer::InitializeVariables() {
     memset(waitingForOrderedPacketWriteIndex, 0, sizeof(waitingForOrderedPacketWriteIndex));
     memset(waitingForSequencedPacketWriteIndex, 0, sizeof(waitingForSequencedPacketWriteIndex));
     memset(statistics, 0, sizeof(statistics));
-    Stat<unsigned>(kStatConnectionStartTime) = GetTime();
-    Stat<unsigned>(0x110) = GetTime();
+    Stat<unsigned>(kStatConnectionStartTime) = raknet::orig::GetTime();
+    Stat<unsigned>(0x110) = raknet::orig::GetTime();
     Stat<unsigned>(0x114) = 0;
     Stat<unsigned>(0x118) = 0;
-    Stat<unsigned>(0x11C) = GetTime();
+    Stat<unsigned>(0x11C) = raknet::orig::GetTime();
     availableBandwidth = 0.0;
     Stat<unsigned>(0x120) = 0;
     Stat<unsigned>(0x124) = 0;
     reliabilityWriteBits = 4;
     splitPacketId = 0;
     messageNumber = 0;
-    lastUpdateTime = GetTimeNS();
+    lastUpdateTime = raknet::orig::GetTimeNS();
     currentBandwidth = 512000.0;
     histogramPlateau = 512000.0;
     histogramCeiling = 0.0;
@@ -240,32 +230,32 @@ void raknet::ReliabilityLayer::FreeMemory(bool freeAllImmediately) {
 }
 
 // 0x10049BB0
-void raknet::ReliabilityLayer::Reset(bool resetVariables) {
+void raknet::ReliabilityLayer::ResetImpl(bool resetVariables) {
     FreeMemory(true);
     if (resetVariables) InitializeVariables();
 }
 
 void InjectReliabilityLayerBasicsHooks() {
-    RH_METHOD("ReliabilityLayer::SetEncryptionKey", 0x10043560, &raknet::ReliabilityLayer::SetEncryptionKey);
-    RH_METHOD("ReliabilityLayer::SetTimeoutTime", 0x100435A0, &raknet::ReliabilityLayer::SetTimeoutTime);
-    RH_METHOD("ReliabilityLayer::GetTimeoutTime", 0x100435B0, &raknet::ReliabilityLayer::GetTimeoutTime);
+    RH_METHOD("ReliabilityLayer::SetEncryptionKey", 0x10043560, &raknet::ReliabilityLayer::SetEncryptionKeyImpl);
+    RH_METHOD("ReliabilityLayer::SetTimeoutTime", 0x100435A0, &raknet::ReliabilityLayer::SetTimeoutTimeImpl);
+    RH_METHOD("ReliabilityLayer::GetTimeoutTime", 0x100435B0, &raknet::ReliabilityLayer::GetTimeoutTimeImpl);
     RH_METHOD("ReliabilityLayer::SendBitStream", 0x100435D0, &raknet::ReliabilityLayer::SendBitStream);
-    RH_METHOD("ReliabilityLayer::ApplyNetworkSimulator", 0x100436E0, &raknet::ReliabilityLayer::ApplyNetworkSimulator);
-    RH_METHOD("ReliabilityLayer::SetSplitMessageProgressInterval", 0x10043720, &raknet::ReliabilityLayer::SetSplitMessageProgressInterval);
-    RH_METHOD("ReliabilityLayer::SetUnreliableTimeout", 0x10043730, &raknet::ReliabilityLayer::SetUnreliableTimeout);
+    RH_METHOD("ReliabilityLayer::ApplyNetworkSimulator", 0x100436E0, &raknet::ReliabilityLayer::ApplyNetworkSimulatorImpl);
+    RH_METHOD("ReliabilityLayer::SetSplitMessageProgressInterval", 0x10043720, &raknet::ReliabilityLayer::SetSplitMessageProgressIntervalImpl);
+    RH_METHOD("ReliabilityLayer::SetUnreliableTimeout", 0x10043730, &raknet::ReliabilityLayer::SetUnreliableTimeoutImpl);
     RH_METHOD("ReliabilityLayer::GetBitStreamHeaderLength", 0x10043780, &raknet::ReliabilityLayer::GetBitStreamHeaderLength);
     RH_METHOD("ReliabilityLayer::IsOlderOrderedPacket", 0x100438C0, &raknet::ReliabilityLayer::IsOlderOrderedPacket);
-    RH_METHOD("ReliabilityLayer::IsCheater", 0x10043900, &raknet::ReliabilityLayer::IsCheater);
-    RH_METHOD("ReliabilityLayer::IsDeadConnection", 0x10043910, &raknet::ReliabilityLayer::IsDeadConnection);
+    RH_METHOD("ReliabilityLayer::IsCheater", 0x10043900, &raknet::ReliabilityLayer::IsCheaterImpl);
+    RH_METHOD("ReliabilityLayer::IsDeadConnection", 0x10043910, &raknet::ReliabilityLayer::IsDeadConnectionImpl);
     RH_METHOD("ReliabilityLayer::UpdateNextActionTime", 0x10043930, &raknet::ReliabilityLayer::UpdateNextActionTime);
     RH_METHOD("ReliabilityLayer::UpdateThreadedMemory", 0x10043970, &raknet::ReliabilityLayer::UpdateThreadedMemory);
     RH_METHOD("ReliabilityLayer::GetOrderingListAtOrderingStream", 0x10045410, &raknet::ReliabilityLayer::GetOrderingListAtOrderingStream);
     RH_METHOD("ReliabilityLayer::InsertPacketIntoResendList", 0x10045430, &raknet::ReliabilityLayer::InsertPacketIntoResendList);
-    RH_METHOD("ReliabilityLayer::SetPing", 0x100454C0, &raknet::ReliabilityLayer::SetPing);
+    RH_METHOD("ReliabilityLayer::SetPing", 0x100454C0, &raknet::ReliabilityLayer::SetPingImpl);
     RH_METHOD("ReliabilityLayer::InitializeVariables", 0x10047040, &raknet::ReliabilityLayer::InitializeVariables);
     RH_METHOD("ReliabilityLayer::AddToOrderingList", 0x10047200, &raknet::ReliabilityLayer::AddToOrderingList);
     RH_METHOD("ReliabilityLayer::FreeMemory", 0x10049A80, &raknet::ReliabilityLayer::FreeMemory);
-    RH_METHOD("ReliabilityLayer::Reset", 0x10049BB0, &raknet::ReliabilityLayer::Reset);
+    RH_METHOD("ReliabilityLayer::Reset", 0x10049BB0, &raknet::ReliabilityLayer::ResetImpl);
 
     // Queue<InternalPacket*> (outputQueue/resendQueue/sendPacketSet)
     RH_METHOD("Queue<InternalPacket*>::PushAtHead", 0x10043990, &raknet::InternalPacketQueueT::PushAtHead);

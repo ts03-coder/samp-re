@@ -12,6 +12,7 @@
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include "../raknet/BitStream.h"
+#include "../raknet/StringCompressor.h"
 #include "../gui/CChat.h"
 #include "../gui/CSnapshot.h"
 #include <cstring>
@@ -25,7 +26,7 @@ struct CGameUtil : CGame {
     CPlayerPed* FindPlayerPed() {
         if (!m_pPlayerPed) {
             void* mem = samp::crt::New(0x32D);
-            m_pPlayerPed = mem ? samp::Thiscall<CPlayerPed*>(0x100AB1E0, mem) : nullptr;   // CPlayerPed::CPlayerPed
+            m_pPlayerPed = mem ? static_cast<CPlayerPed*>(mem)->Construct() : nullptr;
         }
         return m_pPlayerPed;
     }
@@ -152,7 +153,7 @@ void __cdecl ReadObjectMaterials(uint8_t count, CObject* obj, raknet::BitStream*
             bs->ReadBits(&fontColor, 32);
             bs->ReadBits(&backColor, 32);
             bs->ReadBits(&align, 8);
-            samp::Thiscall<bool>(0x10053B90, samp::Cdecl<void*>(0x100534F0), text, 0x800, bs, 0);   // StringCompressor::DecodeString
+            raknet::StringCompressor::Instance()->DecodeString(text, 0x800, bs, 0);
             if (std::strlen(font) >= 0x20 || !std::strlen(text) || !obj) continue;
             obj->SetMaterialText(index, text, static_cast<uint8_t>(size), font, static_cast<uint8_t>(fontSize),
                                  static_cast<uint8_t>(bold), fontColor, backColor, static_cast<uint8_t>(align));
@@ -162,21 +163,20 @@ void __cdecl ReadObjectMaterials(uint8_t count, CObject* obj, raknet::BitStream*
 } // namespace util
 
 // 0x10013330: attached object in slot 0..9.
-CObject* CPlayerPed::GetAttachedObject(int slot) {
+CObject* CPlayerPed::GetAttachedObjectImpl(int slot) {
     if (slot < 0 || slot >= 10 || !m_bAttachedObjectUsed[slot]) return nullptr;
     return m_pAttachedObject[slot];
 }
 // 0x1006C550: CSnapshot ctor: clears the fields and sets up the RW camera (CSnapshot::Init 0x1006B6D0).
-CSnapshot* CSnapshot::Construct() {
+CSnapshot* CSnapshot::ConstructImpl() {
     m_pCamera = nullptr;
     m_pFrame = nullptr;
     m_pTexture = nullptr;
     m_nUnk18 = 0;
     m_pLight = nullptr;
-    samp::Thiscall<bool>(0x1006B6D0, this);   // CSnapshot::Init
+    Init();
     return this;
 }
-
 
 namespace core {
 // 0x10060270: samp's __except filter (stdcall): prints "Warning(tag): Exception code at EIP" to the chat (for the "opcode" tag,
@@ -204,6 +204,6 @@ void InjectUtilHooks() {
     RH_FN("util::WordWrap",                 0x10016FB0, &util::WordWrap);
     RH_FN("util::StrUpper",                 0x10017250, &util::StrUpper);
     RH_FN("util::ReadObjectMaterials",      0x1001A980, &util::ReadObjectMaterials);
-    RH_METHOD("CPlayerPed::GetAttachedObject", 0x10013330, &CPlayerPed::GetAttachedObject);
-    RH_METHOD("CSnapshot::CSnapshot",       0x1006C550, &CSnapshot::Construct);
+    RH_METHOD("CPlayerPed::GetAttachedObject", 0x10013330, &CPlayerPed::GetAttachedObjectImpl);
+    RH_METHOD("CSnapshot::CSnapshot",       0x1006C550, &CSnapshot::ConstructImpl);
 }

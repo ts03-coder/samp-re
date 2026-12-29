@@ -36,7 +36,7 @@ inline CRemotePlayer* PlayerOf(CPlayerInfo* info) { return info ? info->m_pPlaye
 }
 
 // 0x10001080
-int CRemotePlayer::IsActive() {
+int CRemotePlayer::IsActiveImpl() {
     return m_pPed && m_byteUnk10A ? 1 : 0;
 }
 
@@ -108,7 +108,7 @@ int CPlayerPool::Process() {
     for (uint16_t i = 0; i < MAX_PLAYERS; ++i) {
         if (m_bNotEmpty[i] != 1) continue;
         __try {
-            samp::Thiscall<void>(0x10016110, GetAt(i));      // CRemotePlayer::Process, no nullptr check
+            GetAt(i)->Process();   // no nullptr check
         } __except (ExceptionFilter(GetExceptionCode(), GetExceptionInformation(), "s001")) {
             if (GetAt(i)) GetAt(i)->Unk_10016E70();
         }
@@ -121,7 +121,7 @@ int CPlayerPool::Process() {
 }
 
 // 0x10013570. Reads the remote player's m_pPed without checking CPlayerInfo for nullptr.
-uint16_t CPlayerPool::FindRemotePlayerIDFromGtaPtr(void* gtaPed) {
+uint16_t CPlayerPool::FindRemotePlayerIDFromGtaPtrImpl(void* gtaPed) {
     for (uint16_t i = 0; static_cast<int>(i) <= m_nLastIndex; ++i) {
         if (i >= MAX_PLAYERS || m_bNotEmpty[i] != 1) continue;
         CPlayerPed* ped = PlayerOf(m_pObject[i])->m_pPed;
@@ -170,7 +170,7 @@ void CPlayerPool::Unk_10013790() {
 }
 
 // 0x100137F0: finds an object attached to the local or a remote player by its GTA entity.
-CObject* CPlayerPool::FindAttachedObject(void* gtaEntity) {
+CObject* CPlayerPool::FindAttachedObjectImpl(void* gtaEntity) {
     CObject* found;
     if (m_pLocalPlayer && m_pLocalPlayer->m_pPed && FindAttached(m_pLocalPlayer->m_pPed, gtaEntity, &found))
         return found;
@@ -247,7 +247,7 @@ int CPlayerPool::Delete(uint16_t id, uint8_t) {
 
 // 0x10013E80. The limit is id <= 1004 (one more than the array holds, same as in the original);
 // with a bad id the created CPlayerInfo leaks.
-int CPlayerPool::New(uint16_t id, const char* name, int isNPC) {
+int CPlayerPool::NewImpl(uint16_t id, const char* name, int isNPC) {
     void* mem = samp::crt::New(sizeof(CPlayerInfo));
     CPlayerInfo* info = mem ? static_cast<CPlayerInfo*>(mem)->Construct(name, isNPC) : nullptr;
     if (id > MAX_PLAYERS) return 0;
@@ -261,39 +261,39 @@ int CPlayerPool::New(uint16_t id, const char* name, int isNPC) {
 }
 
 // 0x100010B0
-int CPlayerPool::GetSlotState(uint16_t id) {
+int CPlayerPool::GetSlotStateImpl(uint16_t id) {
     if (id >= MAX_PLAYERS) return 0;
     return m_bNotEmpty[id];
 }
 
 // 0x100010F0. The limit is id <= 1004.
-CRemotePlayer* CPlayerPool::GetAt(uint16_t id) {
+CRemotePlayer* CPlayerPool::GetAtImpl(uint16_t id) {
     if (id <= MAX_PLAYERS && m_pObject[id]) return m_pObject[id]->m_pPlayer;
     return nullptr;
 }
 
 // 0x10001A30
-CLocalPlayer* CPlayerPool::GetLocalPlayer() { return m_pLocalPlayer; }
+CLocalPlayer* CPlayerPool::GetLocalPlayerImpl() { return m_pLocalPlayer; }
 
 void InjectPlayerPoolHooks() {
-    RH_METHOD("CRemotePlayer::IsActive",                   0x10001080, &CRemotePlayer::IsActive);
+    RH_METHOD("CRemotePlayer::IsActive",                   0x10001080, &CRemotePlayer::IsActiveImpl);
     RH_METHOD("CPlayerInfo::CPlayerInfo",                  0x10013DE0, &CPlayerInfo::Construct);
     RH_METHOD("CPlayerInfo::~CPlayerInfo",                 0x10013B60, &CPlayerInfo::Destruct);
     RH_METHOD("CPlayerPool::CPlayerPool",                  0x10013BE0, &CPlayerPool::Construct);
     RH_METHOD("CPlayerPool::~CPlayerPool",                 0x10013D40, &CPlayerPool::Destruct);
     RH_METHOD("CPlayerPool::UpdateLastIndex",              0x10013400, &CPlayerPool::UpdateLastIndex);
     RH_METHOD("CPlayerPool::Process",                      0x10013470, &CPlayerPool::Process);
-    RH_METHOD("CPlayerPool::FindRemotePlayerIDFromGtaPtr", 0x10013570, &CPlayerPool::FindRemotePlayerIDFromGtaPtr);
+    RH_METHOD("CPlayerPool::FindRemotePlayerIDFromGtaPtr", 0x10013570, &CPlayerPool::FindRemotePlayerIDFromGtaPtrImpl);
     RH_METHOD("CPlayerPool::Unk_100135F0",                 0x100135F0, &CPlayerPool::Unk_100135F0);
     RH_METHOD("CPlayerPool::GetCount",                     0x10013670, &CPlayerPool::GetCount);
     RH_METHOD("CPlayerPool::Unk_10013790",                 0x10013790, &CPlayerPool::Unk_10013790);
-    RH_METHOD("CPlayerPool::FindAttachedObject",           0x100137F0, &CPlayerPool::FindAttachedObject);
+    RH_METHOD("CPlayerPool::FindAttachedObject",           0x100137F0, &CPlayerPool::FindAttachedObjectImpl);
     RH_METHOD("CPlayerPool::Unk_100138C0",                 0x100138C0, &CPlayerPool::Unk_100138C0);
     RH_METHOD("CPlayerPool::Unk_10013930",                 0x10013930, &CPlayerPool::Unk_10013930);
     RH_METHOD("CPlayerPool::FindAlongRay",                 0x100139A0, &CPlayerPool::FindAlongRay);
     RH_METHOD("CPlayerPool::Delete",                       0x10013CB0, &CPlayerPool::Delete);
-    RH_METHOD("CPlayerPool::New",                          0x10013E80, &CPlayerPool::New);
-    RH_METHOD("CPlayerPool::GetSlotState",                 0x100010B0, &CPlayerPool::GetSlotState);
-    RH_METHOD("CPlayerPool::GetAt",                        0x100010F0, &CPlayerPool::GetAt);
-    RH_METHOD("CPlayerPool::GetLocalPlayer",               0x10001A30, &CPlayerPool::GetLocalPlayer);
+    RH_METHOD("CPlayerPool::New",                          0x10013E80, &CPlayerPool::NewImpl);
+    RH_METHOD("CPlayerPool::GetSlotState",                 0x100010B0, &CPlayerPool::GetSlotStateImpl);
+    RH_METHOD("CPlayerPool::GetAt",                        0x100010F0, &CPlayerPool::GetAtImpl);
+    RH_METHOD("CPlayerPool::GetLocalPlayer",               0x10001A30, &CPlayerPool::GetLocalPlayerImpl);
 }

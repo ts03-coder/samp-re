@@ -13,7 +13,7 @@ inline bool& ThreadSafe() { return samp::Var<bool>(0x10102BF4); }               
 inline CRITICAL_SECTION& StateLock() { return samp::Var<CRITICAL_SECTION>(0x10140CE0); }       // g_cs
 inline uint32_t& StateGuard() { return samp::Var<uint32_t>(0x101414E0); }
 inline dxut::DXUTState& State() { return samp::Var<dxut::DXUTState>(0x10140D20); }
-inline int AtExit(uintptr_t ea) { return samp::Cdecl<int>(0x100C9345, samp::VA(ea)); }         // atexit from the original CRT
+inline int AtExit(uintptr_t ea) { return samp::crt::AtExit(samp::VA(ea)); }
 
 struct DXUTLock {
     DXUTLock() { if (ThreadSafe()) EnterCriticalSection(&StateLock()); }

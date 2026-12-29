@@ -13,16 +13,14 @@ using game::orig::ScriptCommand;
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline bool InVehicle(CPedGta* gta) { return gta->pedFlags & 0x100; }
 inline double D(float f) { return static_cast<double>(f); }
-inline CPedGta* GetPedFromRef(int h)  { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
-inline int GetTaskType(void* task) { return samp::Cdecl<int>(0x100B3810, task); }
-inline bool IsPedRefValid(CPlayerPed* p) { return GetPedFromRef(p->GtaHandle()) != nullptr; }
+inline bool IsPedRefValid(CPlayerPed* p) { return game::orig::GetPedFromRef(p->GtaHandle()) != nullptr; }
 inline uint8_t* CurrentPlayerNumPtr() { return G<uint8_t*>(0x10113960); }
 // Type of a task (ePedTask) of a ped on foot.
 int TaskTypeInSlot(CPlayerPed* p, ePedTask slot) {
     CPedGta* g = p->m_pPed;
     if (!g || InVehicle(g)) return -1;
     void* task = g->intelligence->tasks[slot];
-    return task ? GetTaskType(task) : -1;
+    return task ? game::orig::GetTaskType(task) : -1;
 }
 }
 
@@ -127,7 +125,7 @@ void CPlayerPed::Unk_100AC330(int v) {
 int CPlayerPed::Unk_100AC380() { return TaskTypeInSlot(this, TASK_PRIMARY) == 0xD3 ? 1 : 0; }
 int CPlayerPed::Unk_100AC3C0() { return TaskTypeInSlot(this, TASK_SECONDARY_ATTACK) == 0x3F8 ? 1 : 0; }
 int CPlayerPed::Unk_100AC400() { return TaskTypeInSlot(this, TASK_PHYSICAL_RESPONSE) == 0xD0 ? 1 : 0; }
-int CPlayerPed::Unk_100AC440() { return TaskTypeInSlot(this, TASK_EVENT_RESPONSE_NONTEMP) == 0x10C ? 1 : 0; }
+int CPlayerPed::Unk_100AC440Impl() { return TaskTypeInSlot(this, TASK_EVENT_RESPONSE_NONTEMP) == 0x10C ? 1 : 0; }
 
 // 0x100AC480: gives a jetpack (puts the ped in place, then GTA's CPlayerPed::GiveJetpack).
 void CPlayerPed::StartJetpack() {
@@ -168,7 +166,7 @@ int CPlayerPed::Unk_100AC570() {
 int CPlayerPed::Unk_100AC5A0() { return 0; }
 
 // 0x100AC5B0
-int CPlayerPed::IsCarrying() { return m_bCarrying != 0; }
+int CPlayerPed::IsCarryingImpl() { return m_bCarrying != 0; }
 
 // 0x100AC5C0
 void CPlayerPed::SetCarrying(int v) {
@@ -188,7 +186,7 @@ void CPlayerPed::Unk_100AC600() {
 }
 
 // 0x100AC660
-int CPlayerPed::IsCuffed() { return m_bCuffed != 0; }
+int CPlayerPed::IsCuffedImpl() { return m_bCuffed != 0; }
 
 // 0x100AC670
 void CPlayerPed::Unk_100AC670(int v) {
@@ -224,14 +222,14 @@ int CPlayerPed::Unk_100AC700() {
 int CPlayerPed::Unk_100AC7A0() {
     if (!m_pPed || !IsPedRefValid(this)) return 0;
     void* task = m_pPed->intelligence->tasks[TASK_PRIMARY];
-    return task && GetTaskType(task) == 0x3FE ? 1 : 0;
+    return task && game::orig::GetTaskType(task) == 0x3FE ? 1 : 0;
 }
 
 // 0x100AC7F0: ends the drive-by.
 void CPlayerPed::Unk_100AC7F0() {
     if (!m_pPed || !IsPedRefValid(this)) return;
     void* task = m_pPed->intelligence->tasks[TASK_PRIMARY];
-    if (!task || GetTaskType(task) != 0x3FE) return;
+    if (!task || game::orig::GetTaskType(task) != 0x3FE) return;
     samp::Thiscall<void>(0x6275E0, task, 1);
     m_pPed->intelligence->tasks[TASK_PRIMARY] = nullptr;
 }
@@ -280,9 +278,9 @@ void CPlayerPed::Unk_100AC970(int v) {
 }
 
 // 0x100AC9A0: animation (0x0812); the "SEX" library is banned, waits up to 15 ms for loading.
-void CPlayerPed::ApplyAnimation(const char* anim, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
+void CPlayerPed::ApplyAnimationImpl(const char* anim, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
     if (!m_pPed || !IsPedRefValid(this)) return;
-    if (!samp::Cdecl<int>(0x100C87B2, lib, "SEX")) return;   // _stricmp
+    if (!samp::crt::StrICmp(lib, "SEX")) return;
     CGame* game = samp::pGame();
     if (!game->Unk_100A0560(lib)) {
         game->Unk_100A0540(lib);
@@ -336,16 +334,16 @@ void InjectPlayerPedStateHooks() {
     RH_METHOD("CPlayerPed::Unk_100AC380",          0x100AC380, &CPlayerPed::Unk_100AC380);
     RH_METHOD("CPlayerPed::Unk_100AC3C0",          0x100AC3C0, &CPlayerPed::Unk_100AC3C0);
     RH_METHOD("CPlayerPed::Unk_100AC400",          0x100AC400, &CPlayerPed::Unk_100AC400);
-    RH_METHOD("CPlayerPed::Unk_100AC440",          0x100AC440, &CPlayerPed::Unk_100AC440);
+    RH_METHOD("CPlayerPed::Unk_100AC440",          0x100AC440, &CPlayerPed::Unk_100AC440Impl);
     RH_METHOD("CPlayerPed::StartJetpack",          0x100AC480, &CPlayerPed::StartJetpack);
     RH_METHOD("CPlayerPed::StopJetpack",           0x100AC4D0, &CPlayerPed::StopJetpack);
     RH_METHOD("CPlayerPed::IsUsingJetpack",        0x100AC530, &CPlayerPed::IsUsingJetpack);
     RH_METHOD("CPlayerPed::Unk_100AC570",          0x100AC570, &CPlayerPed::Unk_100AC570);
     RH_METHOD("CPlayerPed::Unk_100AC5A0",          0x100AC5A0, &CPlayerPed::Unk_100AC5A0);
-    RH_METHOD("CPlayerPed::IsCarrying",            0x100AC5B0, &CPlayerPed::IsCarrying);
+    RH_METHOD("CPlayerPed::IsCarrying",            0x100AC5B0, &CPlayerPed::IsCarryingImpl);
     RH_METHOD("CPlayerPed::SetCarrying",           0x100AC5C0, &CPlayerPed::SetCarrying);
     RH_METHOD("CPlayerPed::Unk_100AC600",          0x100AC600, &CPlayerPed::Unk_100AC600);
-    RH_METHOD("CPlayerPed::IsCuffed",              0x100AC660, &CPlayerPed::IsCuffed);
+    RH_METHOD("CPlayerPed::IsCuffed",              0x100AC660, &CPlayerPed::IsCuffedImpl);
     RH_METHOD("CPlayerPed::Unk_100AC670",          0x100AC670, &CPlayerPed::Unk_100AC670);
     RH_METHOD("CPlayerPed::Unk_100AC690",          0x100AC690, &CPlayerPed::Unk_100AC690);
     RH_METHOD("CPlayerPed::Unk_100AC700",          0x100AC700, &CPlayerPed::Unk_100AC700);
@@ -356,7 +354,7 @@ void InjectPlayerPedStateHooks() {
     RH_METHOD("CPlayerPed::FindWeaponSlot",        0x100AC900, &CPlayerPed::FindWeaponSlot);
     RH_METHOD("CPlayerPed::Unk_100AC940",          0x100AC940, &CPlayerPed::Unk_100AC940);
     RH_METHOD("CPlayerPed::Unk_100AC970",          0x100AC970, &CPlayerPed::Unk_100AC970);
-    RH_METHOD("CPlayerPed::ApplyAnimation",        0x100AC9A0, &CPlayerPed::ApplyAnimation);
+    RH_METHOD("CPlayerPed::ApplyAnimation",        0x100AC9A0, &CPlayerPed::ApplyAnimationImpl);
     RH_METHOD("CPlayerPed::Unk_100ACA70",          0x100ACA70, &CPlayerPed::Unk_100ACA70);
     RH_METHOD("CPlayerPed::Unk_100ACAB0",          0x100ACAB0, &CPlayerPed::Unk_100ACAB0);
     RH_METHOD("CPlayerPed::Unk_100ACB50",          0x100ACB50, &CPlayerPed::Unk_100ACB50);

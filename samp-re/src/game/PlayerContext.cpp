@@ -5,6 +5,8 @@
 #include "CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/Functions.h"
+#include "../core/OrigCrt.h"
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -105,7 +107,7 @@ int16_t __cdecl GetAnimIndex(const char* lib, const char* name) {
     if (std::strlen(name) + std::strlen(lib) > 0x24) return -1;
     char buf[0x28];
     std::sprintf(buf, "%s:%s", lib, name);
-    samp::Cdecl<void>(0x10017250, buf);   // to upper case
+    util::orig::StrUpper(buf);
     const char* e = reinterpret_cast<const char*>(samp::VA(0x101039D0));
     for (int i = 0; i < 0x714; ++i, e += 0x24)
         if (!std::strcmp(buf, e)) return static_cast<int16_t>(i + 1);
@@ -124,13 +126,13 @@ void __cdecl InitAnimTable() {
         char anim[0x20] = {};
         char block[0x20] = {};
         const char* e = reinterpret_cast<const char*>(samp::VA(0x101039D0)) + i * 0x24;
-        const char* colon = samp::Cdecl<const char*>(0x100C7420, e, ':');   // strchr
+        const char* colon = samp::crt::StrChr(e, ':');
         if (!colon) continue;
-        samp::Cdecl<void>(0x100C8030, block, e, static_cast<size_t>(colon - e));   // strncpy
+        samp::crt::StrNCpy(block, e, static_cast<size_t>(colon - e));
         const char* src = colon + 1;
         char* dst = anim;
         while ((*dst++ = *src++) != 0) {}
-        t[i] = samp::Stdcall<int>(0x100B3BF0, anim);   // game::Unk_100B3BF0
+        t[i] = orig::GetUppercaseKey(anim);
     }
 }
 // 0x1009C8C0: animation number by its value in table 0x10149068 (1-based), −1 if not found.
@@ -155,7 +157,7 @@ void __cdecl ClearNodesNear(float x, float y, float z, float radius) {
     auto* p = reinterpret_cast<int16_t*>(0xC73FA0);
     for (; n > 0; --n, p += 9) {
         float px = static_cast<float>(p[0] * 0.25f), py = static_cast<float>(p[1] * 0.25f), pz = static_cast<float>(p[2] * 0.25f);
-        if (samp::Stdcall<float>(0x100B40E0, px, py, pz, x, y, z) < radius) std::memset(p, 0, 12);
+        if (orig::Distance3D(px, py, pz, x, y, z) < radius) std::memset(p, 0, 12);
     }
 }
 // 0x1009CA70: hides GTA buildings, dummies and objects of the given model (−1 for any) inside a sphere.
@@ -168,17 +170,17 @@ static bool InSphere(CEntityGta* e, int model, float x, float y, float z, float 
     float px = m ? m->pos.X : e->position.X;
     float py = m ? m->pos.Y : e->position.Y;
     float pz = m ? m->pos.Z : e->position.Z;
-    return samp::Stdcall<float>(0x100B40E0, px, py, pz, x, y, z) <= r;
+    return orig::Distance3D(px, py, pz, x, y, z) <= r;
 }
 void __cdecl RemoveBuildingsInSphere(int model, float x, float y, float z, float radius) {
-    CEntityGta* e = samp::Cdecl<CEntityGta*>(0x100B33E0);   // buildings
+    CEntityGta* e = orig::PoolObjects_B74498();   // buildings
     ClearNodesNear(x, y, z, 500.0f);
     for (int i = 0; i < 20000; ++i, ++e)
         if (InSphere(e, model, x, y, z, radius)) HideBuildingChecked(e);
-    e = samp::Cdecl<CEntityGta*>(0x100B3400);               // dummies
+    e = orig::PoolObjects_B744A0();   // dummies
     for (int i = 0; i < 4000; ++i, ++e)
         if (InSphere(e, model, x, y, z, radius)) HideBuildingChecked(e);
-    CObjectGta* object = samp::Cdecl<CObjectGta*>(0x100B3420);   // objects
+    CObjectGta* object = orig::PoolObjects_B7449C();   // objects
     for (int i = 0; i < 3000; ++i, ++object)
         if (InSphere(object, model, x, y, z, radius)) HideBuilding(object);
 }

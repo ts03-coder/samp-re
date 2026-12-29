@@ -26,15 +26,22 @@ public:
     void*  m_pUnk3C;            // +0x3C
     int    m_nSortMode;         // +0x40 [v] 1 by nick, 2 by score
 
-    CScoreboard* Construct(void* device);   // 0x1006E2C0
+    CScoreboard* Construct(void* device) { return samp::Thiscall<CScoreboard*>(0x1006E2C0, this, device); }
     void   Recalc();                        // 0x1006E1C0 centers it in the window
-    void   GetRect(RECT* r);                // 0x1006E220 (WndProc.cpp)
-    void   Close(uint8_t restore);          // 0x1006E270 (D3DProxy.cpp)
-    void   Create(dxut::CDXUTDialog* dialog); // 0x1006E340
+    void GetRect(RECT* r) { samp::Thiscall<void>(0x1006E220, this, r); }
+    void Close(uint8_t restore) { samp::Thiscall<void>(0x1006E270, this, restore); }
+    void Create(dxut::CDXUTDialog* dialog) { samp::Thiscall<void>(0x1006E340, this, dialog); }
     void   ClickPlayer();                   // 0x1006E4A0 RPC 23 and close
-    void   UpdateList();                    // 0x1006E5C0
+    void UpdateList() { samp::Thiscall<void>(0x1006E5C0, this); }
     void   Draw();                          // 0x1006E960
     void   Enable();                        // 0x1006EC80
+
+    // Implementations of the methods above that are called through their original addresses.
+    CScoreboard* ConstructImpl(void* device);
+    void GetRectImpl(RECT* r);
+    void CloseImpl(uint8_t restore);
+    void CreateImpl(dxut::CDXUTDialog* dialog);
+    void UpdateListImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CScoreboard, m_pDevice, 0x30);

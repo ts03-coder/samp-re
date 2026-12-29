@@ -31,7 +31,7 @@ raknet::DataBlockEncryptorBase* raknet::DataBlockEncryptorBase::Construct() {
 }
 
 // 0x10056210
-raknet::DataBlockEncryptor* raknet::DataBlockEncryptor::Construct() {
+raknet::DataBlockEncryptor* raknet::DataBlockEncryptor::ConstructImpl() {
     raknet::DataBlockEncryptorBase::Construct();
     delta = samp::Var<uint32_t>(0x10102220) ^ kDeltaMask;
     initialSum = delta << 5;   // * kRounds
@@ -40,13 +40,13 @@ raknet::DataBlockEncryptor* raknet::DataBlockEncryptor::Construct() {
 }
 
 // 0x10056250
-bool raknet::DataBlockEncryptor::IsKeySet() const { return keySet; }
+bool raknet::DataBlockEncryptor::IsKeySetImpl() const { return keySet; }
 
 // 0x10056260: the original ignores the key it is given, so key stays uninitialized.
-void raknet::DataBlockEncryptor::SetKey(const uint8_t*) { keySet = true; }
+void raknet::DataBlockEncryptor::SetKeyImpl(const uint8_t*) { keySet = true; }
 
 // 0x10056270
-void raknet::DataBlockEncryptor::UnsetKey() { keySet = false; }
+void raknet::DataBlockEncryptor::UnsetKeyImpl() { keySet = false; }
 
 // 0x10056280 — XTEA.
 void raknet::DataBlockEncryptor::EncryptBlock(uint32_t* v0, uint32_t* v1) {
@@ -69,7 +69,7 @@ void raknet::DataBlockEncryptor::DecryptBlock(uint32_t* v0, uint32_t* v1) {
 }
 
 // 0x10056590: output may be the same as input and needs room for up to 9 more bytes.
-void raknet::DataBlockEncryptor::Encrypt(const uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
+void raknet::DataBlockEncryptor::EncryptImpl(const uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
     raknet::CheckSum checkSum;
     const uint8_t padding = static_cast<uint8_t>(-(inputLength + kHeaderSize) & (kBlockSize - 1));
     *outputLength = inputLength + kHeaderSize + padding;
@@ -89,7 +89,7 @@ void raknet::DataBlockEncryptor::Encrypt(const uint8_t* input, int inputLength, 
 
 // 0x100566A0: decrypts input in place. Like the original, it reads the checksum and the padding length from output, so it
 // only works when input == output. Padding longer than the data isn't checked (*outputLength goes negative).
-bool raknet::DataBlockEncryptor::Decrypt(uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
+bool raknet::DataBlockEncryptor::DecryptImpl(uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
     raknet::CheckSum checkSum;
     if (input == nullptr || inputLength < kBlockSize || inputLength % kBlockSize != 0) return false;
     for (int i = 0; i < inputLength; i += kBlockSize)
@@ -108,12 +108,12 @@ bool raknet::DataBlockEncryptor::Decrypt(uint8_t* input, int inputLength, uint8_
 
 void InjectDataBlockEncryptorHooks() {
     RH_METHOD("DataBlockEncryptorBase::DataBlockEncryptorBase", 0x10024E80, &raknet::DataBlockEncryptorBase::Construct);
-    RH_METHOD("DataBlockEncryptor::DataBlockEncryptor", 0x10056210, &raknet::DataBlockEncryptor::Construct);
-    RH_METHOD("DataBlockEncryptor::IsKeySet", 0x10056250, &raknet::DataBlockEncryptor::IsKeySet);
-    RH_METHOD("DataBlockEncryptor::SetKey", 0x10056260, &raknet::DataBlockEncryptor::SetKey);
-    RH_METHOD("DataBlockEncryptor::UnsetKey", 0x10056270, &raknet::DataBlockEncryptor::UnsetKey);
+    RH_METHOD("DataBlockEncryptor::DataBlockEncryptor", 0x10056210, &raknet::DataBlockEncryptor::ConstructImpl);
+    RH_METHOD("DataBlockEncryptor::IsKeySet", 0x10056250, &raknet::DataBlockEncryptor::IsKeySetImpl);
+    RH_METHOD("DataBlockEncryptor::SetKey", 0x10056260, &raknet::DataBlockEncryptor::SetKeyImpl);
+    RH_METHOD("DataBlockEncryptor::UnsetKey", 0x10056270, &raknet::DataBlockEncryptor::UnsetKeyImpl);
     RH_METHOD("DataBlockEncryptor::EncryptBlock", 0x10056280, &raknet::DataBlockEncryptor::EncryptBlock);
     RH_METHOD("DataBlockEncryptor::DecryptBlock", 0x10056400, &raknet::DataBlockEncryptor::DecryptBlock);
-    RH_METHOD("DataBlockEncryptor::Encrypt", 0x10056590, &raknet::DataBlockEncryptor::Encrypt);
-    RH_METHOD("DataBlockEncryptor::Decrypt", 0x100566A0, &raknet::DataBlockEncryptor::Decrypt);
+    RH_METHOD("DataBlockEncryptor::Encrypt", 0x10056590, &raknet::DataBlockEncryptor::EncryptImpl);
+    RH_METHOD("DataBlockEncryptor::Decrypt", 0x100566A0, &raknet::DataBlockEncryptor::DecryptImpl);
 }

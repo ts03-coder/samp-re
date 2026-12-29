@@ -12,7 +12,6 @@ using raknet::RakPeer;
 namespace {
 constexpr unsigned kSynCookieOldRandomNumberDuration = 5000;   // SYN_COOKIE_OLD_RANDOM_NUMBER_DURATION
 const PlayerID& Unassigned() { return samp::Var<const PlayerID>(0x100FE7CC); }
-unsigned RandomMT() { return samp::Cdecl<unsigned>(0x100434C0); }   // Rand.cpp randomMT
 }
 
 // 0x10038690: checks packet 0x0C (ID_AUTH_KEY) in SA-MP's update loop: only that there is data and a sender.
@@ -34,7 +33,7 @@ void raknet::RakPeer::HandleRPCReplyPacket(const char* data, int length, PlayerI
 void raknet::RakPeer::GenerateSYNCookieRandomNumber() {
     memcpy(oldRandomNumber, newRandomNumber, sizeof(newRandomNumber));
     for (unsigned i = 0; i < sizeof(newRandomNumber); i += sizeof(unsigned)) {
-        unsigned number = RandomMT();
+        unsigned number = raknet::orig::randomMT();
         memcpy(newRandomNumber + i, &number, sizeof(number));
     }
     randomNumberExpirationTime = orig::GetTime() + kSynCookieOldRandomNumberDuration;

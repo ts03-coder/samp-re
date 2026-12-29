@@ -37,9 +37,9 @@ public:
     void*      m_pButtonFont;       // +0x10F [v] SAMPAUX3 28
     int        m_nHoveredButton;    // +0x113 [v] eObjectEditButton or -1
 
-    CObjectEdit* Construct(void* device);                         // 0x10071470
+    CObjectEdit* Construct(void* device) { return samp::Thiscall<CObjectEdit*>(0x10071470, this, device); }
     float  WorldToScreen(VECTOR* world, float* screen);           // 0x10071530 returns z
-    int    DrawAxes(MATRIX4X4* m, float size);                    // 0x10071630
+    int DrawAxes(MATRIX4X4* m, float size) { return samp::Thiscall<int>(0x10071630, this, m, size); }
     const char* GetButtonBackground();                            // 0x100718A0 "C"
     const char* GetAxisIcon(int axis);                            // 0x100718B0
     void   CenterRect(RECT* out, RECT* at);                       // 0x10071950
@@ -48,18 +48,27 @@ public:
     void   SetMode(int mode);                                     // 0x10071B00
     void   MoveAttached(int axis, float delta);                   // 0x10071B20
     void   CenterCursor();                                        // 0x10071CD0
-    void   EditObject(uint16_t objectId, int playerObject);       // 0x10071D30
-    void   EditAttachedObject(int slot);                          // 0x10071DF0
+    void EditObject(uint16_t objectId, int playerObject) { samp::Thiscall<void>(0x10071D30, this, objectId, playerObject); }
+    void EditAttachedObject(int slot) { samp::Thiscall<void>(0x10071DF0, this, slot); }
     void   DrawButton(int button, RECT at);                       // 0x10071E50
     void   SendObjectEdit(int response);                          // 0x100721C0 RPC 117
     void   SendAttachedEdit(int response);                        // 0x100723D0 RPC 116
-    void   Stop(int save);                                        // 0x100724D0
-    int    DrawGizmo(MATRIX4X4* m, float size);                   // 0x10072540 (thunk 0x10072B10)
+    void Stop(int save) { samp::Thiscall<void>(0x100724D0, this, save); }
+    int DrawGizmo(MATRIX4X4* m, float size) { return samp::Thiscall<int>(0x10072B10, this, m, size); }
     void   MoveObject(int axis, float delta);                     // 0x10072B20
     void   Move(int axis, float delta);                           // 0x10072D70
     void   ProcessDrag();                                         // 0x10072D90
     int    OnMouseMessage(uint32_t msg, uint32_t wParam, uint32_t lParam); // 0x10072E60
-    void   Render();                                              // 0x10073090
+    void Render() { samp::Thiscall<void>(0x10073090, this); }
+
+    // Implementations of the methods above that are called through their original addresses.
+    CObjectEdit* ConstructImpl(void* device);
+    int DrawGizmoImpl(MATRIX4X4* m, float size);
+    int DrawAxesImpl(MATRIX4X4* m, float size);
+    void EditObjectImpl(uint16_t objectId, int playerObject);
+    void EditAttachedObjectImpl(int slot);
+    void StopImpl(int save);
+    void RenderImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CObjectEdit, m_nEditType, 0x78);

@@ -3,6 +3,7 @@
 #include "CChat.h"
 #include "CInput.h"
 #include "CObjectEdit.h"
+#include "Functions.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../net/CNetGame.h"
@@ -20,9 +21,7 @@ int g_rpcSelectObject = 27;     // 0x100E5E9C
 int g_rpcClickTextDraw = 83;    // 0x100E6268
 
 inline HWND GameWindow() { return *reinterpret_cast<HWND*>(0x00C97C1C); }
-inline void GameUnk_1009FEC0(CGame* g) { samp::Thiscall<void>(0x1009FEC0, g); }
 // 0x10073850: a ray from the camera through the cursor, dist long.
-inline void GetCursorRay(float dist, VECTOR* from, VECTOR* to) { samp::Cdecl<void>(0x10073850, dist, from, to); }
 inline CObjectEdit* ObjectEdit() { return samp::Var<CObjectEdit*>(samp::addr::pObjEditA); }
 
 constexpr float kMaxDistance = 150.0f;
@@ -43,7 +42,7 @@ inline void SetHover(CTextDraw* t, uint8_t on, uint32_t color) {
 // ---- CObjectSelection ----
 
 // 0x1006D290
-CObjectSelection* CObjectSelection::Construct() {
+CObjectSelection* CObjectSelection::ConstructImpl() {
     m_bEnabled = 0;
     m_nHoveredId = 0xFFFF;
     return this;
@@ -53,7 +52,7 @@ CObjectSelection* CObjectSelection::Construct() {
 uint16_t CObjectSelection::GetObjectUnderCursor() {
     if (!samp::pNetGame()) return 0xFFFF;
     VECTOR from, to;
-    GetCursorRay(kMaxDistance, &from, &to);
+    d3dutil::orig::GetCursorRay(kMaxDistance, &from, &to);
     return samp::pNetGame()->m_pPools->m_pObject->FindAlongRay(kMaxDistance, &from, &to);
 }
 
@@ -74,7 +73,7 @@ void CObjectSelection::DrawHovered() {
 }
 
 // 0x1006D410
-void CObjectSelection::Enable(int enable) {
+void CObjectSelection::EnableImpl(int enable) {
     if (m_bEnabled && !enable) {
         samp::pGame()->Unk_1009FFE0(0, 1);
         if (samp::pInput()->m_bEnabled) {
@@ -85,13 +84,13 @@ void CObjectSelection::Enable(int enable) {
     if (!m_bEnabled && enable) {
         samp::pGame()->Unk_1009FFE0(0, 1);
         samp::pGame()->m_nControlDelay = 0;
-        GameUnk_1009FEC0(samp::pGame());
+        samp::pGame()->Unk_1009FEC0();
     }
     m_bEnabled = enable;
 }
 
 // 0x1006D490: cursor (hidden while Space is held) and the search for an object under it.
-void CObjectSelection::Render() {
+void CObjectSelection::RenderImpl() {
     if (!m_bEnabled) return;
     uint16_t lr, ud;
     uint16_t keys = samp::pGame()->FindPlayerPed()->GetKeys(&lr, &ud);
@@ -175,7 +174,7 @@ void CTextDrawSelection::ProcessHover() {
 }
 
 // 0x10070D20
-void CTextDrawSelection::Render() {
+void CTextDrawSelection::RenderImpl() {
     if (!m_bEnabled) return;
     samp::pGame()->Unk_1009FFE0(2, 0);
     samp::pGame()->Unk_100A1680(0);
@@ -183,7 +182,7 @@ void CTextDrawSelection::Render() {
 }
 
 // 0x10070D50: the color arrives as RGBA and is stored as ARGB.
-void CTextDrawSelection::Enable(uint32_t c) {
+void CTextDrawSelection::EnableImpl(uint32_t c) {
     uint32_t hi = (c & 0xFF0000) | (c >> 16);
     uint32_t lo = (c & 0xFF00) | (c << 16);
     m_bEnabled = 1;
@@ -200,7 +199,7 @@ void CTextDrawSelection::SendClick() {
 }
 
 // 0x10070E30
-void CTextDrawSelection::Disable() {
+void CTextDrawSelection::DisableImpl() {
     m_bEnabled = 0;
     samp::pGame()->Unk_1009FFE0(0, 0);
     if (samp::pInput()->m_bEnabled) {
@@ -220,18 +219,18 @@ int CTextDrawSelection::OnMouseMessage(uint32_t msg, uint32_t, uint32_t) {
 }
 
 void InjectObjectSelectionHooks() {
-    RH_METHOD("CObjectSelection::CObjectSelection",     0x1006D290, &CObjectSelection::Construct);
+    RH_METHOD("CObjectSelection::CObjectSelection",     0x1006D290, &CObjectSelection::ConstructImpl);
     RH_METHOD("CObjectSelection::GetObjectUnderCursor", 0x1006D2A0, &CObjectSelection::GetObjectUnderCursor);
     RH_METHOD("CObjectSelection::DrawHovered",          0x1006D2F0, &CObjectSelection::DrawHovered);
-    RH_METHOD("CObjectSelection::Enable",               0x1006D410, &CObjectSelection::Enable);
-    RH_METHOD("CObjectSelection::Render",               0x1006D490, &CObjectSelection::Render);
+    RH_METHOD("CObjectSelection::Enable",               0x1006D410, &CObjectSelection::EnableImpl);
+    RH_METHOD("CObjectSelection::Render",               0x1006D490, &CObjectSelection::RenderImpl);
     RH_METHOD("CObjectSelection::SendSelection",        0x1006D560, &CObjectSelection::SendSelection);
     RH_METHOD("CObjectSelection::OnMouseMessage",       0x1006D6D0, &CObjectSelection::OnMouseMessage);
     RH_METHOD("CTextDrawSelection::ResetHover",         0x10070BC0, &CTextDrawSelection::ResetHover);
     RH_METHOD("CTextDrawSelection::ProcessHover",       0x10070C20, &CTextDrawSelection::ProcessHover);
-    RH_METHOD("CTextDrawSelection::Render",             0x10070D20, &CTextDrawSelection::Render);
-    RH_METHOD("CTextDrawSelection::Enable",             0x10070D50, &CTextDrawSelection::Enable);
+    RH_METHOD("CTextDrawSelection::Render",             0x10070D20, &CTextDrawSelection::RenderImpl);
+    RH_METHOD("CTextDrawSelection::Enable",             0x10070D50, &CTextDrawSelection::EnableImpl);
     RH_METHOD("CTextDrawSelection::SendClick",          0x10070D90, &CTextDrawSelection::SendClick);
-    RH_METHOD("CTextDrawSelection::Disable",            0x10070E30, &CTextDrawSelection::Disable);
+    RH_METHOD("CTextDrawSelection::Disable",            0x10070E30, &CTextDrawSelection::DisableImpl);
     RH_METHOD("CTextDrawSelection::OnMouseMessage",     0x10070E80, &CTextDrawSelection::OnMouseMessage);
 }

@@ -5,6 +5,7 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/CConfig.h"
+#include "../core/OrigCrt.h"
 #include "../gui/CChat.h"
 #include "../gui/CFonts.h"
 #include <cstdio>
@@ -21,7 +22,7 @@ inline char* Title() { return &G<char>(0x1012E480); }               // "artist -
 inline char* IcyName() { return &G<char>(0x1012E270); }
 inline char* IcyUrl() { return &G<char>(0x1012E588); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
-inline float RadioVolume() { return samp::Thiscall<float>(0x100A1B50, Game()->m_pAudio); }
+inline float RadioVolume() { return Game()->m_pAudio->GetRadioVolume(); }
 // BASS through samp.dll's import thunks (stdcall).
 namespace bass {
 inline int Init(int dev, int freq, int flags, void* win, void* clsid) { return samp::Stdcall<int>(0x100C6AB0, dev, freq, flags, win, clsid); }
@@ -114,7 +115,7 @@ void __cdecl StreamThread(void*) {
 
 // 0x10065D10: sets up BASS: default device at 44.1 kHz, agent "SA-MP/0.3", radio volume, playlists,
 // 10 s timeout. audioproxyoff=1 turns the proxy off.
-int CAudioStream::Initialize() {
+int CAudioStream::InitializeImpl() {
     Stream() = 0;
     bass::Free();
     if (!bass::Init(-1, 44100, 0, nullptr, nullptr)) return 0;
@@ -140,7 +141,7 @@ int CAudioStream::Stop(uint8_t wait) {
     return 1;
 }
 // 0x100661F0: plays a URL (the radio volume in the settings must be above 0).
-int CAudioStream::Play(const char* url, float x, float y, float z, float dist, uint8_t usePos) {
+int CAudioStream::PlayImpl(const char* url, float x, float y, float z, float dist, uint8_t usePos) {
     if (!*reinterpret_cast<uint8_t*>(this)) return 0;
     Stop(1);
     if (Stream()) {
@@ -160,14 +161,14 @@ int CAudioStream::Play(const char* url, float x, float y, float z, float dist, u
     G<uint8_t>(0x1012E6A0) = usePos;
     if (!samp::pConfig()->GetIntValue("audiomsgoff")) samp::pChat()->AddDebugMessage("Audio stream: %s", Url());
     StopFlag() = 0;
-    samp::Cdecl<uintptr_t>(0x100C83CE, samp::VA(0x10065F90), 0, nullptr);   // _beginthread CRT samp
+    samp::crt::BeginThread(samp::VA(0x10065F90), 0, nullptr);
     return 1;
 }
 // 0x10066310: keeps GTA's radio off while a stream is playing.
-void CAudioStream::Process() {
+void CAudioStream::ProcessImpl() {
     if (!*reinterpret_cast<uint8_t*>(this) || !Playing()) return;
-    samp::Thiscall<void>(0x100A1B10, Game()->m_pAudio, -1);
-    samp::Thiscall<void>(0x100A1B30, Game()->m_pAudio);
+    Game()->m_pAudio->StartRadio(-1);
+    Game()->m_pAudio->StopRadio();
 }
 // 0x10066340: "track - station" in the bottom left corner.
 void CAudioStream::DrawInfo() {
@@ -181,12 +182,12 @@ void CAudioStream::DrawInfo() {
 }
 
 void InjectAudioStreamHooks() {
-    RH_METHOD("CAudioStream::Initialize", 0x10065D10, &CAudioStream::Initialize);
+    RH_METHOD("CAudioStream::Initialize", 0x10065D10, &CAudioStream::InitializeImpl);
     RH_METHOD("CAudioStream::Stop",       0x10065DF0, &CAudioStream::Stop);
     RH_FN("audio::UpdateMeta",            0x10065E50, &audio::UpdateMeta);
     RH_FN("audio::MetaSync",              0x10065F80, &audio::MetaSync);
     RH_FN("audio::StreamThread",          0x10065F90, &audio::StreamThread);
-    RH_METHOD("CAudioStream::Play",       0x100661F0, &CAudioStream::Play);
-    RH_METHOD("CAudioStream::Process",    0x10066310, &CAudioStream::Process);
+    RH_METHOD("CAudioStream::Play",       0x100661F0, &CAudioStream::PlayImpl);
+    RH_METHOD("CAudioStream::Process",    0x10066310, &CAudioStream::ProcessImpl);
     RH_METHOD("CAudioStream::DrawInfo",   0x10066340, &CAudioStream::DrawInfo);
 }

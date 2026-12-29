@@ -3,6 +3,7 @@
 #include "CGame.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include <cmath>
 #include <cstring>
 
@@ -10,13 +11,7 @@ using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline CVehicleGta* GetVehicleFromRef(int h) { return samp::Stdcall<CVehicleGta*>(0x100B3340, h); }
-inline CPedGta* FindPlayerPedGta() { return samp::Cdecl<CPedGta*>(0x100B33D0); }
 // samp.dll's CRT: samp itself frees the 2DFX array, so it has to come from the same heap.
-inline void* SampNew(size_t n) { return samp::Cdecl<void*>(0x100C6B0A, n); }
-inline void SampDelete(void* p) { samp::Cdecl<void>(0x100C6CC3, p); }
-inline void* SampCalloc(size_t n, size_t s) { return samp::Cdecl<void*>(0x100C71BA, n, s); }
-inline void SampFree(void* p) { samp::Cdecl<void>(0x100C7275, p); }
 // Memory reader (see CMemReader in TxdAndPools.cpp): +0 buffer, +4 position, +8 size, +0xC end, +0xD owns the buffer.
 #pragma pack(push, 1)
 struct MemReader {
@@ -37,10 +32,10 @@ struct MemReader {
     }
     void Release() {
         if (owns && buf) {
-            SampFree(buf);
+            samp::crt::Free(buf);
             buf = nullptr;
         }
-        SampDelete(this);
+        samp::crt::Delete(this);
     }
 };
 #pragma pack(pop)
@@ -113,18 +108,18 @@ void __cdecl QuaternionFromVectorsHalf(QUATERNION* out, const VECTOR* a, const V
     out->Y = static_cast<float>(cy * 0.5f);
     out->Z = cz * 0.5f;
     out->W = static_cast<float>((static_cast<double>(d) + 1.0f) * 0.5f);
-    samp::Cdecl<void>(0x100B4C70, out);
+    orig::NormalizeQuaternion(out);
 }
 // 0x100B61F0: RwMatrix from a quaternion (0x100B4680).
 void __cdecl QuaternionToMatrix(const QUATERNION* q, MATRIX4X4* m) {
-    samp::Cdecl<void>(0x100B4680, q->W, q->X, q->Y, q->Z, &m->right.X, &m->right.Y, &m->right.Z, &m->up.X, &m->up.Y,
-                      &m->up.Z, &m->at.X, &m->at.Y, &m->at.Z);
+    orig::QuaternionToMatrixRaw(q->W, q->X, q->Y, q->Z, &m->right.X, &m->right.Y, &m->right.Z, &m->up.X, &m->up.Y, &m->up.Z,
+                                &m->at.X, &m->at.Y, &m->at.Z);
 }
 // 0x100B6240: 2DFX of a custom model: lights (type 0, 0x4C/0x50 bytes) and type 10 (0x28 bytes) go into the array
 // {count; entries of 0x40} at +0x78 of the model info. If there are no suitable entries, the reader is
 // never freed (a leak in the original).
 void __cdecl Load2dEffects(uint8_t* data, uint32_t dataSize, CModelInfoGta* mi) {
-    auto* r = static_cast<MemReader*>(SampNew(sizeof(MemReader)));
+    auto* r = static_cast<MemReader*>(samp::crt::New(sizeof(MemReader)));
     if (r) {
         r->buf = data;
         r->size = dataSize;
@@ -154,7 +149,7 @@ void __cdecl Load2dEffects(uint8_t* data, uint32_t dataSize, CModelInfoGta* mi) 
         r->Skip(size);
     }
     if (!wanted) return;
-    auto* arr = static_cast<uint32_t*>(SampCalloc(1, wanted * kEffectSize + 4));
+    auto* arr = static_cast<uint32_t*>(samp::crt::Calloc(1, wanted * kEffectSize + 4));
     arr[0] = wanted;
     uint32_t tmp = 0;
     r->pos = 0;
@@ -205,8 +200,8 @@ void __cdecl Load2dEffects(uint8_t* data, uint32_t dataSize, CModelInfoGta* mi) 
                 light.offset[2] = 100;
             }
             r->Read(&pad, 1);
-            if (std::strlen(corona)) light.coronaTexture = samp::Cdecl<void*>(0x100B23D0, "particle", corona);
-            if (std::strlen(shadow)) light.shadowTexture = samp::Cdecl<void*>(0x100B23D0, "particle", shadow);
+            if (std::strlen(corona)) light.coronaTexture = orig::TextureRead("particle", corona);
+            if (std::strlen(shadow)) light.shadowTexture = orig::TextureRead("particle", shadow);
             std::memcpy(out, &light, sizeof(light));
         } else if (type == 10 && size == 0x28) {
             EffectType10 effect = {};
@@ -229,7 +224,7 @@ void __cdecl Load2dEffects(uint8_t* data, uint32_t dataSize, CModelInfoGta* mi) 
         arr[0] = filled;
         mi->effects2d = arr;
     } else {
-        SampFree(arr);
+        samp::crt::Free(arr);
     }
     r->Release();
 }
@@ -238,18 +233,18 @@ void __cdecl Load2dEffects(uint8_t* data, uint32_t dataSize, CModelInfoGta* mi) 
 // ---- CVehicle ----
 // 0x100B6800: opcode 0x0840 link_car_to_interior.
 void CVehicle::LinkToInterior(int interior) {
-    if (GetVehicleFromRef(m_nGtaHandle)) ScriptCommand(0x100ED660, m_nGtaHandle, interior);
+    if (game::orig::GetVehicleFromRef(m_nGtaHandle)) ScriptCommand(0x100ED660, m_nGtaHandle, interior);
 }
 // 0x100B6830
 void CVehicle::RefreshGtaVehicle() {
     if (!m_pVehicle) return;
-    CVehicleGta* v = GetVehicleFromRef(m_nGtaHandle);
+    CVehicleGta* v = game::orig::GetVehicleFromRef(m_nGtaHandle);
     m_pVehicle = v;
     m_pGtaEntity = v;
 }
 // 0x100B6850: has a driver who is a human player's ped (flag 0x100, type 0).
 int CVehicle::Unk_100B6850() {
-    if (!m_pVehicle || !GetVehicleFromRef(m_nGtaHandle) || !m_pVehicle) return 0;
+    if (!m_pVehicle || !game::orig::GetVehicleFromRef(m_nGtaHandle) || !m_pVehicle) return 0;
     CPedGta* d = m_pVehicle->driver;
     return d && (d->pedFlags & 0x100) && !d->pedType ? 1 : 0;
 }
@@ -264,7 +259,7 @@ int CVehicle::HasOccupants() {
 }
 // 0x100B6900: invulnerability: 0x02AC set_car_immunities and 0x053F set_car_tires_vulnerable.
 void CVehicle::Unk_100B6900(int v) {
-    if (!m_pVehicle || !GetVehicleFromRef(m_nGtaHandle)) return;
+    if (!m_pVehicle || !game::orig::GetVehicleFromRef(m_nGtaHandle)) return;
     if (m_pVehicle->vtable == kPlaceableVtable) return;
     if (v) {
         ScriptCommand(0x100ED55C, m_nGtaHandle, 1, 1, 1, 1, 1);
@@ -288,12 +283,12 @@ void CVehicle::SetFlag428_20(int v) {
 }
 // 0x100B6A10 / 0x100B6A30
 float CVehicle::GetHealth() { return m_pVehicle ? m_pVehicle->health : 0.0f; }
-void CVehicle::SetHealth(float h) {
+void CVehicle::SetHealthImpl(float h) {
     if (m_pVehicle) m_pVehicle->health = h;
 }
 // 0x100B6A50: colors: set on the GTA vehicle right away (+0x434/+0x435) and kept in +0x79/+0x7A to apply again later.
-void CVehicle::SetColor(int c1, int c2) {
-    if (m_pVehicle && GetVehicleFromRef(m_nGtaHandle)) {
+void CVehicle::SetColorImpl(int c1, int c2) {
+    if (m_pVehicle && game::orig::GetVehicleFromRef(m_nGtaHandle)) {
         m_pVehicle->primaryColor = static_cast<uint8_t>(c1);
         m_pVehicle->secondaryColor = static_cast<uint8_t>(c2);
     }
@@ -303,31 +298,31 @@ void CVehicle::SetColor(int c1, int c2) {
 }
 // 0x100B6AA0: restores our colors if the GTA vehicle has changed them.
 void CVehicle::Unk_100B6AA0() {
-    if (!m_pVehicle || !GetVehicleFromRef(m_nGtaHandle) || !m_bColorChanged || m_bInModShop) return;
+    if (!m_pVehicle || !game::orig::GetVehicleFromRef(m_nGtaHandle) || !m_bColorChanged || m_bInModShop) return;
     uint8_t c1 = m_byteColor1;
     if (c1 == m_pVehicle->primaryColor && m_byteColor2 == m_pVehicle->secondaryColor) return;
     m_pVehicle->primaryColor = c1;
     m_pVehicle->secondaryColor = m_byteColor2;
 }
 // 0x100B6B00
-int CVehicle::GetVehicleSubtype() { return m_pVehicle ? samp::Cdecl<int>(0x100B5950, m_pVehicle) : 0; }
+int CVehicle::GetVehicleSubtype() { return m_pVehicle ? game::orig::GetVehicleType(m_pVehicle) : 0; }
 // 0x100B6B20 / 0x100B6B40: opcodes 0x02BF is_car_sunk / 0x0119 is_car_wrecked.
 int CVehicle::Unk_100B6B20() { return m_pVehicle ? ScriptCommand(0x100ED534, m_nGtaHandle) : 0; }
 int CVehicle::IsWrecked() { return m_pVehicle ? ScriptCommand(0x100ED548, m_nGtaHandle) : 0; }
 // 0x100B6B60: the local player is driving.
-int CVehicle::Unk_100B6B60() {
+int CVehicle::Unk_100B6B60Impl() {
     if (!m_pVehicle) return 0;
-    CPedGta* p = FindPlayerPedGta();
+    CPedGta* p = game::orig::FindPlayerPedGta();
     return m_pVehicle->driver == p ? 1 : 0;
 }
 // 0x100B6B90: the local player is in this vehicle.
 int CVehicle::Unk_100B6B90() {
     if (!m_pVehicle) return 0;
-    CPedGta* p = FindPlayerPedGta();
+    CPedGta* p = game::orig::FindPlayerPedGta();
     return p && (p->pedFlags & 0x100) && m_pVehicle == p->vehicle ? 1 : 0;
 }
 // 0x100B6BD0: a train or a tram (538, 570, 537, 569, 449).
-int CVehicle::Unk_100B6BD0() {
+int CVehicle::Unk_100B6BD0Impl() {
     if (!m_pVehicle) return 0;
     int m = m_pVehicle->modelIndex;
     return m == 538 || m == 570 || m == 537 || m == 569 || m == 449;
@@ -352,14 +347,14 @@ void InjectVehicleHooks() {
     RH_METHOD("CVehicle::SetPositionLocked",  0x100B69A0, &CVehicle::SetPositionLocked);
     RH_METHOD("CVehicle::SetFlag428_20",      0x100B69E0, &CVehicle::SetFlag428_20);
     RH_METHOD("CVehicle::GetHealth",          0x100B6A10, &CVehicle::GetHealth);
-    RH_METHOD("CVehicle::SetHealth",          0x100B6A30, &CVehicle::SetHealth);
-    RH_METHOD("CVehicle::SetColor",           0x100B6A50, &CVehicle::SetColor);
+    RH_METHOD("CVehicle::SetHealth",          0x100B6A30, &CVehicle::SetHealthImpl);
+    RH_METHOD("CVehicle::SetColor",           0x100B6A50, &CVehicle::SetColorImpl);
     RH_METHOD("CVehicle::Unk_100B6AA0",       0x100B6AA0, &CVehicle::Unk_100B6AA0);
     RH_METHOD("CVehicle::GetVehicleSubtype",  0x100B6B00, &CVehicle::GetVehicleSubtype);
     RH_METHOD("CVehicle::Unk_100B6B20",       0x100B6B20, &CVehicle::Unk_100B6B20);
     RH_METHOD("CVehicle::IsWrecked",          0x100B6B40, &CVehicle::IsWrecked);
-    RH_METHOD("CVehicle::Unk_100B6B60",       0x100B6B60, &CVehicle::Unk_100B6B60);
+    RH_METHOD("CVehicle::Unk_100B6B60",       0x100B6B60, &CVehicle::Unk_100B6B60Impl);
     RH_METHOD("CVehicle::Unk_100B6B90",       0x100B6B90, &CVehicle::Unk_100B6B90);
-    RH_METHOD("CVehicle::Unk_100B6BD0",       0x100B6BD0, &CVehicle::Unk_100B6BD0);
+    RH_METHOD("CVehicle::Unk_100B6BD0",       0x100B6BD0, &CVehicle::Unk_100B6BD0Impl);
     RH_METHOD("CVehicle::Unk_100B6C10",       0x100B6C10, &CVehicle::Unk_100B6C10);
 }

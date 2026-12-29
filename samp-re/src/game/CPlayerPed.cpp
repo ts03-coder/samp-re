@@ -15,17 +15,10 @@ template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(sa
 inline bool InVehicle(CPedGta* gta) { return gta && (gta->pedFlags & 0x100); }
 inline double D(float f) { return static_cast<double>(f); }
 
-inline CPedGta* GetPedFromRef(int h)       { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
-inline CVehicleGta* GetVehicleFromRef(int h){ return samp::Stdcall<CVehicleGta*>(0x100B3340, h); }
-inline CPedGta* FindPlayerPedGta()      { return samp::Cdecl<CPedGta*>(0x100B33D0); }
-inline float DegToHeading(float deg)    { return samp::Cdecl<float>(0x100B50E0, deg); }
-inline int GetVehicleType(void* v)      { return samp::Cdecl<int>(0x100B5950, v); }
-inline int GetTaskType(void* task)      { return samp::Cdecl<int>(0x100B3810, task); }
 // Switches the pad context to this player (for remote peds) and back.
 inline uint8_t* CurrentPlayerNumPtr()   { return G<uint8_t*>(0x10113960); }
-inline void SwitchToPlayerContext(uint8_t num) { samp::Cdecl<void>(0x1009C420); samp::Stdcall<void>(0x1009C610, static_cast<int>(num)); }
-inline void RestoreLocalContext()       { samp::Cdecl<void>(0x1009C4B0); }
-inline bool IsPedRefValid(CPlayerPed* p){ return GetPedFromRef(p->GtaHandle()) != nullptr; }
+inline void SwitchToPlayerContext(uint8_t num) { game::orig::SaveLocalWeaponSkills(); game::orig::ApplyPlayerWeaponSkills(static_cast<int>(num)); }
+inline bool IsPedRefValid(CPlayerPed* p){ return game::orig::GetPedFromRef(p->GtaHandle()) != nullptr; }
 }
 
 // 0x100AB1C0
@@ -34,14 +27,14 @@ void* CPlayerPed::Unk_100AB1C0() {
 }
 
 // 0x100AB1E0: wraps GTA's local player ped (handle 1).
-CPlayerPed* CPlayerPed::Construct() {
+CPlayerPed* CPlayerPed::ConstructImpl() {
     std::memset(reinterpret_cast<uint8_t*>(this) + 4, 0, 0x3C);
     m_vtable = samp::VA(0x100ED0FC);   // vtable CPlayerPed
     m_nGtaHandle = 1;
-    m_pPed = FindPlayerPedGta();
-    m_pGtaEntity = FindPlayerPedGta();
+    m_pPed = game::orig::FindPlayerPedGta();
+    m_pGtaEntity = game::orig::FindPlayerPedGta();
     m_bytePlayerNumber = 0;
-    samp::Stdcall<void>(0x100B3A90, 0, m_pPed);
+    game::orig::SetPedSlot(0, m_pPed);
     ScriptCommand(0x100ECF80, m_nGtaHandle, 1);   // 0x087E
     ScriptCommand(0x100ECE40, m_nGtaHandle, 0);   // 0x0446
     m_nUnk2A8 = 1;
@@ -71,7 +64,7 @@ CPlayerPed* CPlayerPed::Construct() {
 
 // 0x100AB320
 void CPlayerPed::Unk_100AB320() {
-    CPedGta* g = GetPedFromRef(GtaHandle());
+    CPedGta* g = game::orig::GetPedFromRef(GtaHandle());
     m_pPed = g;
     m_pGtaEntity = g;
 }
@@ -91,10 +84,10 @@ uint8_t CPlayerPed::GetSpecialKey() {
 float* CPlayerPed::GetCameraAim() { return game::orig::GetLocalCameraAim(); }
 
 // 0x100AB3A0
-void CPlayerPed::SetCameraAim(float* aim) { samp::Stdcall<void>(0x1009C280, static_cast<int>(m_bytePlayerNumber), aim); }
+void CPlayerPed::SetCameraAim(float* aim) { game::orig::SetCameraAim(static_cast<int>(m_bytePlayerNumber), aim); }
 
 // 0x100AB3C0: opcode 0x0470 get_current_char_weapon.
-uint8_t CPlayerPed::GetCurrentWeapon() {
+uint8_t CPlayerPed::GetCurrentWeaponImpl() {
     if (!m_pPed || !IsPedRefValid(this)) return 0;
     int weapon;
     ScriptCommand(0x100ECE04, GtaHandle(), &weapon);
@@ -118,11 +111,11 @@ void CPlayerPed::Unk_100AB420() {
 // 0x100AB450
 int CPlayerPed::Unk_100AB450() {
     CPedGta* g = m_pPed;
-    return g ? samp::Stdcall<int>(0x100B3930, g) : 0;
+    return g ? game::orig::IsEntityOnScreen(g) : 0;
 }
 
 // 0x100AB470
-void CPlayerPed::Unk_100AB470(int a, int b, int c, int d, int e) {
+void CPlayerPed::Unk_100AB470Impl(int a, int b, int c, int d, int e) {
     if (!m_pPed || !IsPedRefValid(this)) return;
     ScriptCommand(0x100ECE2C, GtaHandle(), a, b, c, d, e);   // 0x02AB set_char_proofs
 }
@@ -142,16 +135,16 @@ double CPlayerPed::GetArmour() {
     return g ? g->armour : 0.0f;
 }
 // 0x100AB520
-void CPlayerPed::Unk_100AB520(int v) {
-    if (CPedGta* g = m_pPed) g->armour = std::bit_cast<float>(v);
+void CPlayerPed::Unk_100AB520Impl(float v) {
+    if (CPedGta* g = m_pPed) g->armour = v;
 }
 // 0x100AB540
-uint32_t CPlayerPed::GetPedFlags() {
+uint32_t CPlayerPed::GetPedFlagsImpl() {
     CPedGta* g = m_pPed;
     return g ? g->pedFlags : 0;
 }
 // 0x100AB560
-void CPlayerPed::SetPedFlags(uint32_t flags) {
+void CPlayerPed::SetPedFlagsImpl(uint32_t flags) {
     if (CPedGta* g = m_pPed) g->pedFlags = flags;
 }
 // 0x100AB580: dead (health ≤ 0) or no ped.
@@ -186,15 +179,15 @@ float CPlayerPed::GetRotation() {
 // 0x100AB680
 void CPlayerPed::ForceTargetRotation(float rot) {
     if (!m_pPed || !IsPedRefValid(this)) return;
-    m_pPed->aimingRotation = DegToHeading(rot);   // m_fCurrentRotation
-    m_pPed->currentRotation = DegToHeading(rot);   // m_fAimingRotation
+    m_pPed->aimingRotation = game::orig::DegToHeading(rot);   // m_fCurrentRotation
+    m_pPed->currentRotation = game::orig::DegToHeading(rot);   // m_fAimingRotation
 }
 
 // 0x100AB6D0: also opcode 0x0173 set_char_heading.
 void CPlayerPed::SetRotation(float rot) {
     if (!m_pPed || !IsPedRefValid(this)) return;
-    m_pPed->aimingRotation = DegToHeading(rot);
-    m_pPed->currentRotation = DegToHeading(rot);
+    m_pPed->aimingRotation = game::orig::DegToHeading(rot);
+    m_pPed->currentRotation = game::orig::DegToHeading(rot);
     ScriptCommand(0x100ECECC, GtaHandle(), D(rot));
 }
 
@@ -219,19 +212,19 @@ void CPlayerPed::Unk_100AB780() {
 }
 
 // 0x100AB7D0: puts a weapon in hand (opcode 0x01B9 on foot; CPed::SetCurrentWeapon in a vehicle or if the flag is set).
-void CPlayerPed::SetArmedWeapon(int weapon, int flag) {
+void CPlayerPed::SetArmedWeaponImpl(int weapon, int flag) {
     if (!m_pPed || !IsPedRefValid(this)) return;
     *CurrentPlayerNumPtr() = m_bytePlayerNumber;
     SwitchToPlayerContext(m_bytePlayerNumber);
     CPedGta* g = m_pPed;
     if (!InVehicle(g) && !static_cast<uint8_t>(flag)) {
         ScriptCommand(0x100ECDF0, GtaHandle(), weapon);
-        RestoreLocalContext();
+        game::orig::RestoreLocalWeaponSkills();
         *CurrentPlayerNumPtr() = 0;
         return;
     }
     if (g) samp::Thiscall<void>(0x5E6280, g, weapon);
-    RestoreLocalContext();
+    game::orig::RestoreLocalWeaponSkills();
     *CurrentPlayerNumPtr() = 0;
 }
 
@@ -281,13 +274,13 @@ uint8_t CPlayerPed::GetVehicleSeatID() {
 }
 
 // 0x100ABA00: puts the ped into a vehicle instantly (0x036A driver, 0x0430 passenger).
-void CPlayerPed::PutInVehicleSeat(int vehRef, int seat) {
-    if (!m_pPed || !GetVehicleFromRef(vehRef) || !IsPedRefValid(this)) return;
+void CPlayerPed::PutInVehicleSeatImpl(int vehRef, int seat) {
+    if (!m_pPed || !game::orig::GetVehicleFromRef(vehRef) || !IsPedRefValid(this)) return;
     if (GetCurrentWeapon() == 46) SetArmedWeapon(0, 0);   // parachute
-    CVehicleGta* veh = GetVehicleFromRef(vehRef);
+    CVehicleGta* veh = game::orig::GetVehicleFromRef(vehRef);
     if (veh->health == 0.0f) return;   // the vehicle has blown up
     if (veh->vtable == kPlaceableVtable) return;
-    if ((GetVehicleType(veh) == 1 || GetVehicleType(veh) == 2) && seat > veh->maxPassengers) return;
+    if ((game::orig::GetVehicleType(veh) == 1 || game::orig::GetVehicleType(veh) == 2) && seat > veh->maxPassengers) return;
     if (seat == 0) {
         CPedGta* driver = veh->driver;
         if (driver && (driver->pedFlags & 0x100)) return;
@@ -296,26 +289,26 @@ void CPlayerPed::PutInVehicleSeat(int vehRef, int seat) {
         ScriptCommand(0x100ECF1C, GtaHandle(), vehRef, seat - 1);
     }
     CPedGta* g = m_pPed;
-    if (g == FindPlayerPedGta() && (g->pedFlags & 0x100)) samp::pGame()->m_pCamera->Unk_1009D030();
+    if (g == game::orig::FindPlayerPedGta() && (g->pedFlags & 0x100)) samp::pGame()->m_pCamera->Unk_1009D030();
     CNetGame* ng = samp::pNetGame();
     if (!ng) return;
     CVehiclePool* vp = ng->m_pPools->m_pVehicle;
     uint16_t id = vp->FindIDFromGtaPtr(veh);
     if (id == 0xFFFF || id > MAX_VEHICLES) return;
     CVehicle* v = vp->GetAt(id);
-    if (v && v->Unk_100B6BD0() && m_pPed == FindPlayerPedGta())
+    if (v && v->Unk_100B6BD0() && m_pPed == game::orig::FindPlayerPedGta())
         ScriptCommand(0x100ECD8C, v->GtaHandle(), 3, 2);   // 0x0158 camera_on_vehicle
 }
 
 // 0x100ABB80: gets in using a task (0x05CB driver / 0x05CA passenger, 3 s timeout).
 void CPlayerPed::PutDirectlyInVehicle(int vehRef, int passenger) {
     if (!m_pPed) return;
-    CVehicleGta* veh = GetVehicleFromRef(vehRef);
+    CVehicleGta* veh = game::orig::GetVehicleFromRef(vehRef);
     if (!veh || !IsPedRefValid(this)) return;
     G<int>(0x1015135C) = 1;
     if (GetCurrentWeapon() == 46) SetArmedWeapon(0, 0);
     if (passenger) {
-        if (veh->modelIndex == 570 && m_pPed == FindPlayerPedGta()) {
+        if (veh->modelIndex == 570 && m_pPed == game::orig::FindPlayerPedGta()) {
             ScriptCommand(0x100ECF1C, GtaHandle(), vehRef, -1);
             return;
         }
@@ -326,12 +319,12 @@ void CPlayerPed::PutDirectlyInVehicle(int vehRef, int passenger) {
 }
 
 // 0x100ABC50: leaves the vehicle using task 0x05CD (doesn't work for trains).
-void CPlayerPed::RemoveFromVehicle() {
+void CPlayerPed::RemoveFromVehicleImpl() {
     if (!m_pPed || !IsPedRefValid(this)) return;
     CPedGta* g = m_pPed;
     if (!(g->pedFlags & 0x100) || !g || !game::orig::GetVehicleRef(g->vehicle)) return;
     int ref = m_pPed ? game::orig::GetVehicleRef(m_pPed->vehicle) : 0;
-    CVehicleGta* veh = GetVehicleFromRef(ref);
+    CVehicleGta* veh = game::orig::GetVehicleFromRef(ref);
     if (!veh) return;
     uint16_t model = veh->modelIndex;
     if (model == 570 || model == 538) return;
@@ -339,7 +332,7 @@ void CPlayerPed::RemoveFromVehicle() {
 }
 
 // 0x100ABCE0: drops the ped at a point (0x0362).
-void CPlayerPed::Unk_100ABCE0(float x, float y, float z) {
+void CPlayerPed::Unk_100ABCE0Impl(float x, float y, float z) {
     if (!IsPedRefValid(this) || !InVehicle(m_pPed)) return;
     ScriptCommand(0x100ECE7C, GtaHandle(), D(x), D(y), D(z));
 }
@@ -349,7 +342,7 @@ int CPlayerPed::IsEnteringVehicle() {
     if (!IsPedRefValid(this) || !m_pPed) return 0;
     CPedIntelligenceGta* intel = m_pPed->intelligence;
     if (!intel || !intel->tasks[TASK_PRIMARY]) return 0;
-    int type = GetTaskType(intel->tasks[TASK_PRIMARY]);
+    int type = game::orig::GetTaskType(intel->tasks[TASK_PRIMARY]);
     if (type == 700 || type == 712) return 2;
     if (type == 701 || type == 713) return 1;
     return 0;
@@ -360,7 +353,7 @@ int CPlayerPed::IsExitingVehicle() {
     if (!IsPedRefValid(this) || !m_pPed) return 0;
     CPedIntelligenceGta* intel = m_pPed->intelligence;
     if (!intel || !intel->tasks[TASK_PRIMARY]) return 0;
-    return GetTaskType(intel->tasks[TASK_PRIMARY]) == 704 ? 1 : 0;
+    return game::orig::GetTaskType(intel->tasks[TASK_PRIMARY]) == 704 ? 1 : 0;
 }
 
 // 0x100ABE00
@@ -404,23 +397,23 @@ void CPlayerPed::Unk_100ABF00(int controllable) {
 
 void InjectPlayerPedHooks() {
     RH_METHOD("CPlayerPed::Unk_100AB1C0",          0x100AB1C0, &CPlayerPed::Unk_100AB1C0);
-    RH_METHOD("CPlayerPed::CPlayerPed",            0x100AB1E0, &CPlayerPed::Construct);
+    RH_METHOD("CPlayerPed::CPlayerPed",            0x100AB1E0, &CPlayerPed::ConstructImpl);
     RH_METHOD("CPlayerPed::Unk_100AB320",          0x100AB320, &CPlayerPed::Unk_100AB320);
     RH_METHOD("CPlayerPed::Unk_100AB340",          0x100AB340, &CPlayerPed::Unk_100AB340);
     RH_METHOD("CPlayerPed::GetSpecialKey",         0x100AB360, &CPlayerPed::GetSpecialKey);
     RH_METHOD("CPlayerPed::GetCameraAim",          0x100AB390, &CPlayerPed::GetCameraAim);
     RH_METHOD("CPlayerPed::SetCameraAim",          0x100AB3A0, &CPlayerPed::SetCameraAim);
-    RH_METHOD("CPlayerPed::GetCurrentWeapon",      0x100AB3C0, &CPlayerPed::GetCurrentWeapon);
+    RH_METHOD("CPlayerPed::GetCurrentWeapon",      0x100AB3C0, &CPlayerPed::GetCurrentWeaponImpl);
     RH_METHOD("CPlayerPed::GetVehicleRef",         0x100AB400, &CPlayerPed::GetVehicleRef);
     RH_METHOD("CPlayerPed::Unk_100AB420",          0x100AB420, &CPlayerPed::Unk_100AB420);
     RH_METHOD("CPlayerPed::Unk_100AB450",          0x100AB450, &CPlayerPed::Unk_100AB450);
-    RH_METHOD("CPlayerPed::Unk_100AB470",          0x100AB470, &CPlayerPed::Unk_100AB470);
+    RH_METHOD("CPlayerPed::Unk_100AB470",          0x100AB470, &CPlayerPed::Unk_100AB470Impl);
     RH_METHOD("CPlayerPed::GetHealth",             0x100AB4C0, &CPlayerPed::GetHealth);
     RH_METHOD("CPlayerPed::SetHealth",             0x100AB4E0, &CPlayerPed::SetHealth);
     RH_METHOD("CPlayerPed::GetArmour",             0x100AB500, &CPlayerPed::GetArmour);
-    RH_METHOD("CPlayerPed::Unk_100AB520",          0x100AB520, &CPlayerPed::Unk_100AB520);
-    RH_METHOD("CPlayerPed::GetPedFlags",           0x100AB540, &CPlayerPed::GetPedFlags);
-    RH_METHOD("CPlayerPed::SetPedFlags",           0x100AB560, &CPlayerPed::SetPedFlags);
+    RH_METHOD("CPlayerPed::Unk_100AB520",          0x100AB520, &CPlayerPed::Unk_100AB520Impl);
+    RH_METHOD("CPlayerPed::GetPedFlags",           0x100AB540, &CPlayerPed::GetPedFlagsImpl);
+    RH_METHOD("CPlayerPed::SetPedFlags",           0x100AB560, &CPlayerPed::SetPedFlagsImpl);
     RH_METHOD("CPlayerPed::Unk_100AB580",          0x100AB580, &CPlayerPed::Unk_100AB580);
     RH_METHOD("CPlayerPed::GetPedState",           0x100AB5B0, &CPlayerPed::GetPedState);
     RH_METHOD("CPlayerPed::SetPedStateRaw",        0x100AB5C0, &CPlayerPed::SetPedStateRaw);
@@ -431,16 +424,16 @@ void InjectPlayerPedHooks() {
     RH_METHOD("CPlayerPed::IsAPassenger",          0x100AB730, &CPlayerPed::IsAPassenger);
     RH_METHOD("CPlayerPed::GetGtaVehicle",         0x100AB770, &CPlayerPed::GetGtaVehicle);
     RH_METHOD("CPlayerPed::Unk_100AB780",          0x100AB780, &CPlayerPed::Unk_100AB780);
-    RH_METHOD("CPlayerPed::SetArmedWeapon",        0x100AB7D0, &CPlayerPed::SetArmedWeapon);
+    RH_METHOD("CPlayerPed::SetArmedWeapon",        0x100AB7D0, &CPlayerPed::SetArmedWeaponImpl);
     RH_METHOD("CPlayerPed::Unk_100AB880",          0x100AB880, &CPlayerPed::Unk_100AB880);
     RH_METHOD("CPlayerPed::GetCurrentWeaponSlot",  0x100AB8B0, &CPlayerPed::GetCurrentWeaponSlot);
     RH_METHOD("CPlayerPed::Unk_100AB8D0",          0x100AB8D0, &CPlayerPed::Unk_100AB8D0);
     RH_METHOD("CPlayerPed::GetDistanceToVehicle",  0x100AB910, &CPlayerPed::GetDistanceToVehicle);
     RH_METHOD("CPlayerPed::GetVehicleSeatID",      0x100AB970, &CPlayerPed::GetVehicleSeatID);
-    RH_METHOD("CPlayerPed::PutInVehicleSeat",      0x100ABA00, &CPlayerPed::PutInVehicleSeat);
+    RH_METHOD("CPlayerPed::PutInVehicleSeat",      0x100ABA00, &CPlayerPed::PutInVehicleSeatImpl);
     RH_METHOD("CPlayerPed::PutDirectlyInVehicle",  0x100ABB80, &CPlayerPed::PutDirectlyInVehicle);
-    RH_METHOD("CPlayerPed::RemoveFromVehicle",     0x100ABC50, &CPlayerPed::RemoveFromVehicle);
-    RH_METHOD("CPlayerPed::Unk_100ABCE0",          0x100ABCE0, &CPlayerPed::Unk_100ABCE0);
+    RH_METHOD("CPlayerPed::RemoveFromVehicle",     0x100ABC50, &CPlayerPed::RemoveFromVehicleImpl);
+    RH_METHOD("CPlayerPed::Unk_100ABCE0",          0x100ABCE0, &CPlayerPed::Unk_100ABCE0Impl);
     RH_METHOD("CPlayerPed::IsEnteringVehicle",     0x100ABD40, &CPlayerPed::IsEnteringVehicle);
     RH_METHOD("CPlayerPed::IsExitingVehicle",      0x100ABDB0, &CPlayerPed::IsExitingVehicle);
     RH_METHOD("CPlayerPed::IsDucking",             0x100ABE00, &CPlayerPed::IsDucking);

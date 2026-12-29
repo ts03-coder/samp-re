@@ -31,14 +31,14 @@ public:
     char        m_path[261];              // +0x8200
     int         m_count;                  // +0x8305 index of the last used entry + 1
 
-    CConfig* Construct(const char* path);                       // 0x10065C70
+    CConfig* Construct(const char* path) { return samp::Thiscall<CConfig*>(0x10065C70, this, path); }
     void     FreeAll();                                         // 0x10065490
     void     RecalcCount();                                     // 0x100654D0
     int      FindEntry(char* name);                             // 0x10065520 (lowercases the name in place)
-    bool     IsValueSet(char* name);                            // 0x100655C0
+    bool IsValueSet(const char* name) { return samp::Thiscall<bool>(0x100655C0, this, name); }
     int      AddEntry(char* name);                              // 0x100655E0
     int      GetIntValue(const char* name);                     // 0x100656A0
-    char*    GetStringValue(const char* name);                  // 0x100656D0
+    char* GetStringValue(const char* name) { return samp::Thiscall<char*>(0x100656D0, this, name); }
     float    GetFloatValue(const char* name);                   // 0x10065700
     int      RemoveEntry(char* name);                           // 0x10065730
     int      GetValueType(char* name);                          // 0x10065790
@@ -50,6 +50,11 @@ public:
     int      SetFloatValue(const char* name, float v, int rw);  // 0x10065A10
     int      ParseValue(const char* name, char* value);         // 0x10065A70
     int      Load();                                            // 0x10065B00
+
+    // Implementations of the methods above that are called through their original addresses.
+    bool IsValueSetImpl(const char* name);
+    char* GetStringValueImpl(const char* name);
+    CConfig* ConstructImpl(const char* path);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CConfig, m_used, 0x7A00);

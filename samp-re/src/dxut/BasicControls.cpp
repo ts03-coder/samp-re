@@ -14,7 +14,7 @@ constexpr uint32_t kDisabledColor = 0xC8808080;   // D3DCOLOR_ARGB(200, 128, 128
 
 // ---- DXUTBlendColor, CDXUTElement ----
 
-void dxut::DXUTBlendColor::Init(uint32_t defaultColor, uint32_t disabledColor, uint32_t hiddenColor) {
+void dxut::DXUTBlendColor::InitImpl(uint32_t defaultColor, uint32_t disabledColor, uint32_t hiddenColor) {
     for (uint32_t& state : States) state = defaultColor;
     States[STATE_DISABLED] = disabledColor;
     States[STATE_HIDDEN] = hiddenColor;
@@ -49,7 +49,7 @@ void dxut::CDXUTElement::Refresh() {
 
 // ---- CDXUTDialog: events and focus ----
 
-void dxut::CDXUTDialog::SetCallback(GuiEventCallback callback, void* userContext) {
+void dxut::CDXUTDialog::SetCallbackImpl(GuiEventCallback callback, void* userContext) {
     m_pCallbackEvent = callback;
     m_pCallbackEventUserContext = userContext;
 }
@@ -60,7 +60,7 @@ void dxut::CDXUTDialog::SendEvent(unsigned event, bool triggeredByUser, CDXUTCon
     m_pCallbackEvent(event, control->m_ID, control, m_pCallbackEventUserContext);
 }
 
-void dxut::CDXUTDialog::RequestFocus(CDXUTControl* control) {
+void dxut::CDXUTDialog::RequestFocusImpl(CDXUTControl* control) {
     if (ControlFocus() == control) return;
     if (!VCall<bool, 0x1C>(control)) return;            // CanHaveFocus
     if (ControlFocus()) VCall<void, 0x24>(ControlFocus());   // OnFocusOut
@@ -68,7 +68,7 @@ void dxut::CDXUTDialog::RequestFocus(CDXUTControl* control) {
     ControlFocus() = control;
 }
 
-void dxut::CDXUTDialog::SetBackgroundColors(uint32_t topLeft, uint32_t topRight, uint32_t bottomLeft, uint32_t bottomRight) {
+void dxut::CDXUTDialog::SetBackgroundColorsImpl(uint32_t topLeft, uint32_t topRight, uint32_t bottomLeft, uint32_t bottomRight) {
     m_colorTopLeft = topLeft;
     m_colorTopRight = topRight;
     m_colorBottomLeft = bottomLeft;
@@ -178,7 +178,7 @@ void dxut::CDXUTStatic::Render(void*, float elapsed) {
 
 int dxut::CDXUTStatic::ContainsPoint(POINT) { return 0; }
 
-long dxut::CDXUTStatic::SetText(const char* text) {
+long dxut::CDXUTStatic::SetTextImpl(const char* text) {
     if (!text) {
         m_strText[0] = 0;
         return 0;
@@ -292,15 +292,15 @@ void dxut::CDXUTButton::Render(void*, float elapsed) {
 }
 
 void InjectDxutBasicControlsHooks() {
-    RH_METHOD("DXUTBlendColor::Init", 0x10085D00, &dxut::DXUTBlendColor::Init);
+    RH_METHOD("DXUTBlendColor::Init", 0x10085D00, &dxut::DXUTBlendColor::InitImpl);
     RH_METHOD("DXUTBlendColor::Blend", 0x10085DB0, &dxut::DXUTBlendColor::Blend);
     RH_METHOD("CDXUTElement::SetTexture", 0x10085E80, &dxut::CDXUTElement::SetTexture);
     RH_METHOD("CDXUTElement::SetFont", 0x10085ED0, &dxut::CDXUTElement::SetFont);
     RH_METHOD("CDXUTElement::Refresh", 0x10085F00, &dxut::CDXUTElement::Refresh);
-    RH_METHOD("CDXUTDialog::SetCallback", 0x100842B0, &dxut::CDXUTDialog::SetCallback);
+    RH_METHOD("CDXUTDialog::SetCallback", 0x100842B0, &dxut::CDXUTDialog::SetCallbackImpl);
     RH_METHOD("CDXUTDialog::SendEvent", 0x100842D0, &dxut::CDXUTDialog::SendEvent);
-    RH_METHOD("CDXUTDialog::RequestFocus", 0x10084320, &dxut::CDXUTDialog::RequestFocus);
-    RH_METHOD("CDXUTDialog::SetBackgroundColors", 0x10084690, &dxut::CDXUTDialog::SetBackgroundColors);
+    RH_METHOD("CDXUTDialog::RequestFocus", 0x10084320, &dxut::CDXUTDialog::RequestFocusImpl);
+    RH_METHOD("CDXUTDialog::SetBackgroundColors", 0x10084690, &dxut::CDXUTDialog::SetBackgroundColorsImpl);
     RH_FN("CDXUTDialog::ClearFocus", 0x100846F0, &dxut::CDXUTDialog::ClearFocus);
     RH_METHOD("CDXUTControl::CDXUTControl", 0x1008DB30, &dxut::CDXUTControl::Construct);
     RH_METHOD("CDXUTControl::~CDXUTControl", 0x1008DC70, &dxut::CDXUTControl::Destruct);
@@ -329,7 +329,7 @@ void InjectDxutBasicControlsHooks() {
     RH_METHOD("CDXUTStatic::ScalarDelete", 0x10090B30, &dxut::CDXUTStatic::ScalarDelete);
     RH_METHOD("CDXUTStatic::Render", 0x1008DD40, &dxut::CDXUTStatic::Render);
     RH_METHOD("CDXUTStatic::ContainsPoint", 0x1008DD20, &dxut::CDXUTStatic::ContainsPoint);
-    RH_METHOD("CDXUTStatic::SetText", 0x10087430, &dxut::CDXUTStatic::SetText);
+    RH_METHOD("CDXUTStatic::SetText", 0x10087430, &dxut::CDXUTStatic::SetTextImpl);
     RH_METHOD("CDXUTButton::CDXUTButton", 0x1008DD90, &dxut::CDXUTButton::Construct);
     RH_METHOD("CDXUTButton::~CDXUTButton", 0x1008DE30, &dxut::CDXUTButton::Destruct);
     RH_METHOD("CDXUTButton::ScalarDelete", 0x10090B50, &dxut::CDXUTButton::ScalarDelete);

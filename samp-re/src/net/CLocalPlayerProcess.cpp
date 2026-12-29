@@ -5,6 +5,7 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../gui/CChat.h"
+#include "../gui/CSampLogo.h"
 #include "../dxut/DXUT.h"
 #include "../game/CGame.h"
 
@@ -15,7 +16,7 @@ inline constexpr uint8_t PEDSTATE_DRIVING = 50;
 inline constexpr uint8_t PEDSTATE_DIE     = 54;
 inline constexpr uint8_t PEDSTATE_DEAD    = 55;
 
-void* SampLogo() { return samp::Var<void*>(samp::addr::pSampLogo); }
+CSampLogo* SampLogo() { return samp::Var<CSampLogo*>(samp::addr::pSampLogo); }
 
 // Leave RC mode: make the ped visible again.
 void LeaveRCMode(CLocalPlayer* lp) {
@@ -60,7 +61,7 @@ int CLocalPlayer::Process() {
     if (m_bIsActive) {
         if (m_pPed) {
             CPlayerPed* ped = m_pPed;
-            samp::Thiscall<void>(0x100704A0, SampLogo(), 0);   // CSampLogo::SetText(nullptr)
+            SampLogo()->SetText(nullptr);
 
             // ---------------- dead ----------------
             if ((!m_bIsWasted && ped->GetPedState() == PEDSTATE_DIE) || ped->Unk_100AB580()) {
@@ -168,7 +169,7 @@ int CLocalPlayer::Process() {
                 if (vp) m_nCurrentVehicle = vp->FindIDFromGtaPtr(m_pPed->GetGtaVehicle());
                 const uint16_t vid = m_nCurrentVehicle;
                 // vp can be nullptr; the original calls GetAt anyway.
-                CVehicle* veh = samp::Thiscall<CVehicle*>(0x10001110, vp, static_cast<uint32_t>(vid));
+                CVehicle* veh = vp->GetAt(vid);
                 Unk_10005BE0(vid);
 
                 bool checkRC = true;

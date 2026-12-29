@@ -5,6 +5,8 @@
 #include "../core/Base.h"
 
 namespace raknet {
+class RakPeer;
+struct RakNetStatisticsStruct;
 
 #pragma pack(push, 1)
 struct PlayerID {
@@ -102,18 +104,29 @@ public:
     void UnregisterAsRemoteProcedureCall(int* id) { VCall<void, 0x60>(id); }
 };
 
-// Free functions of the original's RakNet/SA-MP network layer.
+// Free functions of the RakNet/SA-MP network layer, called through their original addresses.
 namespace orig {
-inline RakClientInterface* GetRakClientInterface()              { return samp::Cdecl<RakClientInterface*>(0x10037170); } // RakNetworkFactory
-inline void DestroyRakClientInterface(RakClientInterface* r)    { samp::Cdecl<void>(0x10037680, r); }
-inline uint32_t GetTime()                                       { return samp::Cdecl<uint32_t>(0x1002E0B0); }            // RakNet::GetTime, ms
-inline void InitEncryption(int serverPort)                      { samp::Cdecl<void>(0x1001EFD0, serverPort); }           // [~] XOR encryption key made from the port
-inline void GenerateAuthKeyResponse(char* out, const char* in)  { samp::Cdecl<void>(0x10056FB0, out, in); }              // [~] reply to ID_AUTH_KEY
-inline void GenerateGPCI(char* out, uint32_t seed, int size)    { samp::Cdecl<void>(0x1005F860, out, seed, size); }      // [~] client serial for ClientJoin
-inline void RegisterCoreRPCs(RakClientInterface* r)             { samp::Cdecl<void>(0x10012100, r); }
-inline void UnregisterCoreRPCs(RakClientInterface* r)           { samp::Cdecl<void>(0x1000E980, r); }
-inline void RegisterScriptRPCs(RakClientInterface* r)           { samp::Cdecl<void>(0x1001D9E0, r); }
-inline void UnregisterScriptRPCs(RakClientInterface* r)         { samp::Cdecl<void>(0x10017A40, r); }
+inline void UnregisterCoreRPCs(raknet::RakClientInterface* rak) { samp::Cdecl<void>(0x1000E980, rak); }
+inline void RegisterCoreRPCs(raknet::RakClientInterface* rak) { samp::Cdecl<void>(0x10012100, rak); }
+inline void UnregisterScriptRPCs(raknet::RakClientInterface* rak) { samp::Cdecl<void>(0x10017A40, rak); }
+inline void RegisterScriptRPCs(raknet::RakClientInterface* rak) { samp::Cdecl<void>(0x1001D9E0, rak); }
+inline void InitEncryption(uint16_t serverPort) { samp::Cdecl<void>(0x1001EFD0, serverPort); }
+inline uint32_t GetTime() { return samp::Cdecl<uint32_t>(0x1002E0B0); }
+inline int64_t GetTimeNS() { return samp::Cdecl<int64_t>(0x1002E110); }
+inline void* ConstructRakClient(void* memory) { return samp::Thiscall<void*>(0x10034460, memory); }
+inline void StatisticsToString(const RakNetStatisticsStruct* s, char* out, int verbosity) {
+    samp::Cdecl<void>(0x10035ED0, s, out, verbosity);
+}
+inline RakClientInterface* GetRakClientInterface() { return samp::Cdecl<RakClientInterface*>(0x10037170); }
+inline void DestroyRakClientInterface(RakClientInterface* client) { samp::Cdecl<void>(0x10037680, client); }
+inline void ProcessNetworkPacket(unsigned binaryAddress, uint16_t port, const char* data, int length, RakPeer* rakPeer) {
+    samp::Stdcall<void>(0x1003ED00, binaryAddress, port, data, length, rakPeer);
+}
+inline void RakSleep(unsigned ms) { samp::Cdecl<void>(0x10043360, ms); }
+inline void seedMT(uint32_t seed) { samp::Cdecl<void>(0x10043370, seed); }
+inline uint32_t randomMT() { return samp::Cdecl<uint32_t>(0x100434C0); }
+inline void GenerateAuthKeyResponse(char* out, const char* key) { samp::Cdecl<void>(0x10056FB0, out, key); }
+inline void GenerateGPCI(char* out, const char* key, uint32_t multiplier) { samp::Cdecl<void>(0x1005F860, out, key, multiplier); }
 }
 
 // Outgoing RPCs (IDs are passed by pointer, as in RakNet 2.x).

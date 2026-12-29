@@ -4,75 +4,7 @@
 #include "BitStream.h"
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
-
-namespace raknet {
-#pragma pack(push, 1)
-struct HuffmanEncodingTreeNode {
-    uint8_t value;                     // +0x00
-    uint32_t weight;                   // +0x01
-    HuffmanEncodingTreeNode* left;     // +0x05
-    HuffmanEncodingTreeNode* right;    // +0x09
-    HuffmanEncodingTreeNode* parent;   // +0x0D
-};
-struct CharacterEncoding {
-    uint8_t* encoding;                 // +0
-    uint16_t bitLength;                // +4
-};
-#pragma pack(pop)
-VALIDATE_SIZE(HuffmanEncodingTreeNode, 0x11);
-VALIDATE_SIZE(CharacterEncoding, 6);
-
-// DataStructures::Queue<HuffmanEncodingTreeNode*>.
-struct HuffmanNodeQueue {
-    HuffmanEncodingTreeNode** array;
-    unsigned head;
-    unsigned tail;
-    unsigned allocation_size;
-
-    HuffmanNodeQueue* Construct();
-    void Destruct();
-    void Push(HuffmanEncodingTreeNode* const& input);
-};
-
-// DataStructures::LinkedList<HuffmanEncodingTreeNode*> (derived from CircularLinkedList).
-struct HuffmanNodeList {
-    struct node {
-        HuffmanEncodingTreeNode* item;
-        node* previous;
-        node* next;
-    };
-    unsigned list_size;
-    node* root;
-    node* position;
-
-    HuffmanNodeList* Construct();
-    void Insert(HuffmanEncodingTreeNode* const& input);
-    void Add(HuffmanEncodingTreeNode* const& input);
-    HuffmanNodeList* Next();
-    void Del();
-    void Clear();
-    void CircularDestruct();
-    HuffmanEncodingTreeNode* Pop();
-    void Destruct();
-};
-
-class HuffmanEncodingTree {
-public:
-    HuffmanEncodingTree* Construct();
-    void Destruct();
-    unsigned DecodeArrayToBuffer(BitStream* input, unsigned sizeInBits, unsigned maxCharsToWrite, uint8_t* output);
-    void DecodeArrayToStream(uint8_t* input, unsigned sizeInBits, BitStream* output);
-    void FreeMemory();
-    void EncodeArray(uint8_t* input, unsigned sizeInBytes, BitStream* output);
-    void InsertNodeIntoSortedList(HuffmanEncodingTreeNode* node, HuffmanNodeList* list) const;
-    void GenerateFromFrequencyTable(unsigned* frequencyTable);
-
-private:
-    HuffmanEncodingTreeNode* root;            // +0x000
-    CharacterEncoding encodingTable[256];     // +0x004
-};
-VALIDATE_SIZE(HuffmanEncodingTree, 0x604);
-} // namespace raknet
+#include "HuffmanEncodingTree.h"
 
 using raknet::HuffmanEncodingTreeNode;
 using raknet::HuffmanNodeList;
@@ -242,15 +174,15 @@ void raknet::HuffmanNodeList::Destruct() {
 // ---------------------------------------------------------------- HuffmanEncodingTree
 
 // 0x10026020
-raknet::HuffmanEncodingTree* raknet::HuffmanEncodingTree::Construct() {
+raknet::HuffmanEncodingTree* raknet::HuffmanEncodingTree::ConstructImpl() {
     root = nullptr;
     return this;
 }
 // 0x10026860: destructor (jmp to FreeMemory).
-void raknet::HuffmanEncodingTree::Destruct() { FreeMemory(); }
+void raknet::HuffmanEncodingTree::DestructImpl() { FreeMemory(); }
 
 // 0x10026030: DecodeArray(BitStream*, sizeInBits, maxCharsToWrite, output): returns the number of decoded characters.
-unsigned raknet::HuffmanEncodingTree::DecodeArrayToBuffer(BitStream* input, unsigned sizeInBits, unsigned maxCharsToWrite,
+unsigned raknet::HuffmanEncodingTree::DecodeArrayToBufferImpl(BitStream* input, unsigned sizeInBits, unsigned maxCharsToWrite,
                                                           uint8_t* output) {
     unsigned outputWriteIndex = 0;
     HuffmanEncodingTreeNode* currentNode = root;
@@ -266,7 +198,7 @@ unsigned raknet::HuffmanEncodingTree::DecodeArrayToBuffer(BitStream* input, unsi
 }
 
 // 0x10026090 — DecodeArray(input, sizeInBits, BitStream* output).
-void raknet::HuffmanEncodingTree::DecodeArrayToStream(uint8_t* input, unsigned sizeInBits, BitStream* output) {
+void raknet::HuffmanEncodingTree::DecodeArrayToStreamImpl(uint8_t* input, unsigned sizeInBits, BitStream* output) {
     if (sizeInBits == 0) return;
     BitStream bitStream(reinterpret_cast<const char*>(input), (sizeInBits + 7) >> 3, false);
     HuffmanEncodingTreeNode* currentNode = root;
@@ -303,7 +235,7 @@ void raknet::HuffmanEncodingTree::FreeMemory() {
 }
 
 // 0x100266C0: writes the character codes, then pads to a byte boundary with the start of a longer code.
-void raknet::HuffmanEncodingTree::EncodeArray(uint8_t* input, unsigned sizeInBytes, BitStream* output) {
+void raknet::HuffmanEncodingTree::EncodeArrayImpl(uint8_t* input, unsigned sizeInBytes, BitStream* output) {
     for (unsigned counter = 0; counter < sizeInBytes; ++counter)
         output->WriteBits(encodingTable[input[counter]].encoding, encodingTable[input[counter]].bitLength, false);
     if (output->GetNumberOfBitsUsed() % 8 != 0) {
@@ -341,7 +273,7 @@ void raknet::HuffmanEncodingTree::InsertNodeIntoSortedList(HuffmanEncodingTreeNo
 }
 
 // 0x10026880
-void raknet::HuffmanEncodingTree::GenerateFromFrequencyTable(unsigned* frequencyTable) {
+void raknet::HuffmanEncodingTree::GenerateFromFrequencyTableImpl(unsigned* frequencyTable) {
     HuffmanEncodingTreeNode* leafList[256];
     HuffmanNodeList huffmanEncodingTreeNodeList;
     huffmanEncodingTreeNodeList.Construct();
@@ -396,9 +328,9 @@ void raknet::HuffmanEncodingTree::GenerateFromFrequencyTable(unsigned* frequency
 }
 
 void InjectHuffmanHooks() {
-    RH_METHOD("HuffmanEncodingTree::HuffmanEncodingTree", 0x10026020, &raknet::HuffmanEncodingTree::Construct);
-    RH_METHOD("HuffmanEncodingTree::DecodeArray(buffer)", 0x10026030, &raknet::HuffmanEncodingTree::DecodeArrayToBuffer);
-    RH_METHOD("HuffmanEncodingTree::DecodeArray(stream)", 0x10026090, &raknet::HuffmanEncodingTree::DecodeArrayToStream);
+    RH_METHOD("HuffmanEncodingTree::HuffmanEncodingTree", 0x10026020, &raknet::HuffmanEncodingTree::ConstructImpl);
+    RH_METHOD("HuffmanEncodingTree::DecodeArray(buffer)", 0x10026030, &raknet::HuffmanEncodingTree::DecodeArrayToBufferImpl);
+    RH_METHOD("HuffmanEncodingTree::DecodeArray(stream)", 0x10026090, &raknet::HuffmanEncodingTree::DecodeArrayToStreamImpl);
     RH_METHOD("HuffmanNodeQueue::HuffmanNodeQueue", 0x10026160, &raknet::HuffmanNodeQueue::Construct);
     RH_METHOD("HuffmanNodeQueue::~HuffmanNodeQueue", 0x10026190, &raknet::HuffmanNodeQueue::Destruct);
     RH_METHOD("HuffmanNodeQueue::Push", 0x100261B0, &raknet::HuffmanNodeQueue::Push);
@@ -409,11 +341,11 @@ void InjectHuffmanHooks() {
     RH_METHOD("HuffmanNodeList::Del", 0x100264C0, &raknet::HuffmanNodeList::Del);
     RH_METHOD("HuffmanNodeList::Clear", 0x10026530, &raknet::HuffmanNodeList::Clear);
     RH_METHOD("HuffmanEncodingTree::FreeMemory", 0x10026580, &raknet::HuffmanEncodingTree::FreeMemory);
-    RH_METHOD("HuffmanEncodingTree::EncodeArray", 0x100266C0, &raknet::HuffmanEncodingTree::EncodeArray);
+    RH_METHOD("HuffmanEncodingTree::EncodeArray", 0x100266C0, &raknet::HuffmanEncodingTree::EncodeArrayImpl);
     RH_METHOD("HuffmanEncodingTree::InsertNodeIntoSortedList", 0x10026760, &raknet::HuffmanEncodingTree::InsertNodeIntoSortedList);
     RH_METHOD("HuffmanNodeList::CircularDestruct", 0x100267F0, &raknet::HuffmanNodeList::CircularDestruct);
     RH_METHOD("HuffmanNodeList::Pop", 0x10026800, &raknet::HuffmanNodeList::Pop);
     RH_METHOD("HuffmanNodeList::~HuffmanNodeList", 0x10026810, &raknet::HuffmanNodeList::Destruct);
-    RH_METHOD("HuffmanEncodingTree::~HuffmanEncodingTree", 0x10026860, &raknet::HuffmanEncodingTree::Destruct);
-    RH_METHOD("HuffmanEncodingTree::GenerateFromFrequencyTable", 0x10026880, &raknet::HuffmanEncodingTree::GenerateFromFrequencyTable);
+    RH_METHOD("HuffmanEncodingTree::~HuffmanEncodingTree", 0x10026860, &raknet::HuffmanEncodingTree::DestructImpl);
+    RH_METHOD("HuffmanEncodingTree::GenerateFromFrequencyTable", 0x10026880, &raknet::HuffmanEncodingTree::GenerateFromFrequencyTableImpl);
 }

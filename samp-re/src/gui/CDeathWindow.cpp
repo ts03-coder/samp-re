@@ -4,6 +4,7 @@
 #include "CChat.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../main/Functions.h"
 #include <cstring>
 
 namespace {
@@ -13,9 +14,6 @@ inline int ScreenH() { return *reinterpret_cast<int*>(0x00C17048); }
 inline int FtoL(double v) { return static_cast<int>(v); }
 
 // Font settings from sa-mp.cfg (cdecl, no arguments).
-inline int GetFontSize()           { return samp::Cdecl<int>(0x100C5B70); }   // fontsize
-inline uint32_t GetFontWeight()    { return samp::Cdecl<uint32_t>(0x100C5BD0); }
-inline const char* GetFontFace()   { return samp::Cdecl<const char*>(0x100C5C00); }
 
 constexpr uint32_t kBlack = 0xFF000000;
 constexpr const char* kIconBack = "G";   // 0x100E62C4: icon background in GTAWEAPON3
@@ -29,7 +27,7 @@ void ReleaseCom(void*& p) {
 }
 
 // 0x10069EE0
-CDeathWindow* CDeathWindow::Construct(void* device) {
+CDeathWindow* CDeathWindow::ConstructImpl(void* device) {
     m_pFont = nullptr;
     m_pWeaponFont1 = nullptr;
     m_pWeaponFont2 = nullptr;
@@ -148,13 +146,13 @@ const char* CDeathWindow::GetWeaponIcon(uint8_t reason) {
 }
 
 // 0x100699E0: recreates the fonts for the current chat font size.
-void CDeathWindow::ResetFonts() {
+void CDeathWindow::ResetFontsImpl() {
     if (!m_pDevice) return;
     RECT r{0, 0, 0, 0};
     ReleaseFonts();
-    int size = GetFontSize();
+    int size = game::orig::GetFontSize();
     dx::CreateSprite(m_pDevice, &m_pSprite);
-    dx::CreateD3DXFont(m_pDevice, size, 0, GetFontWeight(), 1, 0, 1, 0, 0, 0, GetFontFace(), &m_pFont);
+    dx::CreateD3DXFont(m_pDevice, size, 0, game::orig::GetFontWeight(), 1, 0, 1, 0, 0, 0, game::orig::GetFontFace(), &m_pFont);
     if (m_pFont) dx::DrawText(m_pFont, nullptr, "LONGESTNICKNICK_", -1, &r, DT_CALCRECT, kBlack);
     m_nLongestNickWidth = r.right - r.left;
     dx::CreateD3DXFont(m_pDevice, size + 8, 0, 400, 1, 0, 2, 0, 0, 0, "GTAWEAPON3", &m_pWeaponFont1);
@@ -207,7 +205,7 @@ void CDeathWindow::Draw() {
 }
 
 // 0x10069E60
-void CDeathWindow::AddMessage(const char* killer, const char* victim, uint32_t killerColor, uint32_t victimColor, uint8_t reason) {
+void CDeathWindow::AddMessageImpl(const char* killer, const char* victim, uint32_t killerColor, uint32_t victimColor, uint8_t reason) {
     PushBack();
     DeathWindowEntry& e = m_entries[4];
     e.m_nReason = reason;
@@ -220,7 +218,7 @@ void CDeathWindow::AddMessage(const char* killer, const char* victim, uint32_t k
 }
 
 void InjectDeathWindowHooks() {
-    RH_METHOD("CDeathWindow::CDeathWindow",     0x10069EE0, &CDeathWindow::Construct);
+    RH_METHOD("CDeathWindow::CDeathWindow",     0x10069EE0, &CDeathWindow::ConstructImpl);
     RH_METHOD("CDeathWindow::ReleaseFonts",     0x100693D0, &CDeathWindow::ReleaseFonts);
     RH_METHOD("CDeathWindow::CreateAuxFonts",   0x10069440, &CDeathWindow::CreateAuxFonts);
     RH_METHOD("CDeathWindow::PushBack",         0x100694B0, &CDeathWindow::PushBack);
@@ -228,7 +226,7 @@ void InjectDeathWindowHooks() {
     RH_METHOD("CDeathWindow::DrawWeaponIcon",   0x100695D0, &CDeathWindow::DrawWeaponIcon);
     RH_METHOD("CDeathWindow::GetIconSize",      0x10069660, &CDeathWindow::GetIconSize);
     RH_METHOD("CDeathWindow::GetWeaponIcon",    0x100696E0, &CDeathWindow::GetWeaponIcon);
-    RH_METHOD("CDeathWindow::ResetFonts",       0x100699E0, &CDeathWindow::ResetFonts);
+    RH_METHOD("CDeathWindow::ResetFonts",       0x100699E0, &CDeathWindow::ResetFontsImpl);
     RH_METHOD("CDeathWindow::Draw",             0x10069B70, &CDeathWindow::Draw);
-    RH_METHOD("CDeathWindow::AddMessage",       0x10069E60, &CDeathWindow::AddMessage);
+    RH_METHOD("CDeathWindow::AddMessage",       0x10069E60, &CDeathWindow::AddMessageImpl);
 }

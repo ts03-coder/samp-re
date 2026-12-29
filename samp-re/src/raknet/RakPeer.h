@@ -6,6 +6,8 @@
 #include "DataStructures.h"
 #include "RSACrypt.h"
 #include "RakClient.h"
+#include "RPCMap.h"
+#include "SocketLayer.h"
 
 namespace raknet {
 class BitStream;
@@ -64,6 +66,8 @@ using PacketQueue = Queue<Packet*>;
 using BanList = List<char*>;
 using RemoteSystemLookupList = List<PlayerIDAndIndex>;
 struct PluginInterface;
+class ReliabilityLayer;
+class HuffmanEncodingTree;
 using PluginList = List<PluginInterface*>;
 
 int __cdecl PlayerIDAndIndexComp(const PlayerID& key, const PlayerID& data);   // 0x10037B60 (RakPeerSettings.cpp)
@@ -111,13 +115,13 @@ struct RemoteSystemStruct {
     unsigned connectionTime;                // +0x84D
     uint8_t AESKey[16];                     // +0x851
     bool setAESKey;                         // +0x861
-    uint8_t rpcMap[0x400];                  // +0x862 RPCMap
+    RPCMap rpcMap;                          // +0x862
     int connectMode;                        // +0xC62
     uint8_t _unkC66[3];
 
     RemoteSystemStruct* Construct();        // 0x10037C00
     void Destruct();                        // 0x10037C60
-    void* ReliabilityLayer() { return reliabilityLayer; }
+    raknet::ReliabilityLayer* ReliabilityLayer() { return reinterpret_cast<raknet::ReliabilityLayer*>(reliabilityLayer); }
 };
 
 class RakPeer {
@@ -128,34 +132,46 @@ public:
     uint16_t GetMaximumIncomingConnections() const;                             // 0x10037CE0
     void SetIncomingPassword(const char* passwordData, int passwordDataLength); // 0x10037CF0
     void GetIncomingPassword(char* passwordData, int* passwordDataLength);      // 0x10037D40
-    bool GetConnectionList(PlayerID* remoteSystems, uint16_t* numberOfSystems) const;   // 0x10037D90
-    void DeallocatePacket(Packet* packet);                                      // 0x10037E70
+    bool GetConnectionList(PlayerID* remoteSystems, uint16_t* numberOfSystems) const {
+        return samp::Thiscall<bool>(0x10037D90, this, remoteSystems, numberOfSystems);
+    }
+    void DeallocatePacket(Packet* packet) { samp::Thiscall<void>(0x10037E70, this, packet); }
     uint16_t GetMaximumNumberOfPeers() const;                                   // 0x10037EA0
-    void RegisterAsRemoteProcedureCall(int* uniqueID, void* functionPointer);   // 0x10037EB0
-    void RegisterClassMemberRPC(int* uniqueID, void* functionPointer);          // 0x10037EE0
-    void UnregisterAsRemoteProcedureCall(int* uniqueID);                        // 0x10037F10
+    void RegisterAsRemoteProcedureCall(int* uniqueID, void* functionPointer) {
+        samp::Thiscall<void>(0x10037EB0, this, uniqueID, functionPointer);
+    }
+    void RegisterClassMemberRPC(int* uniqueID, void* functionPointer) {
+        samp::Thiscall<void>(0x10037EE0, this, uniqueID, functionPointer);
+    }
+    void UnregisterAsRemoteProcedureCall(int* uniqueID) { samp::Thiscall<void>(0x10037F10, this, uniqueID); }
     PlayerID GetPlayerIDFromIndex(int index);                                   // 0x10037F20
-    void SetOccasionalPing(bool doPing);                                        // 0x10037FE0
+    void SetOccasionalPing(bool doPing) { samp::Thiscall<void>(0x10037FE0, this, doPing); }
     void SetOfflinePingResponse(const char* data, unsigned length);             // 0x10037FF0
-    PlayerID GetInternalID() const;                                             // 0x10038040
-    PlayerID GetExternalID(PlayerID target) const;                              // 0x10038060
-    bool SetMTUSize(int size);                                                  // 0x10038120
-    int GetMTUSize() const;                                                     // 0x10038170
+    PlayerID GetInternalID() const { return samp::Thiscall<PlayerID>(0x10038040, this); }
+    PlayerID GetExternalID(PlayerID target) const { return samp::Thiscall<PlayerID>(0x10038060, this, target); }
+    bool SetMTUSize(int size) { return samp::Thiscall<bool>(0x10038120, this, size); }
+    int GetMTUSize() const { return samp::Thiscall<int>(0x10038170, this); }
     unsigned GetNumberOfAddresses();                                            // 0x10038180
-    const char* PlayerIDToDottedIP(PlayerID playerId) const;                    // 0x100381D0
+    const char* PlayerIDToDottedIP(PlayerID playerId) const { return samp::Thiscall<const char*>(0x100381D0, this, playerId); }
     const char* GetLocalIP(unsigned index);                                     // 0x100381E0
-    void AllowConnectionResponseIPMigration(bool allow);                        // 0x10038220
+    void AllowConnectionResponseIPMigration(bool allow) { samp::Thiscall<void>(0x10038220, this, allow); }
     void SetSplitMessageProgressInterval(int interval);                         // 0x10038230
     void SetUnreliableTimeout(unsigned timeoutMS);                              // 0x10038280
-    void SetCompileFrequencyTable(bool doCompile);                              // 0x100382D0
-    bool GetOutgoingFrequencyTable(unsigned* outputFrequencyTable);             // 0x100382E0
-    bool GenerateCompressionLayer(unsigned* inputFrequencyTable, bool inputLayer);      // 0x10038320
-    float GetCompressionRatio() const;                                          // 0x10038410
-    float GetDecompressionRatio() const;                                        // 0x10038450
-    void SetRouterInterface(void* routerInterface);                             // 0x10038490
-    void RemoveRouterInterface(void* routerInterface);                          // 0x100384A0
-    void ApplyNetworkSimulator(double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance);   // 0x100384C0
-    bool IsNetworkSimulatorActive();                                            // 0x10038540
+    void SetCompileFrequencyTable(bool doCompile) { samp::Thiscall<void>(0x100382D0, this, doCompile); }
+    bool GetOutgoingFrequencyTable(unsigned* outputFrequencyTable) {
+        return samp::Thiscall<bool>(0x100382E0, this, outputFrequencyTable);
+    }
+    bool GenerateCompressionLayer(unsigned* inputFrequencyTable, bool inputLayer) {
+        return samp::Thiscall<bool>(0x10038320, this, inputFrequencyTable, inputLayer);
+    }
+    float GetCompressionRatio() const { return samp::Thiscall<float>(0x10038410, this); }
+    float GetDecompressionRatio() const { return samp::Thiscall<float>(0x10038450, this); }
+    void SetRouterInterface(void* routerInterface) { samp::Thiscall<void>(0x10038490, this, routerInterface); }
+    void RemoveRouterInterface(void* routerInterface) { samp::Thiscall<void>(0x100384A0, this, routerInterface); }
+    void ApplyNetworkSimulator(double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance) {
+        samp::Thiscall<void>(0x100384C0, this, maxSendBPS, minExtraPing, extraPingVariance);
+    }
+    bool IsNetworkSimulatorActive() { return samp::Thiscall<bool>(0x10038540, this); }
     void IPToPlayerID(const char* host, uint16_t remotePort, PlayerID* playerID);       // 0x10038570
     uint16_t GetNumberOfRemoteInitiatedConnections() const;                     // 0x100385A0
 
@@ -167,17 +183,24 @@ public:
     bool ValidSendTarget(PlayerID playerId, bool broadcast);                    // 0x100387B0
 
     // ---- RakPeerSend.cpp ----
-    bool RPCBitStream(int* uniqueID, const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
-                      char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp, NetworkID networkID,
-                      BitStream* replyFromTarget);                                              // 0x10039FE0
+    bool RPCBitStream(int* uniqueID, const BitStream* bitStream, PacketPriority priority,
+                      PacketReliability reliability, char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp,
+                      NetworkID networkID, BitStream* replyFromTarget) {
+        return samp::Thiscall<bool>(0x10039FE0, this, uniqueID, bitStream, priority, reliability, orderingChannel, playerId, broadcast,
+                                    shiftTimestamp, networkID, replyFromTarget);
+    }
     void AddToBanList(const char* IP, unsigned milliseconds);                                   // 0x1003A090
     void ClearBanList();                                                                        // 0x1003A220
-    void PingHost(const char* host, uint16_t remotePort, bool onlyReplyOnAcceptingConnections); // 0x1003A290
-    void AdvertiseSystem(const char* host, uint16_t remotePort, const char* data, int dataLength);   // 0x1003A3F0
-    bool DeleteCompressionLayer(bool inputLayer);                                               // 0x1003A560
-    void AttachPlugin(PluginInterface* plugin);                                                 // 0x1003A5E0
-    void DetachPlugin(PluginInterface* plugin);                                                 // 0x1003A620
-    void PushBackPacket(Packet* packet, bool pushAtHead);                                       // 0x1003A670
+    void PingHost(const char* host, uint16_t remotePort, bool onlyReplyOnAcceptingConnections) {
+        samp::Thiscall<void>(0x1003A290, this, host, remotePort, onlyReplyOnAcceptingConnections);
+    }
+    void AdvertiseSystem(const char* host, uint16_t remotePort, const char* data, int dataLength) {
+        samp::Thiscall<void>(0x1003A3F0, this, host, remotePort, data, dataLength);
+    }
+    bool DeleteCompressionLayer(bool inputLayer) { return samp::Thiscall<bool>(0x1003A560, this, inputLayer); }
+    void AttachPlugin(PluginInterface* plugin) { samp::Thiscall<void>(0x1003A5E0, this, plugin); }
+    void DetachPlugin(PluginInterface* plugin) { samp::Thiscall<void>(0x1003A620, this, plugin); }
+    void PushBackPacket(Packet* packet, bool pushAtHead) { samp::Thiscall<void>(0x1003A670, this, packet, pushAtHead); }
     bool HandleRPCPacket(const char* data, int length, PlayerID playerId);                      // 0x1003A6A0
     void SendBuffered(const char* data, int numberOfBitsToSend, PacketPriority priority, PacketReliability reliability,
                       char orderingChannel, PlayerID playerId, bool broadcast, int connectionMode);   // 0x1003A840
@@ -185,9 +208,13 @@ public:
     void ClearRequestedConnectionList();                                                        // 0x1003A910
     void AddPacketToProducer(Packet* p);                                                        // 0x1003A950
     bool SendData(const char* data, int length, PacketPriority priority, PacketReliability reliability,
-                  char orderingChannel, PlayerID playerId, bool broadcast);                     // 0x1003BB80
+                  char orderingChannel, PlayerID playerId, bool broadcast) {
+        return samp::Thiscall<bool>(0x1003BB80, this, data, length, priority, reliability, orderingChannel, playerId, broadcast);
+    }
     bool SendBitStream(const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
-                       char orderingChannel, PlayerID playerId, bool broadcast);                // 0x1003BC90
+                       char orderingChannel, PlayerID playerId, bool broadcast) {
+        return samp::Thiscall<bool>(0x1003BC90, this, bitStream, priority, reliability, orderingChannel, playerId, broadcast);
+    }
     void RemoveFromBanList(const char* IP);                                                     // 0x1003BD90
     bool IsBanned(const char* IP);                                                              // 0x1003BEA0
     int GetIndexFromPlayerIDThreaded(PlayerID playerId, bool calledFromNetworkThread);          // 0x1003BFF0
@@ -198,20 +225,26 @@ public:
                        int64_t currentTime);                                                    // 0x1003C210
 
     // ---- RakPeerConnection.cpp ----
-    RakPeer* Construct();                                                                       // 0x1003D710
+    RakPeer* Construct() { return samp::Thiscall<RakPeer*>(0x1003D710, this); }
     bool IsActiveImpl();                                                                        // 0x1003D900 IsActive
-    bool RPCData(int* uniqueID, const char* data, unsigned bitLength, PacketPriority priority, PacketReliability reliability,
-                 char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp, NetworkID networkID,
-                 BitStream* replyFromTarget);                                                   // 0x1003D910 RPC(data)
+    // RPC(data)
+    bool RPCData(int* uniqueID, const char* data, unsigned bitLength, PacketPriority priority,
+                 PacketReliability reliability, char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp,
+                 NetworkID networkID, BitStream* replyFromTarget) {
+        return samp::Thiscall<bool>(0x1003D910, this, uniqueID, data, bitLength, priority, reliability, orderingChannel, playerId, broadcast,
+                                    shiftTimestamp, networkID, replyFromTarget);
+    }
     int GetIndexFromPlayerID(PlayerID playerId);                                                // 0x1003DBF0
-    int GetAveragePing(PlayerID playerId);                                                      // 0x1003DC10
-    int GetLastPing(PlayerID playerId);                                                         // 0x1003DC70
-    int GetLowestPing(PlayerID playerId);                                                       // 0x1003DCC0
-    BitStream* GetRemoteStaticData(PlayerID playerId);                                          // 0x1003DD00
-    void SetRemoteStaticData(PlayerID playerId, const char* data, int length);                  // 0x1003DD50
-    void SetTimeoutTime(unsigned timeMS, PlayerID target);                                      // 0x1003DDE0
+    int GetAveragePing(PlayerID playerId) { return samp::Thiscall<int>(0x1003DC10, this, playerId); }
+    int GetLastPing(PlayerID playerId) { return samp::Thiscall<int>(0x1003DC70, this, playerId); }
+    int GetLowestPing(PlayerID playerId) { return samp::Thiscall<int>(0x1003DCC0, this, playerId); }
+    BitStream* GetRemoteStaticData(PlayerID playerId) { return samp::Thiscall<BitStream*>(0x1003DD00, this, playerId); }
+    void SetRemoteStaticData(PlayerID playerId, const char* data, int length) {
+        samp::Thiscall<void>(0x1003DD50, this, playerId, data, length);
+    }
+    void SetTimeoutTime(unsigned timeMS, PlayerID target) { samp::Thiscall<void>(0x1003DDE0, this, timeMS, target); }
     void* GetRPCMap(PlayerID playerId);                                                         // 0x1003DE20 RPCMap*
-    void* GetStatistics(PlayerID playerId);                                                     // 0x1003DE80 RakNetStatisticsStruct*
+    void* GetStatistics(PlayerID playerId) { return samp::Thiscall<void*>(0x1003DE80, this, playerId); }   // RakNetStatisticsStruct*
     bool SendConnectionRequest(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength);  // 0x1003DF60
     void OnConnectionRequest(RemoteSystemStruct* remoteSystem, const uint8_t* AESKey, bool setAESKey);   // 0x1003E030
     void NotifyAndFlagForDisconnect(PlayerID playerId, bool performImmediate, uint8_t orderingChannel);  // 0x1003E1B0
@@ -225,20 +258,29 @@ public:
                                  uint8_t orderingChannel);                                      // 0x1003EB80
 
     // ---- RakPeer.cpp ----
-    bool Connect(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength);   // 0x1003FE10
-    void Disconnect(unsigned blockDuration, uint8_t orderingChannel);                           // 0x1003FEE0
+    bool Connect(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength) {
+        return samp::Thiscall<bool>(0x1003FE10, this, host, remotePort, passwordData, passwordDataLength);
+    }
+    void Disconnect(unsigned blockDuration, uint8_t orderingChannel) {
+        samp::Thiscall<void>(0x1003FEE0, this, blockDuration, orderingChannel);
+    }
     Packet* ReceiveIgnoreRPC();                                                                 // 0x10040150
     void CloseConnection(PlayerID target, bool sendDisconnectionNotification, uint8_t orderingChannel);   // 0x100402C0
-    void PingTarget(PlayerID target);                                                           // 0x100402F0 Ping(PlayerID)
-    void SendStaticData(PlayerID target);                                                       // 0x10040310
+    void PingTarget(PlayerID target) { samp::Thiscall<void>(0x100402F0, this, target); }   // Ping(PlayerID)
+    void SendStaticData(PlayerID target) { samp::Thiscall<void>(0x10040310, this, target); }
     void ParseConnectionRequestPacket(RemoteSystemStruct* remoteSystem, PlayerID playerId, const char* data, int byteSize);  // 0x10040330
-    void Destruct();                                                                            // 0x10040750 ~RakPeer
+    void Destruct() { samp::Thiscall<void>(0x10040750, this); }   // ~RakPeer
+    Packet* Receive() { return samp::Thiscall<Packet*>(0x10040890, this); }   // Receive (RPCs are handled here)
     Packet* ReceiveImpl();                                                                      // 0x10040890 Receive (RPCs are handled here)
     void SecuredConnectionConfirmation(RemoteSystemStruct* remoteSystem, const char* data);     // 0x10040910
     bool RunUpdateCycle();                                                                      // 0x10040D10
     RakPeer* ScalarDelete(unsigned flags);                                                      // 0x10042040
-    bool Initialize(uint16_t maxConnections, uint16_t localPort, int threadSleepTimer, const char* forceHostAddress);  // 0x10042060
-    void InitializeSecurity(const char* pubKeyE, const char* pubKeyN, const char* privKeyP, const char* privKeyQ);   // 0x10042300
+    bool Initialize(uint16_t maxConnections, uint16_t localPort, int sleepTimer, const char* forceHostAddress) {
+        return samp::Thiscall<bool>(0x10042060, this, maxConnections, localPort, sleepTimer, forceHostAddress);
+    }
+    void InitializeSecurity(const char* pubKeyE, const char* pubKeyN, const char* privKeyP, const char* privKeyQ) {
+        samp::Thiscall<void>(0x10042300, this, pubKeyE, pubKeyN, privKeyP, privKeyQ);
+    }
 
     // Calls a virtual method of another object (plugin, router) by slot offset.
     template <typename Ret, size_t Off, typename... Args>
@@ -266,27 +308,27 @@ public:
     uint8_t incomingPasswordLength;               // +0x333
     RemoteSystemStruct* remoteSystemList;         // +0x334
     RemoteSystemLookup remoteSystemLookup;        // +0x338
-    uint8_t rakPeerMutexes[0x18];                 // +0x344 SimpleMutex[1] (offlinePingResponse_Mutex)
+    SimpleMutex rakPeerMutexes[1];                // +0x344 offlinePingResponse_Mutex
     bool updateCycleIsRunning;                    // +0x35C
     unsigned bytesSentPerSecond;                  // +0x35D
     unsigned bytesReceivedPerSecond;              // +0x361
     unsigned validationInteger;                   // +0x365
     void* processPacketsThreadHandle;             // +0x369 HANDLE
     void* recvfromThreadHandle;                   // +0x36D HANDLE
-    uint8_t incomingQueueMutex[0x18];             // +0x371 SimpleMutex
-    uint8_t banListMutex[0x18];                   // +0x389 SimpleMutex
+    SimpleMutex incomingQueueMutex;               // +0x371
+    SimpleMutex banListMutex;                     // +0x389
     BanList banList;                              // +0x3A1 List<BanStruct*>
     PluginList messageHandlerList;                // +0x3AD
     RequestedConnectionQueue requestedConnectionQueue;   // +0x3B9
     unsigned frequencyTable[256];                 // +0x3D1
-    void* inputTree;                              // +0x7D1 HuffmanEncodingTree*
-    void* outputTree;                             // +0x7D5
+    HuffmanEncodingTree* inputTree;               // +0x7D1
+    HuffmanEncodingTree* outputTree;              // +0x7D5
     unsigned rawBytesSent;                        // +0x7D9
     unsigned rawBytesReceived;                    // +0x7DD
     unsigned compressedBytesSent;                 // +0x7E1
     unsigned compressedBytesReceived;             // +0x7E5
     BufferedCommandQueue bufferedCommands;        // +0x7E9
-    uint8_t rpcMap[0x400];                        // +0x801 RPCMap
+    RPCMap rpcMap;                                // +0x801
     int MTUSize;                                  // +0xC01
     bool trackFrequencyTable;                     // +0xC05
     int threadSleepTimer;                         // +0xC06
@@ -312,6 +354,60 @@ public:
     unsigned unreliableTimeout;                   // +0xDB2
     PacketSPSC packetSingleProducerConsumer;      // +0xDB6
     PacketQueue packetPool;                       // +0xDCE
+
+    // Implementations of the methods above that are called through their original addresses.
+    bool GetConnectionListImpl(PlayerID* remoteSystems, uint16_t* numberOfSystems) const;
+    void DeallocatePacketImpl(Packet* packet);
+    void RegisterAsRemoteProcedureCallImpl(int* uniqueID, void* functionPointer);
+    void RegisterClassMemberRPCImpl(int* uniqueID, void* functionPointer);
+    void UnregisterAsRemoteProcedureCallImpl(int* uniqueID);
+    void SetOccasionalPingImpl(bool doPing);
+    PlayerID GetInternalIDImpl() const;
+    PlayerID GetExternalIDImpl(PlayerID target) const;
+    bool SetMTUSizeImpl(int size);
+    int GetMTUSizeImpl() const;
+    const char* PlayerIDToDottedIPImpl(PlayerID playerId) const;
+    void AllowConnectionResponseIPMigrationImpl(bool allow);
+    void SetCompileFrequencyTableImpl(bool doCompile);
+    bool GetOutgoingFrequencyTableImpl(unsigned* outputFrequencyTable);
+    bool GenerateCompressionLayerImpl(unsigned* inputFrequencyTable, bool inputLayer);
+    float GetCompressionRatioImpl() const;
+    float GetDecompressionRatioImpl() const;
+    void SetRouterInterfaceImpl(void* routerInterface);
+    void RemoveRouterInterfaceImpl(void* routerInterface);
+    void ApplyNetworkSimulatorImpl(double maxSendBPS, uint16_t minExtraPing, uint16_t extraPingVariance);
+    bool IsNetworkSimulatorActiveImpl();
+    bool RPCBitStreamImpl(int* uniqueID, const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
+                          char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp, NetworkID networkID,
+                          BitStream* replyFromTarget);
+    void PingHostImpl(const char* host, uint16_t remotePort, bool onlyReplyOnAcceptingConnections);
+    void AdvertiseSystemImpl(const char* host, uint16_t remotePort, const char* data, int dataLength);
+    bool DeleteCompressionLayerImpl(bool inputLayer);
+    void AttachPluginImpl(PluginInterface* plugin);
+    void DetachPluginImpl(PluginInterface* plugin);
+    void PushBackPacketImpl(Packet* packet, bool pushAtHead);
+    bool SendDataImpl(const char* data, int length, PacketPriority priority, PacketReliability reliability, char orderingChannel,
+                      PlayerID playerId, bool broadcast);
+    bool SendBitStreamImpl(const BitStream* bitStream, PacketPriority priority, PacketReliability reliability,
+                           char orderingChannel, PlayerID playerId, bool broadcast);
+    RakPeer* ConstructImpl();
+    bool RPCDataImpl(int* uniqueID, const char* data, unsigned bitLength, PacketPriority priority, PacketReliability reliability,
+                     char orderingChannel, PlayerID playerId, bool broadcast, bool shiftTimestamp, NetworkID networkID,
+                     BitStream* replyFromTarget);
+    int GetAveragePingImpl(PlayerID playerId);
+    int GetLastPingImpl(PlayerID playerId);
+    int GetLowestPingImpl(PlayerID playerId);
+    BitStream* GetRemoteStaticDataImpl(PlayerID playerId);
+    void SetRemoteStaticDataImpl(PlayerID playerId, const char* data, int length);
+    void SetTimeoutTimeImpl(unsigned timeMS, PlayerID target);
+    void* GetStatisticsImpl(PlayerID playerId);
+    bool ConnectImpl(const char* host, uint16_t remotePort, const char* passwordData, int passwordDataLength);
+    void DisconnectImpl(unsigned blockDuration, uint8_t orderingChannel);
+    void PingTargetImpl(PlayerID target);
+    void SendStaticDataImpl(PlayerID target);
+    void DestructImpl();
+    bool InitializeImpl(uint16_t maxConnections, uint16_t localPort, int sleepTimer, const char* forceHostAddress);
+    void InitializeSecurityImpl(const char* pubKeyE, const char* pubKeyN, const char* privKeyP, const char* privKeyQ);
 };
 #pragma pack(pop)
 VALIDATE_SIZE(RemoteSystemStruct, 0xC69);

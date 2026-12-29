@@ -19,6 +19,10 @@ public:
     uint8_t Unk_1000D090(int model)    { return samp::Thiscall<uint8_t>(0x1000D090, this, model); }
     bool    Unk_1000CE50(int model)    { return samp::Thiscall<bool>(0x1000CE50, this, model); }      // [~] the model is loaded
     int     Unk_1000CFE0(int model)    { return samp::Thiscall<int>(0x1000CFE0, this, model); }
+    bool Unk_1000CDD0(int model) { return samp::Thiscall<bool>(0x1000CDD0, this, model); }
+    void Unk_1000CE90(int model) { samp::Thiscall<void>(0x1000CE90, this, model); }
+    uint32_t Unk_1000CF40(int model) { return samp::Thiscall<uint32_t>(0x1000CF40, this, model); }
+    int Unk_1000CF80(int model) { return samp::Thiscall<int>(0x1000CF80, this, model); }
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CDownloader, m_nUnk217, 0x217);

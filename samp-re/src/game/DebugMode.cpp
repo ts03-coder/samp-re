@@ -2,7 +2,9 @@
 // (mode 10) and the debug script (CreateObject/CreateVehicle/… from a text file).
 #include "CGame.h"
 #include "../Globals.h"
+#include "../gui/CChat.h"
 #include "../core/Hook.h"
+#include "../core/Watchdog.h"
 #include "../net/Pools.h"
 #include <cstdio>
 #include <cstdlib>
@@ -11,14 +13,14 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
-inline void* Chat() { return G<void*>(0x1026E8C8); }
+inline CChat* Chat() { return samp::pChat(); }
 inline int& SelectModel() { return G<int>(0x101138D4); }          // model shown in "Vehicle Select"
 inline CVehicle*& SelectVehicle() { return G<CVehicle*>(0x1014FCEC); }
 inline CCamera*& SelectCamera() { return G<CCamera*>(0x1014FC04); }
 inline CPadGta*& SelectPad() { return G<CPadGta*>(0x1014FC00); }
 inline void DeleteEntity(void* e) { (*reinterpret_cast<void(__thiscall***)(void*, int)>(e))[0](e, 1); }
 // watchdog::Reapply (stdcall, 7 arguments): 0x45 means everything is fine.
-inline int WatchdogReapply(int code) { return samp::Stdcall<int>(0x100C4DC0, code, 1, 6, 0xC, 0x11, 2, 0x32); }
+inline int WatchdogReapply(int code) { return samp::watchdog::Reapply(code); }
 }
 
 namespace game {
@@ -49,14 +51,14 @@ void __cdecl CheckPoolIntegrity() {
     if (G<uint32_t>(0x1014FAE0)) {
         if (G<uint32_t>(0x1014FAE0) != a) {
             ++G<int>(0x1026E918);
-            if (WatchdogReapply(0xC) != 0x45) samp::Cdecl<void>(0x100C7FE4, 0);   // crt::Exit
+            if (WatchdogReapply(0xC) != 0x45) samp::crt::Exit(0);
         }
         if (!G<uint8_t>(0x1014FAF0)) ++G<int>(0x1014FAE8);
     }
     if (G<uint32_t>(0x1014FAE4)) {
         if (G<uint32_t>(0x1014FAE4) != b) {
             ++G<int>(0x1026E918);
-            if (WatchdogReapply(0xB) != 0x45) samp::Cdecl<void>(0x100C7FE4, 0);
+            if (WatchdogReapply(0xB) != 0x45) samp::crt::Exit(0);
         }
         if (!G<uint8_t>(0x1014FAF0)) ++G<int>(0x1014FAE8);
     }
@@ -81,7 +83,7 @@ void __cdecl RespawnSelectVehicle() {
 // 537/538), selecting it puts the player into one nearby.
 void __cdecl VehicleSelect() {
     if (!G<int>(0x1014FCE8)) {
-        SelectPad() = samp::Cdecl<CPadGta*>(0x100A6C70);   // GetPadState
+        SelectPad() = orig::GetPadState();
         SelectCamera() = Game()->m_pCamera;
         SelectCamera()->SetPosition(-4.0f, -4.0f, 502.0f, 0.0f, 0.0f, 0.0f);
         SelectCamera()->LookAt(5.0f, 5.0f, 500.0f, 1);
@@ -180,7 +182,7 @@ void __cdecl ScriptCreateVehicle(char* args) {
     float rot = static_cast<float>(std::atof(std::strtok(nullptr, ",")));
     std::atoi(std::strtok(nullptr, ","));
     std::atoi(std::strtok(nullptr, ","));
-    void* mem = samp::Cdecl<void*>(0x100C6B0A, 0xB8);   // crt::New samp.dll
+    void* mem = samp::crt::New(0xB8);
     if (mem) static_cast<CVehicle*>(mem)->Construct(model, x, y, z, rot, 0, 0);
 }
 // 0x1009E010: SetPlayerCameraPos(playerid, x, y, z): the point the player is teleported to at the end.
@@ -202,7 +204,7 @@ void __cdecl ScriptRemoveBuilding(char* args) {
     float y = static_cast<float>(std::atof(std::strtok(nullptr, ",")));
     float z = static_cast<float>(std::atof(std::strtok(nullptr, ",")));
     float r = static_cast<float>(std::atof(std::strtok(nullptr, ",")));
-    samp::Cdecl<void>(0x1009CCC0, model, x, y, z, r);   // game::RemoveBuilding
+    orig::RemoveBuilding(model, x, y, z, r);
 }
 // 0x1009E140 — SetPlayerInterior(playerid, interior).
 void __cdecl ScriptSetInterior(char* args) {
@@ -227,12 +229,12 @@ void __cdecl ProcessScriptLine(char* line) {
 // 0x1009E2A0: loads the debug script: noon, its own object pool, the lines of the file, then teleports the player.
 void __cdecl LoadDebugScript(const char* path) {
     Game()->SetWorldTime(12, 0);
-    samp::Cdecl<void>(0x10067970, Chat(), "DEBUGSCRIPT: Loading %s", path);
-    void* mem = samp::Cdecl<void*>(0x100C6B0A, 0x1F44);   // crt::New samp.dll
+    Chat()->AddInfoMessage("DEBUGSCRIPT: Loading %s", path);
+    void* mem = samp::crt::New(0x1F44);
     G<CObjectPool*>(0x1014FCFC) = mem ? static_cast<CObjectPool*>(mem)->Construct() : nullptr;
     FILE* f = std::fopen(path, "r");
     if (!f) {
-        samp::Cdecl<void>(0x10067970, Chat(), "DEBUGSCRIPT: I can't open %s", path);
+        Chat()->AddInfoMessage("DEBUGSCRIPT: I can't open %s", path);
         return;
     }
     char line[0x100];

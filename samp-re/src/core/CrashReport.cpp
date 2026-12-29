@@ -5,6 +5,8 @@
 #include "../game/CGame.h"
 #include "../Globals.h"
 #include "Hook.h"
+#include "Functions.h"
+#include "../net/CHttpClient.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
 #include <windows.h>
@@ -20,6 +22,19 @@ inline HWND GtaWindow() { return *reinterpret_cast<HWND*>(0xC97C1C); }
 }
 
 namespace crash {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline void AppendGameState(char* out) { samp::Cdecl<void>(0x1005FA20, out); }
+inline void AppendHexDump(const uint8_t* p, int size, char* out, int dwords) { samp::Cdecl<void>(0x1005FB50, p, size, out, dwords); }
+inline void AppendModules(char* out) { samp::Cdecl<void>(0x1005FCE0, out); }
+inline void BuildReport(int withModules) { samp::Cdecl<void>(0x1005FE70, withModules); }
+inline void SendReport() { samp::Cdecl<void>(0x10060060); }
+// samp.dll's import thunks.
+inline HANDLE CreateSnapshot(DWORD flags, DWORD pid) { return samp::Stdcall<HANDLE>(0x100C68A0, flags, pid); }
+inline BOOL FirstModule(HANDLE snap, tagMODULEENTRY32* me) { return samp::Stdcall<BOOL>(0x100C689A, snap, me); }
+inline BOOL NextModule(HANDLE snap, tagMODULEENTRY32* me) { return samp::Stdcall<BOOL>(0x100C6894, snap, me); }
+}
+
 // 0x1005FA20: game state: the ped context number and, for every used player slot, "P<i> (<m_byteUnk10A>,<vehicle id>)"
 // taken from CRemotePlayer, 4 per line.
 void __cdecl AppendGameState(char* out) {
@@ -59,7 +74,7 @@ void __cdecl AppendHexDump(const uint8_t* p, int size, char* out, int dwords) {
 
 // 0x1005FCE0: list of loaded modules (Toolhelp through samp's import thunks), skipping names like "f", "?l" and "??a".
 void __cdecl AppendModules(char* out) {
-    const HANDLE snap = samp::Stdcall<HANDLE>(0x100C68A0, 8, GetCurrentProcessId());   // CreateToolhelp32Snapshot
+    const HANDLE snap = orig::CreateSnapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
     std::strcpy(out, "\r\nLoaded Modules:\r\n");
     if (snap == INVALID_HANDLE_VALUE) {
         std::strcat(out, "-FailedCreate-\r\n");
@@ -68,7 +83,7 @@ void __cdecl AppendModules(char* out) {
     char line[0x4000];
     tagMODULEENTRY32 me;   // the ANSI structure (with UNICODE defined, MODULEENTRY32 is the W one), 0x224 bytes
     me.dwSize = 0x224;
-    if (!samp::Stdcall<BOOL>(0x100C689A, snap, &me)) {   // Module32First
+    if (!orig::FirstModule(snap, &me)) {
         std::strcat(out, "-FailedFirst-");
         CloseHandle(snap);
         return;
@@ -79,7 +94,7 @@ void __cdecl AppendModules(char* out) {
                          reinterpret_cast<uint32_t>(me.modBaseAddr), me.modBaseSize, me.szExePath);
             std::strcat(out, line);
         }
-    } while (samp::Stdcall<BOOL>(0x100C6894, snap, &me));   // Module32Next
+    } while (orig::NextModule(snap, &me));
     CloseHandle(snap);
 }
 
@@ -93,7 +108,7 @@ void __cdecl BuildReport(int withModules) {
                  "0.3.7-R3", c->Eip, G<uint32_t>(0x1026E880), c->Eax, c->Ebx,
                  c->Ecx, c->Edx, c->Esi, c->Edi,
                  c->Ebp, c->Esp, c->EFlags);
-    samp::Cdecl<void>(0x1005FB50, Context()->Esp, 0x280, Report(), 1);   // crash::AppendHexDump
+    orig::AppendHexDump(reinterpret_cast<const uint8_t*>(Context()->Esp), 0x280, Report(), 1);
     char buf[0x4000];
     std::sprintf(buf, "\r\nSCM Op: 0x%X, lDbg: %d LastRendObj: %u\r\n", G<uint32_t>(0x1026B2AC), G<int>(0x1026B2B0),
                  G<uint16_t>(0x1015143C));
@@ -102,27 +117,27 @@ void __cdecl BuildReport(int withModules) {
     std::sprintf(buf, "\r\nGame Version: %s\r\n", ver);
     std::strcat(Report(), buf);
     if (samp::pNetGame()) {
-        samp::Cdecl<void>(0x1005FA20, buf);   // crash::AppendGameState
+        orig::AppendGameState(buf);
         std::strcat(Report(), buf);
     }
     if (withModules) {
-        samp::Cdecl<void>(0x1005FCE0, buf);   // crash::AppendModules
+        orig::AppendModules(buf);
         std::strcat(Report(), buf);
     }
 }
 
 // 0x10060060: sends the report (with the modules): POST "data=<encoded report>" to www.sa-mp.com.
 void __cdecl SendReport() {
-    alignas(4) uint8_t http[0x38];
-    samp::Thiscall<void>(0x100022C0, http);   // HTTP client ctor
-    samp::Cdecl<void>(0x1005FE70, 1);         // crash::BuildReport
+    CHttpClient http;
+    http.Construct();
+    orig::BuildReport(1);
     char path[0x100];
     char post[0x4000];
     std::memcpy(post, "data=", 6);
-    samp::Cdecl<void>(0x100174B0, Report(), post + 5);   // encodes the report for the POST
+    util::orig::Base64Encode(Report(), post + 5);   // encodes the report for the POST
     std::sprintf(path, "team.sa-mp.com/report_037.php?addr=0x%X&gta=sa", Context()->Eip);
-    samp::Thiscall<int>(0x10002C20, http, 2, path, post, "www.sa-mp.com");   // POST request
-    samp::Thiscall<void>(0x10002320, http);   // dtor
+    http.ProcessURL(2, path, post, "www.sa-mp.com");   // POST request
+    http.Destruct();
 }
 
 // 0x10060130: dialog procedure of the crash window.
@@ -134,7 +149,7 @@ INT_PTR __stdcall CrashDialogProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM) {
         DestroyWindow(GtaWindow());
         return 0;
     case WM_INITDIALOG:
-        samp::Cdecl<void>(0x1005FE70, 0);   // crash::BuildReport
+        orig::BuildReport(0);
         SetDlgItemTextA(dlg, 0x3E8, Report());
         SetForegroundWindow(GetDlgItem(dlg, 0x65));
         SetFocus(GetDlgItem(dlg, 0x3E9));
@@ -147,7 +162,7 @@ INT_PTR __stdcall CrashDialogProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM) {
             EndDialog(dlg, 1);
             return 0;
         case 0x3EA:
-            samp::Cdecl<void>(0x10060060);   // crash::SendReport
+            orig::SendReport();
             EnableWindow(GetDlgItem(dlg, 0x3EA), FALSE);
             SetDlgItemTextA(dlg, 0x3E8, "Thanks for reporting this problem.");
             return 0;

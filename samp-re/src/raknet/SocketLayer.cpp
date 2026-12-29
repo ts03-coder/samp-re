@@ -5,6 +5,8 @@
 #include "../core/Base.h"
 #include "../core/Hook.h"
 #include "SocketLayer.h"
+#include "RakClient.h"
+#include "../net/Functions.h"
 
 namespace {
 constexpr unsigned kInvalidSocket = 0xFFFFFFFF;
@@ -57,20 +59,20 @@ unsigned Socket(int family, int type, int protocol) { return Import<unsigned>(0x
 
 // ---------------- SimpleMutex ----------------
 // 0x100530A0
-raknet::SimpleMutex* raknet::SimpleMutex::Construct() {
+raknet::SimpleMutex* raknet::SimpleMutex::ConstructImpl() {
     Import<void>(0x100E5264, hMutex);   // InitializeCriticalSection
     return this;
 }
 // 0x100530B0
-void raknet::SimpleMutex::Destruct() { Import<void>(0x100E5268, hMutex); }   // DeleteCriticalSection
+void raknet::SimpleMutex::DestructImpl() { Import<void>(0x100E5268, hMutex); }   // DeleteCriticalSection
 // 0x100530C0
-void raknet::SimpleMutex::Lock() { Import<void>(0x100E526C, hMutex); }       // EnterCriticalSection
+void raknet::SimpleMutex::LockImpl() { Import<void>(0x100E526C, hMutex); }       // EnterCriticalSection
 // 0x100530D0
-void raknet::SimpleMutex::Unlock() { Import<void>(0x100E5270, hMutex); }     // LeaveCriticalSection
+void raknet::SimpleMutex::UnlockImpl() { Import<void>(0x100E5270, hMutex); }     // LeaveCriticalSection
 
 // ---------------- SocketLayer ----------------
 // 0x10053170: the socket is always non-blocking and blockingSocket is ignored. If bind/ioctlsocket fails, the socket is not closed.
-unsigned raknet::SocketLayer::CreateBoundSocket(uint16_t port, bool, const char* forceHostAddress) {
+unsigned raknet::SocketLayer::CreateBoundSocketImpl(uint16_t port, bool, const char* forceHostAddress) {
     const unsigned listenSocket = Socket(kAfInet, kSockDgram, 0);
     if (listenSocket == kInvalidSocket) return kInvalidSocket;
 
@@ -94,14 +96,14 @@ unsigned raknet::SocketLayer::CreateBoundSocket(uint16_t port, bool, const char*
 }
 
 // 0x10053280
-const char* raknet::SocketLayer::DomainNameToIP(const char* domainName) {
+const char* raknet::SocketLayer::DomainNameToIPImpl(const char* domainName) {
     const HostEnt* phe = GetHostByName(domainName);
     if (phe == nullptr || phe->h_addr_list[0] == nullptr) return nullptr;
     return InetNtoa(*phe->h_addr_list[0]);
 }
 
 // 0x100532C0: receives one datagram. 0: nothing to read, 1: handled, -1: no socket.
-int raknet::SocketLayer::RecvFrom(unsigned s, void* rakPeer, int* errorCode) {
+int raknet::SocketLayer::RecvFromImpl(unsigned s, RakPeer* rakPeer, int* errorCode) {
     char data[kMaximumMtuSize];
     SockAddrIn sa;
     int length = sizeof(sa);
@@ -116,19 +118,19 @@ int raknet::SocketLayer::RecvFrom(unsigned s, void* rakPeer, int* errorCode) {
         return 0;
     }
     const uint16_t portnum = NetToHostShort(sa.sin_port);
-    if (received > 0) samp::Stdcall<void>(0x1003ED00, sa.sin_addr, portnum, data, received, rakPeer);   // ProcessNetworkPacket
+    if (received > 0) raknet::orig::ProcessNetworkPacket(sa.sin_addr, portnum, data, received, rakPeer);
     return 1;
 }
 
 // 0x10053370: encrypts the datagram into the shared buffer 0x10119910. Returns 0 or WSAGetLastError.
-int raknet::SocketLayer::SendToAddress(unsigned s, const char* data, int length, unsigned binaryAddress, uint16_t port) {
+int raknet::SocketLayer::SendToAddressImpl(unsigned s, const char* data, int length, unsigned binaryAddress, uint16_t port) {
     if (s == kInvalidSocket) return -1;
     SockAddrIn sa;
     sa.sin_port = HostToNetShort(port);
     sa.sin_addr = binaryAddress;
     sa.sin_family = kAfInet;
     char* encrypted = reinterpret_cast<char*>(samp::VA(0x10119910));
-    samp::Cdecl<void>(0x1001EF70, encrypted, data, &length);   // RakNet::EncryptPacket: length + 1
+    net::orig::EncryptPacket(encrypted, data, &length);   // length + 1
     int result;
     do {
         result = SendTo_(s, encrypted, length, &sa);
@@ -138,13 +140,13 @@ int raknet::SocketLayer::SendToAddress(unsigned s, const char* data, int length,
 }
 
 // 0x10053400
-int raknet::SocketLayer::SendTo(unsigned s, const char* data, int length, const char* ip, uint16_t port) {
+int raknet::SocketLayer::SendToImpl(unsigned s, const char* data, int length, const char* ip, uint16_t port) {
     const unsigned binaryAddress = InetAddr(ip);
     return SendToAddress(s, data, length, binaryAddress, port);
 }
 
 // 0x10053430: up to 10 addresses of the local machine.
-void raknet::SocketLayer::GetMyIP(char (*ipList)[16]) {
+void raknet::SocketLayer::GetMyIPImpl(char (*ipList)[16]) {
     char name[80];
     if (GetHostName(name, sizeof(name)) == kSocketError) return;
     const HostEnt* phe = GetHostByName(name);
@@ -154,7 +156,7 @@ void raknet::SocketLayer::GetMyIP(char (*ipList)[16]) {
 }
 
 // 0x100534B0
-uint16_t raknet::SocketLayer::GetLocalPort(unsigned s) {
+uint16_t raknet::SocketLayer::GetLocalPortImpl(unsigned s) {
     SockAddrIn sa;
     int length = sizeof(sa);
     if (GetSockName(s, &sa, &length) != 0) return 0;
@@ -162,15 +164,15 @@ uint16_t raknet::SocketLayer::GetLocalPort(unsigned s) {
 }
 
 void InjectSocketLayerHooks() {
-    RH_METHOD("SimpleMutex::SimpleMutex", 0x100530A0, &raknet::SimpleMutex::Construct);
-    RH_METHOD("SimpleMutex::~SimpleMutex", 0x100530B0, &raknet::SimpleMutex::Destruct);
-    RH_METHOD("SimpleMutex::Lock", 0x100530C0, &raknet::SimpleMutex::Lock);
-    RH_METHOD("SimpleMutex::Unlock", 0x100530D0, &raknet::SimpleMutex::Unlock);
-    RH_METHOD("SocketLayer::CreateBoundSocket", 0x10053170, &raknet::SocketLayer::CreateBoundSocket);
-    RH_METHOD("SocketLayer::DomainNameToIP", 0x10053280, &raknet::SocketLayer::DomainNameToIP);
-    RH_METHOD("SocketLayer::RecvFrom", 0x100532C0, &raknet::SocketLayer::RecvFrom);
-    RH_METHOD("SocketLayer::SendTo(address)", 0x10053370, &raknet::SocketLayer::SendToAddress);
-    RH_METHOD("SocketLayer::SendTo(ip)", 0x10053400, &raknet::SocketLayer::SendTo);
-    RH_METHOD("SocketLayer::GetMyIP", 0x10053430, &raknet::SocketLayer::GetMyIP);
-    RH_METHOD("SocketLayer::GetLocalPort", 0x100534B0, &raknet::SocketLayer::GetLocalPort);
+    RH_METHOD("SimpleMutex::SimpleMutex", 0x100530A0, &raknet::SimpleMutex::ConstructImpl);
+    RH_METHOD("SimpleMutex::~SimpleMutex", 0x100530B0, &raknet::SimpleMutex::DestructImpl);
+    RH_METHOD("SimpleMutex::Lock", 0x100530C0, &raknet::SimpleMutex::LockImpl);
+    RH_METHOD("SimpleMutex::Unlock", 0x100530D0, &raknet::SimpleMutex::UnlockImpl);
+    RH_METHOD("SocketLayer::CreateBoundSocket", 0x10053170, &raknet::SocketLayer::CreateBoundSocketImpl);
+    RH_METHOD("SocketLayer::DomainNameToIP", 0x10053280, &raknet::SocketLayer::DomainNameToIPImpl);
+    RH_METHOD("SocketLayer::RecvFrom", 0x100532C0, &raknet::SocketLayer::RecvFromImpl);
+    RH_METHOD("SocketLayer::SendTo(address)", 0x10053370, &raknet::SocketLayer::SendToAddressImpl);
+    RH_METHOD("SocketLayer::SendTo(ip)", 0x10053400, &raknet::SocketLayer::SendToImpl);
+    RH_METHOD("SocketLayer::GetMyIP", 0x10053430, &raknet::SocketLayer::GetMyIPImpl);
+    RH_METHOD("SocketLayer::GetLocalPort", 0x100534B0, &raknet::SocketLayer::GetLocalPortImpl);
 }

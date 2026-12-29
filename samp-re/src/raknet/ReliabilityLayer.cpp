@@ -28,22 +28,9 @@ constexpr int64_t kSplitPacketTimeout = 10000000;    // microseconds: an incompl
 constexpr int64_t kHistogramLength = 250000;         // microseconds
 constexpr double kMinimumBandwidth = 144400.0;       // bits/s: lower bound for histogramPlateau
 
-uint32_t GetTime() { return samp::Cdecl<uint32_t>(0x1002E0B0); }    // RakNet::GetTime
-int64_t GetTimeNS() { return samp::Cdecl<int64_t>(0x1002E110); }    // RakNet::GetTimeNS
-
 // DataBlockEncryptor (+0x463).
-bool IsKeySet(void* encryptor) { return samp::Thiscall<bool>(0x10056250, encryptor); }
-bool Decrypt(void* encryptor, const char* input, int inputLength, const char* output, int* outputLength) {
-    return samp::Thiscall<bool>(0x100566A0, encryptor, input, inputLength, output, outputLength);
-}
 
 // InternalPacketPool (+0x6F2) and Queue<InternalPacket*> (InternalPacketPool.cpp).
-InternalPacket* GetPointer(void* pool) { return samp::Thiscall<InternalPacket*>(0x10044CC0, pool); }
-void ReleasePointer(void* pool, InternalPacket* p) { samp::Thiscall<void>(0x1002E430, pool, p); }
-void Push(raknet::InternalPacketQueueT* queue, InternalPacket* const& input) { samp::Thiscall<void>(0x1002E200, queue, &input); }
-void ClearAndForceAllocation(raknet::InternalPacketQueueT* queue, int size) { samp::Thiscall<void>(0x1002E310, queue, size); }
-void ConstructQueue(raknet::InternalPacketQueueT* queue) { samp::Thiscall<void*>(0x1002E1B0, queue); }
-void DestructQueue(raknet::InternalPacketQueueT* queue) { samp::Thiscall<void>(0x1002E1E0, queue); }
 
 bool IsSequenced(int reliability) {
     return reliability == raknet::UNRELIABLE_SEQUENCED || reliability == raknet::RELIABLE_SEQUENCED;
@@ -79,10 +66,10 @@ unsigned PartCount(raknet::SplitPacketChannelList& list, unsigned index) {
     return parts.Size();
 }
 // Frees all pieces of a channel and the channel itself (its list entry stays).
-void DeleteChannel(raknet::SplitPacketChannelList& list, unsigned index, void* pool) {
+void DeleteChannel(raknet::SplitPacketChannelList& list, unsigned index, raknet::InternalPacketPool* pool) {
     for (unsigned i = 0; i < PartCount(list, index); i++) {
         samp::crt::Delete(PartAt(list, index, i)->data);
-        ReleasePointer(pool, PartAt(list, index, i));
+        pool->ReleasePointer(PartAt(list, index, i));
     }
     SplitPacketChannel* channel = list.At(index);
     if (channel) {
@@ -93,7 +80,7 @@ void DeleteChannel(raknet::SplitPacketChannelList& list, unsigned index, void* p
 } // namespace
 
 // 0x100486D0
-ReliabilityLayer* raknet::ReliabilityLayer::Construct() {
+ReliabilityLayer* raknet::ReliabilityLayer::ConstructImpl() {
     raknet::OrderingList& ordering = orderingList;
     raknet::RangeList& acks = acknowlegements;
     raknet::ResendTree& tree = resendList;
@@ -101,17 +88,17 @@ ReliabilityLayer* raknet::ReliabilityLayer::Construct() {
     raknet::HasReceivedPacketQueue& received = hasReceivedPacketQueue;
     raknet::DelayList& delayed = delayList;
     ordering.Construct();
-    ConstructQueue(&outputQueue);
+    outputQueue.Construct();
     acks.Construct();
     tree.Construct();
-    ConstructQueue(&resendQueue);
-    for (int i = 0; i < kNumberOfPriorities; i++) ConstructQueue(&sendPacketSet[i]);
+    resendQueue.Construct();
+    for (int i = 0; i < kNumberOfPriorities; i++) sendPacketSet[i].Construct();
     channels.Construct();
     reinterpret_cast<raknet::BitStream*>(updateBitStream)->ConstructSized(0x240);
     received.Construct();
-    samp::Thiscall<void*>(0x10056210, encryptor);             // DataBlockEncryptor
+    encryptor.Construct();
     delayed.Construct();
-    samp::Thiscall<void*>(0x1002E350, internalPacketPool);    // InternalPacketPool
+    internalPacketPool.Construct();
     freeThreadedMemoryOnNextUpdate = false;
     maxSendBPS = 0.0;
     timeoutTime = 10000;
@@ -122,7 +109,7 @@ ReliabilityLayer* raknet::ReliabilityLayer::Construct() {
 }
 
 // 0x10049AB0
-void raknet::ReliabilityLayer::Destruct() {
+void raknet::ReliabilityLayer::DestructImpl() {
     raknet::OrderingList& ordering = orderingList;
     raknet::RangeList& acks = acknowlegements;
     raknet::ResendTree& tree = resendList;
@@ -130,17 +117,17 @@ void raknet::ReliabilityLayer::Destruct() {
     raknet::HasReceivedPacketQueue& received = hasReceivedPacketQueue;
     raknet::DelayList& delayed = delayList;
     FreeMemory(true);
-    samp::Thiscall<void>(0x1002E450, internalPacketPool);     // ~InternalPacketPool
+    internalPacketPool.Destruct();
     delayed.Destruct();
-    samp::Thiscall<void>(0x10056240, encryptor);              // ~DataBlockEncryptor
+    encryptor.Destruct();
     received.Destruct();
     reinterpret_cast<raknet::BitStream*>(updateBitStream)->Destruct();
     channels.Destruct();
-    for (int i = kNumberOfPriorities - 1; i >= 0; i--) DestructQueue(&sendPacketSet[i]);
-    DestructQueue(&resendQueue);
+    for (int i = kNumberOfPriorities - 1; i >= 0; i--) sendPacketSet[i].Destruct();
+    resendQueue.Destruct();
     tree.Destruct();
     acks.Destruct();
-    DestructQueue(&outputQueue);
+    outputQueue.Destruct();
     ordering.Destruct();
 }
 
@@ -152,15 +139,15 @@ void raknet::ReliabilityLayer::FreeThreadSafeMemory() {
     raknet::SplitPacketChannelList& channels = splitPacketChannelList;
     raknet::DelayList& delayed = delayList;
 
-    for (unsigned i = 0; i < channels.Size(); i++) DeleteChannel(channels, i, internalPacketPool);
+    for (unsigned i = 0; i < channels.Size(); i++) DeleteChannel(channels, i, &internalPacketPool);
     channels.Clear();
 
     while (outputQueue.Size() > 0) {
         InternalPacket* p = outputQueue.Pop();
         samp::crt::Delete(p->data);
-        ReleasePointer(internalPacketPool, p);
+        internalPacketPool.ReleasePointer(p);
     }
-    ClearAndForceAllocation(&outputQueue, 32);
+    outputQueue.ClearAndForceAllocation(32);
 
     for (unsigned i = 0; i < ordering.list_size; i++) {
         OrderingStream* theList = ordering.listArray[i];
@@ -168,7 +155,7 @@ void raknet::ReliabilityLayer::FreeThreadSafeMemory() {
         while (theList->list_size) {
             InternalPacket* p = static_cast<raknet::InternalPacketList*>(ordering.listArray[i])->Pop();
             samp::crt::Delete(p->data);
-            ReleasePointer(internalPacketPool, p);
+            internalPacketPool.ReleasePointer(p);
         }
         theList->Destruct();
         samp::crt::Delete(theList);
@@ -180,37 +167,37 @@ void raknet::ReliabilityLayer::FreeThreadSafeMemory() {
         InternalPacket* p = resendQueue.Pop();
         if (!p) continue;
         samp::crt::Delete(p->data);
-        ReleasePointer(internalPacketPool, p);
+        internalPacketPool.ReleasePointer(p);
     }
-    ClearAndForceAllocation(&resendQueue, 512);
+    resendQueue.ClearAndForceAllocation(512);
 
     for (int i = 0; i < kNumberOfPriorities; i++) {
         for (unsigned j = 0; j < sendPacketSet[i].Size(); j++) {
             samp::crt::Delete(sendPacketSet[i][j]->data);
-            ReleasePointer(internalPacketPool, sendPacketSet[i][j]);
+            internalPacketPool.ReleasePointer(sendPacketSet[i][j]);
         }
-        ClearAndForceAllocation(&sendPacketSet[i], 32);
+        sendPacketSet[i].ClearAndForceAllocation(32);
     }
 
     for (unsigned i = 0; i < delayed.list_size; i++) samp::crt::Delete(delayed.listArray[i]);
     delayed.Clear(false);
-    samp::Thiscall<void>(0x1002E3C0, internalPacketPool);     // InternalPacketPool::ClearPool
+    internalPacketPool.ClearPool();
     acks.Clear();
 }
 
 // 0x10044D70: takes a finished packet. Returns its length in bits (0 if the queue is empty); the caller frees *data.
-int raknet::ReliabilityLayer::Receive(uint8_t** data) {
+int raknet::ReliabilityLayer::ReceiveImpl(uint8_t** data) {
     if (freeThreadedMemoryOnNextUpdate) return 0;
     if (outputQueue.Size() == 0) return 0;
     InternalPacket* p = outputQueue.Pop();
     *data = p->data;
     const int bitLength = static_cast<int>(p->dataBitLength);
-    ReleasePointer(internalPacketPool, p);
+    internalPacketPool.ReleasePointer(p);
     return bitLength;
 }
 
 // 0x100463C0: queues a message for sending.
-bool raknet::ReliabilityLayer::Send(const uint8_t* data, int bitLength, int priority, int reliability, uint8_t orderingChannel,
+bool raknet::ReliabilityLayer::SendImpl(const uint8_t* data, int bitLength, int priority, int reliability, uint8_t orderingChannel,
                                     bool makeDataCopy, int MTUSize, int64_t currentTime) {
     if (reliability > raknet::RELIABLE_SEQUENCED || reliability < 0) reliability = raknet::RELIABLE;
     if (priority > kNumberOfPriorities || priority < 0) priority = 1;   // HIGH_PRIORITY; the original lets 4 through
@@ -218,7 +205,7 @@ bool raknet::ReliabilityLayer::Send(const uint8_t* data, int bitLength, int prio
     const int numberOfBytesToSend = (bitLength + 7) >> 3;
     if (bitLength == 0) return false;
 
-    InternalPacket* p = GetPointer(internalPacketPool);
+    InternalPacket* p = internalPacketPool.GetPointer();
     p->creationTime = currentTime;
     if (makeDataCopy) {
         p->data = static_cast<uint8_t*>(samp::crt::New(numberOfBytesToSend));
@@ -234,7 +221,7 @@ bool raknet::ReliabilityLayer::Send(const uint8_t* data, int bitLength, int prio
     p->splitPacketCount = 0;
 
     int maxDataSize = MTUSize - ((GetBitStreamHeaderLength(p) + 7) >> 3) - kUdpHeaderSize;
-    if (IsKeySet(encryptor)) maxDataSize -= kEncryptionOverhead;
+    if (encryptor.IsKeySet()) maxDataSize -= kEncryptionOverhead;
     const bool splitPacket = numberOfBytesToSend > maxDataSize;
     if (splitPacket) Stat<unsigned>(kStatMessagesSplit)++;
     else Stat<unsigned>(kStatMessagesUnsplit)++;
@@ -252,12 +239,12 @@ bool raknet::ReliabilityLayer::Send(const uint8_t* data, int bitLength, int prio
         SplitPacket(p, MTUSize);
         return true;
     }
-    Push(sendPacketSet + p->priority, p);
+    sendPacketSet[p->priority].Push(p);
     return true;
 }
 
 // 0x10047290
-void* raknet::ReliabilityLayer::GetStatistics(bool skipResendList) {
+void* raknet::ReliabilityLayer::GetStatisticsImpl(bool skipResendList) {
     raknet::RangeOrderedList& acks = acknowlegements.ranges;
     raknet::SplitPacketChannelList& channels = splitPacketChannelList;
     for (int i = 0; i < kNumberOfPriorities; i++) Stat<unsigned>(kStatMessageSendBuffer + i * 4) = sendPacketSet[i].Size();
@@ -297,7 +284,7 @@ int raknet::ReliabilityLayer::WriteToBitStreamFromInternalPacket(BitStream* bitS
 // 0x10044F10: nullptr if there are no more messages or the header is broken.
 InternalPacket* raknet::ReliabilityLayer::CreateInternalPacketFromBitStream(BitStream* bitStream, int64_t time) {
     if (bitStream->GetNumberOfBitsUsed() - bitStream->GetReadOffset() < 16) return nullptr;
-    InternalPacket* p = GetPointer(internalPacketPool);
+    InternalPacket* p = internalPacketPool.GetPointer();
     p->creationTime = time;
 
     auto readHeader = [&]() -> bool {
@@ -326,7 +313,7 @@ InternalPacket* raknet::ReliabilityLayer::CreateInternalPacketFromBitStream(BitS
         return p->dataBitLength > 0 && BitsToBytes(p->dataBitLength) < kMaximumMtuSize;
     };
     if (!readHeader()) {
-        ReleasePointer(internalPacketPool, p);
+        internalPacketPool.ReleasePointer(p);
         return nullptr;
     }
 
@@ -334,7 +321,7 @@ InternalPacket* raknet::ReliabilityLayer::CreateInternalPacketFromBitStream(BitS
     p->data[BitsToBytes(p->dataBitLength) - 1] = 0;   // leftover bits of the last byte
     if (!bitStream->ReadAlignedBytes(p->data, BitsToBytes(p->dataBitLength))) {
         samp::crt::Delete(p->data);
-        ReleasePointer(internalPacketPool, p);
+        internalPacketPool.ReleasePointer(p);
         return nullptr;
     }
     return p;
@@ -346,7 +333,7 @@ void raknet::ReliabilityLayer::SplitPacket(InternalPacket* internalPacket, int M
     const int headerLength = (GetBitStreamHeaderLength(internalPacket) + 7) >> 3;
     const int dataByteLength = static_cast<int>(BitsToBytes(internalPacket->dataBitLength));
     int maximumSendBlock = MTUSize - kUdpHeaderSize;
-    if (IsKeySet(encryptor)) maximumSendBlock -= kEncryptionOverhead;
+    if (encryptor.IsKeySet()) maximumSendBlock -= kEncryptionOverhead;
     maximumSendBlock -= headerLength;
     internalPacket->splitPacketCount = (dataByteLength - 1) / maximumSendBlock + 1;
     Stat<unsigned>(kStatTotalSplits) += internalPacket->splitPacketCount;
@@ -355,7 +342,7 @@ void raknet::ReliabilityLayer::SplitPacket(InternalPacket* internalPacket, int M
     const bool usedAlloca = arraySize < kMaxAllocaStackAllocation;
     auto** parts = static_cast<InternalPacket**>(usedAlloca ? _alloca(arraySize) : samp::crt::New(arraySize));
     for (int i = 0; i < static_cast<int>(internalPacket->splitPacketCount); i++) {
-        parts[i] = GetPointer(internalPacketPool);
+        parts[i] = internalPacketPool.GetPointer();
         memcpy(parts[i], internalPacket, sizeof(InternalPacket));
     }
 
@@ -380,16 +367,16 @@ void raknet::ReliabilityLayer::SplitPacket(InternalPacket* internalPacket, int M
     } while (++splitPacketIndex < internalPacket->splitPacketCount);
     splitPacketId++;
 
-    for (int i = 0; i < static_cast<int>(internalPacket->splitPacketCount); i++) Push(sendPacketSet + internalPacket->priority, parts[i]);
+    for (int i = 0; i < static_cast<int>(internalPacket->splitPacketCount); i++) sendPacketSet[internalPacket->priority].Push(parts[i]);
     samp::crt::Delete(internalPacket->data);
-    ReleasePointer(internalPacketPool, internalPacket);
+    internalPacketPool.ReleasePointer(internalPacket);
     if (!usedAlloca) samp::crt::Delete(parts);
 }
 
 // 0x10045370
 InternalPacket* raknet::ReliabilityLayer::CreateInternalPacketCopy(InternalPacket* original, int dataByteOffset, int dataByteLength,
                                                                    int64_t time) {
-    InternalPacket* copy = GetPointer(internalPacketPool);
+    InternalPacket* copy = internalPacketPool.GetPointer();
     if (dataByteLength > 0) {
         copy->data = static_cast<uint8_t*>(samp::crt::New(dataByteLength));
         memcpy(copy->data, original->data + dataByteOffset, dataByteLength);
@@ -415,7 +402,7 @@ unsigned raknet::ReliabilityLayer::GenerateDatagram(BitStream* output, int MTUSi
     raknet::ResendTree& tree = resendList;
     unsigned messagesSent = 0;
     int maxDataBitSize = MTUSize - kUdpHeaderSize;
-    if (IsKeySet(encryptor)) maxDataBitSize -= kEncryptionOverhead;
+    if (encryptor.IsKeySet()) maxDataBitSize -= kEncryptionOverhead;
     maxDataBitSize <<= 3;
     *reliableDataSent = false;
 
@@ -437,7 +424,7 @@ unsigned raknet::ReliabilityLayer::GenerateDatagram(BitStream* output, int MTUSi
         if (p->nextActionTime == 0) {   // already acknowledged
             resendQueue.Pop();
             if (p->data) samp::crt::Delete(p->data);
-            ReleasePointer(internalPacketPool, p);
+            internalPacketPool.ReleasePointer(p);
             continue;
         }
         if (p->nextActionTime >= time) break;
@@ -474,7 +461,7 @@ unsigned raknet::ReliabilityLayer::GenerateDatagram(BitStream* output, int MTUSi
             const int bitLength = GetBitStreamHeaderLength(p) + static_cast<int>(p->dataBitLength);
             if (unreliableTimeout != 0 && IsUnreliable(p->reliability) && time > p->creationTime + unreliableTimeout) {
                 if (p->data) samp::crt::Delete(p->data);
-                ReleasePointer(internalPacketPool, p);
+                internalPacketPool.ReleasePointer(p);
                 continue;
             }
             if (output->GetNumberOfBitsUsed() + bitLength > maxDataBitSize) {
@@ -502,7 +489,7 @@ unsigned raknet::ReliabilityLayer::GenerateDatagram(BitStream* output, int MTUSi
                 *reliableDataSent = true;
             } else {
                 if (p->data) samp::crt::Delete(p->data);
-                ReleasePointer(internalPacketPool, p);
+                internalPacketPool.ReleasePointer(p);
             }
         }
     }
@@ -511,7 +498,7 @@ unsigned raknet::ReliabilityLayer::GenerateDatagram(BitStream* output, int MTUSi
 }
 
 // 0x100493A0
-void raknet::ReliabilityLayer::Update(unsigned s, PlayerID playerId, int MTUSize, int64_t time, PluginList* messageHandlerList) {
+void raknet::ReliabilityLayer::UpdateImpl(unsigned s, PlayerID playerId, int MTUSize, int64_t time, PluginList* messageHandlerList) {
     raknet::ResendTree& tree = resendList;
     raknet::DelayList& delayed = delayList;
     auto* updateBS = reinterpret_cast<raknet::BitStream*>(updateBitStream);
@@ -668,7 +655,7 @@ void raknet::ReliabilityLayer::InsertIntoSplitPacketList(InternalPacket* interna
     if (splitMessageProgressInterval && PartAt(channels, index, 0)->splitPacketIndex == 0 &&
         PartCount(channels, index) != PartAt(channels, index, 0)->splitPacketCount &&
         PartCount(channels, index) % static_cast<unsigned>(splitMessageProgressInterval) == 0) {
-        InternalPacket* progress = GetPointer(internalPacketPool);
+        InternalPacket* progress = internalPacketPool.GetPointer();
         InternalPacket* first = PartAt(channels, index, 0);
         const unsigned firstLength = BitsToBytes(first->dataBitLength);
         const unsigned length = firstLength + 1 + 3 * sizeof(unsigned);
@@ -678,7 +665,7 @@ void raknet::ReliabilityLayer::InsertIntoSplitPacketList(InternalPacket* interna
         progress->data[0] = kIdDownloadProgress;
         memcpy(progress->data + 1, header, sizeof(header));
         memcpy(progress->data + 1 + sizeof(header), first->data, firstLength);
-        Push(&outputQueue, progress);
+        outputQueue.Push(progress);
     }
 }
 
@@ -703,7 +690,7 @@ InternalPacket* raknet::ReliabilityLayer::BuildPacketFromSplitPacketList(uint16_
         memcpy(p->data + offset, part->data, BitsToBytes(part->dataBitLength));
         offset += BitsToBytes(part->dataBitLength);
     }
-    DeleteChannel(channels, index, internalPacketPool);
+    DeleteChannel(channels, index, &internalPacketPool);
     channels.RemoveAtIndex(index);
     return p;
 }
@@ -713,7 +700,7 @@ void raknet::ReliabilityLayer::DeleteOldUnreliableSplitPackets(int64_t time) {
     raknet::SplitPacketChannelList& channels = splitPacketChannelList;
     for (unsigned i = 0; i < channels.Size();) {
         if (time > channels.At(i)->lastUpdateTime + kSplitPacketTimeout && IsUnreliable(PartAt(channels, i, 0)->reliability)) {
-            DeleteChannel(channels, i, internalPacketPool);
+            DeleteChannel(channels, i, &internalPacketPool);
             channels.RemoveAtIndex(i);
         } else {
             i++;
@@ -723,7 +710,7 @@ void raknet::ReliabilityLayer::DeleteOldUnreliableSplitPackets(int64_t time) {
 
 // 0x10048B10: parses a datagram: acknowledgements first, then messages, dropping duplicates and restoring order.
 // *shouldBanPeer is only ever cleared. Returns false for a broken datagram.
-bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char* buffer, int length, PlayerID playerId,
+bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayerImpl(const char* buffer, int length, PlayerID playerId,
                                                                       PluginList* messageHandlerList, int, bool* shouldBanPeer) {
     raknet::ResendTree& tree = resendList;
     raknet::HasReceivedPacketQueue& received = hasReceivedPacketQueue;
@@ -731,9 +718,10 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
     if (length <= 1 || buffer == nullptr) return true;
 
     uint8_t hasAcks = 0;
-    const unsigned timeMS = GetTime();
+    const unsigned timeMS = raknet::orig::GetTime();
     UpdateThreadedMemory();
-    if (IsKeySet(encryptor) && !Decrypt(encryptor, buffer, length, buffer, &length)) {
+    auto* encrypted = reinterpret_cast<uint8_t*>(const_cast<char*>(buffer));   // decrypted in place
+    if (encryptor.IsKeySet() && !encryptor.Decrypt(encrypted, length, encrypted, &length)) {
         Stat<unsigned>(kStatPacketsWithBadCRC)++;
         Stat<uint64_t>(kStatBitsWithBadCRC) += static_cast<int64_t>(length * 8);
         return false;
@@ -742,7 +730,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
     Stat<unsigned>(kStatPacketsReceived)++;
 
     raknet::BitStream socketData(buffer, length, false);
-    const int64_t time = GetTimeNS();
+    const int64_t time = raknet::orig::GetTimeNS();
 
     raknet::RangeList incomingAcks;
     incomingAcks.Construct();
@@ -832,7 +820,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
                 if (!p) return true;
             }
             waitingForSequencedPacketReadIndex[p->orderingChannel] = p->orderingIndex + 1;
-            Push(&outputQueue, p);
+            outputQueue.Push(p);
             return true;
         }
 
@@ -843,7 +831,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
             if (!p) return true;
         }
         if (p->reliability != raknet::RELIABLE_ORDERED) {
-            Push(&outputQueue, p);
+            outputQueue.Push(p);
             return true;
         }
 
@@ -855,7 +843,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
         }
         const uint8_t orderingChannel = p->orderingChannel;
         Stat<unsigned>(kStatOrderedInOrder)++;
-        Push(&outputQueue, p);
+        outputQueue.Push(p);
         waitingForOrderedPacketReadIndex[orderingChannel]++;
         // hand over the packets that were waiting for this one
         raknet::InternalPacketLinkedList* theList = GetOrderingListAtOrderingStream(orderingChannel);
@@ -866,7 +854,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
             for (int remaining = static_cast<int>(theList->list_size); remaining > 0; remaining--) {
                 if (theList->position->item->orderingIndex == waitingForOrderedPacketReadIndex[orderingChannel]) {
                     InternalPacket* next = static_cast<raknet::InternalPacketList*>(theList)->Pop();
-                    Push(&outputQueue, next);
+                    outputQueue.Push(next);
                     waitingForOrderedPacketReadIndex[orderingChannel]++;
                     pushed = true;
                 } else {
@@ -883,7 +871,7 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
         if (IsReliable(p->reliability)) SendAcknowledgementPacket(p->messageNumber, time);
         if (!processPacket()) {
             samp::crt::Delete(p->data);
-            ReleasePointer(internalPacketPool, p);
+            internalPacketPool.ReleasePointer(p);
         }
         p = CreateInternalPacketFromBitStream(&socketData, time);
     }
@@ -893,14 +881,14 @@ bool raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(const char
 }
 
 void InjectReliabilityLayerHooks() {
-    RH_METHOD("ReliabilityLayer::ReliabilityLayer", 0x100486D0, &raknet::ReliabilityLayer::Construct);
-    RH_METHOD("ReliabilityLayer::~ReliabilityLayer", 0x10049AB0, &raknet::ReliabilityLayer::Destruct);
+    RH_METHOD("ReliabilityLayer::ReliabilityLayer", 0x100486D0, &raknet::ReliabilityLayer::ConstructImpl);
+    RH_METHOD("ReliabilityLayer::~ReliabilityLayer", 0x10049AB0, &raknet::ReliabilityLayer::DestructImpl);
     RH_METHOD("ReliabilityLayer::FreeThreadSafeMemory", 0x100487E0, &raknet::ReliabilityLayer::FreeThreadSafeMemory);
-    RH_METHOD("ReliabilityLayer::Receive", 0x10044D70, &raknet::ReliabilityLayer::Receive);
-    RH_METHOD("ReliabilityLayer::Send", 0x100463C0, &raknet::ReliabilityLayer::Send);
-    RH_METHOD("ReliabilityLayer::GetStatistics", 0x10047290, &raknet::ReliabilityLayer::GetStatistics);
-    RH_METHOD("ReliabilityLayer::Update", 0x100493A0, &raknet::ReliabilityLayer::Update);
-    RH_METHOD("ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer", 0x10048B10, &raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer);
+    RH_METHOD("ReliabilityLayer::Receive", 0x10044D70, &raknet::ReliabilityLayer::ReceiveImpl);
+    RH_METHOD("ReliabilityLayer::Send", 0x100463C0, &raknet::ReliabilityLayer::SendImpl);
+    RH_METHOD("ReliabilityLayer::GetStatistics", 0x10047290, &raknet::ReliabilityLayer::GetStatisticsImpl);
+    RH_METHOD("ReliabilityLayer::Update", 0x100493A0, &raknet::ReliabilityLayer::UpdateImpl);
+    RH_METHOD("ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer", 0x10048B10, &raknet::ReliabilityLayer::HandleSocketReceiveFromConnectedPlayerImpl);
     RH_METHOD("ReliabilityLayer::GenerateDatagram", 0x10047930, &raknet::ReliabilityLayer::GenerateDatagram);
     RH_METHOD("ReliabilityLayer::WriteToBitStreamFromInternalPacket", 0x10044DF0, &raknet::ReliabilityLayer::WriteToBitStreamFromInternalPacket);
     RH_METHOD("ReliabilityLayer::CreateInternalPacketFromBitStream", 0x10044F10, &raknet::ReliabilityLayer::CreateInternalPacketFromBitStream);

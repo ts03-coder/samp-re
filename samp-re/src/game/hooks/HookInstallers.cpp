@@ -31,6 +31,15 @@ inline void WriteJmp(uintptr_t addr, uintptr_t target) { WriteRel(addr, 0xE9, ta
 } // namespace
 
 namespace gamehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+// ---- Hook installers ----
+inline void PatchPointerAndCopy(uintptr_t dest, uint32_t value, uintptr_t ptr, uintptr_t src, uint32_t size) {
+    samp::Cdecl<void>(0x100A5920, dest, value, ptr, src, size);
+}
+inline void InstallMainLoopHooks() { samp::Cdecl<void>(0x100A59D0); }
+}
+
 // 0x100A3650: an empty function; the call at 0x73ACE2 is redirected to it.
 void __cdecl SkipCall73ACE2() {}
 
@@ -66,7 +75,7 @@ void __cdecl PatchPointerAndCopy(uint8_t* dest, uint32_t value, uint32_t* ptr, c
 // 0x100A59D0: samp's main loop is called instead of 0x53EB12 (call rel32 to game::MainLoopHook from
 // 0x1026E884, protection isn't restored); also the aspect ratio, frame and fog hooks and a Sleep before 0x561A80.
 void __cdecl InstallMainLoopHooks() {
-    samp::Cdecl<void>(0x100A9C30, 0x53EB13, 4);   // game::UnprotectMemory
+    game::orig::UnprotectMemory(0x53EB13, 4);
     *reinterpret_cast<uint32_t*>(0x53EB13) = G<uint32_t>(0x1026E884) - 0x53EB17;
     WriteCall(0x58FC53, samp::VA(0x100A1DD0));   // game::HookAspect58A330
     WriteCall(0x58FBBF, samp::VA(0x100A1E20));   // game::HookAspect58E020
@@ -82,9 +91,9 @@ void __cdecl InstallMainLoopHooks() {
 
 // 0x100A5BC0: installs samp's hooks in GTA code (written in the same order as the original).
 void __cdecl InstallGameHooks() {
-    samp::Cdecl<void>(0x100A59D0);   // gamehooks::InstallMainLoopHooks
-    samp::Cdecl<void>(0x100A5920, 0x4D3AA0, samp::VA(0x100A3AC0), 0x4D3934, samp::VA(0x10113A10), 0xA);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x4D4610, samp::VA(0x100A3B70), 0x4D4609, samp::VA(0x10113A1C), 0x7);   // gamehooks::PatchPointerAndCopy
+    orig::InstallMainLoopHooks();
+    orig::PatchPointerAndCopy(0x4D3AA0, samp::VA(0x100A3AC0), 0x4D3934, samp::VA(0x10113A10), 0xA);
+    orig::PatchPointerAndCopy(0x4D4610, samp::VA(0x100A3B70), 0x4D4609, samp::VA(0x10113A1C), 0x7);
     WriteDword(0x86D190, samp::VA(0x100A2230));   // gamehooks::ProcessPedHook
     WriteDword(0x86C0D0, samp::VA(0x100A2540));   // gamehooks::PinnedPhysicsHook
     WriteDword(0x86D744, samp::VA(0x100A26C0));   // gamehooks::FireTaskHook
@@ -114,30 +123,30 @@ void __cdecl InstallGameHooks() {
     WriteJmp(0x73C252, samp::VA(0x100A3660));   // gamehooks::Hook73C260
     WriteCall(0x73ACE2, samp::VA(0x100A3650));
     WriteCall(0x6F8CF8, samp::VA(0x100A3690));   // gamehooks::SetUnitSign5A4
-    samp::Cdecl<void>(0x100A5920, 0x6402F0, samp::VA(0x100A30F0), 0x6919BB, samp::VA(0x1011397C), 0x7);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x63B8C0, samp::VA(0x100A3150), 0x63B8BA, samp::VA(0x10113984), 0x7);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x438576, samp::VA(0x100A3330), 0x4385AA, samp::VA(0x10113994), 0x7);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x584770, samp::VA(0x100A3310), 0x584A79, samp::VA(0x1011398C), 0x7);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x53C900, samp::VA(0x100A3370), 0x53C8F1, samp::VA(0x101139B0), 0x7);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x4B5AC0, samp::VA(0x100A3600), 0x4B5ABC, samp::VA(0x101139B8), 0x6);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x6402F0, samp::VA(0x100A30F0), 0x6919BB, samp::VA(0x1011397C), 0x7);
+    orig::PatchPointerAndCopy(0x63B8C0, samp::VA(0x100A3150), 0x63B8BA, samp::VA(0x10113984), 0x7);
+    orig::PatchPointerAndCopy(0x438576, samp::VA(0x100A3330), 0x4385AA, samp::VA(0x10113994), 0x7);
+    orig::PatchPointerAndCopy(0x584770, samp::VA(0x100A3310), 0x584A79, samp::VA(0x1011398C), 0x7);
+    orig::PatchPointerAndCopy(0x53C900, samp::VA(0x100A3370), 0x53C8F1, samp::VA(0x101139B0), 0x7);
+    orig::PatchPointerAndCopy(0x4B5AC0, samp::VA(0x100A3600), 0x4B5ABC, samp::VA(0x101139B8), 0x6);
     WriteJmp(0x4D41C0, samp::VA(0x100A36B0));   // gamehooks::Hook4D41C0
     WriteCall(0x4E7427, samp::VA(0x100A3A50));   // gamehooks::GetBuffer150A50
-    samp::Cdecl<void>(0x100A5920, 0x738F3A, samp::VA(0x100A3870), 0x738B1B, samp::VA(0x101139E8), 0x6);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x738877, samp::VA(0x100A38B0), 0x73885B, samp::VA(0x101139F0), 0x6);   // gamehooks::PatchPointerAndCopy
-    samp::Cdecl<void>(0x100A5920, 0x6A0050, samp::VA(0x100A3920), 0x6A0043, samp::VA(0x101139D4), 0x9);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x738F3A, samp::VA(0x100A3870), 0x738B1B, samp::VA(0x101139E8), 0x6);
+    orig::PatchPointerAndCopy(0x738877, samp::VA(0x100A38B0), 0x73885B, samp::VA(0x101139F0), 0x6);
+    orig::PatchPointerAndCopy(0x6A0050, samp::VA(0x100A3920), 0x6A0043, samp::VA(0x101139D4), 0x9);
     WriteCall(0x6FDED6, samp::VA(0x100A3E10));   // gamehooks::GetSampRaster
     // The stub address depends on the gta_sa.exe version (0x1026E870 == 1 is US).
     if (G<int>(0x1026E870) == 1) {
-        samp::Cdecl<void>(0x100A5920, 0x7FB020, samp::VA(0x100A3D20), 0x59C721, samp::VA(0x10113A34), 0x6);   // gamehooks::PatchPointerAndCopy
+        orig::PatchPointerAndCopy(0x7FB020, samp::VA(0x100A3D20), 0x59C721, samp::VA(0x10113A34), 0x6);
         G<uint32_t>(0x10151424) = 0x7FB026;
     } else {
-        samp::Cdecl<void>(0x100A5920, 0x7FB060, samp::VA(0x100A3D20), 0x59C721, samp::VA(0x10113A34), 0x6);   // gamehooks::PatchPointerAndCopy
+        orig::PatchPointerAndCopy(0x7FB060, samp::VA(0x100A3D20), 0x59C721, samp::VA(0x10113A34), 0x6);
         G<uint32_t>(0x10151424) = 0x7FB066;
     }
     WriteCall(0x6D0E7E, samp::VA(0x100A3E50));   // gamehooks::StoreEsi1428
     WriteDword(0x866FA8, samp::VA(0x100A3E60));   // gamehooks::EntityRenderHook
     WriteCall(0x586C0A, samp::VA(0x100A4300));   // gamehooks::PassengerHook
-    samp::Cdecl<void>(0x100A5920, 0x538090, samp::VA(0x100A4360), 0x538084, samp::VA(0x10113A3C), 0x7);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x538090, samp::VA(0x100A4360), 0x538084, samp::VA(0x10113A3C), 0x7);
     WriteCall(0x718599, samp::VA(0x100A44F0));   // gamehooks::Call717D30Hook
     WriteDword(0x866F7C, samp::VA(0x100A43E0));   // gamehooks::Call533D30Hook
     WriteDword(0x866F80, samp::VA(0x100A4450));   // gamehooks::SpecialModelHook
@@ -150,9 +159,9 @@ void __cdecl InstallGameHooks() {
     WriteCall(0x5648D3, samp::VA(0x100A47C0));   // gamehooks::AttachedObjectHook
     WriteCall(0x53DFDD, samp::VA(0x100A4980));   // gamehooks::RenderUnsortedHook
     WriteCall(0x53E019, samp::VA(0x100A49C0));   // gamehooks::RenderSortedHook
-    samp::Cdecl<void>(0x100A5920, 0x5534B0, samp::VA(0x100A4A00), 0x5534A6, samp::VA(0x10113A44), 0x9);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x5534B0, samp::VA(0x100A4A00), 0x5534A6, samp::VA(0x10113A44), 0x9);
     WriteCall(0x5342F9, samp::VA(0x100A4CE0));   // gamehooks::Hook6FF350
-    samp::Cdecl<void>(0x100A5920, 0x4B35A0, samp::VA(0x100A4C90), 0x4B3433, samp::VA(0x10113A50), 0x6);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x4B35A0, samp::VA(0x100A4C90), 0x4B3433, samp::VA(0x10113A50), 0x6);
     WriteCall(0x41B02E, samp::VA(0x100A5240));   // gamehooks::ObjectLineOfSightHook
     WriteCall(0x41AF80, samp::VA(0x100A53B0));   // gamehooks::SkipPhysicalProcessingHook
     WriteCall(0x41AB78, samp::VA(0x100A53E0));   // gamehooks::CameraIgnoreEntityHook
@@ -172,7 +181,7 @@ void __cdecl InstallGameHooks() {
 
 // 0x100A68B0: a "jmp [0x4087D7]" stub at 0x4087EA -> gamehooks::StreamingIndexHook.
 void __cdecl InstallStreamingIndexHook() {
-    samp::Cdecl<void>(0x100A5920, 0x4087EA, samp::VA(0x100A5780), 0x4087D7, samp::VA(0x10113A60), 6);   // gamehooks::PatchPointerAndCopy
+    orig::PatchPointerAndCopy(0x4087EA, samp::VA(0x100A5780), 0x4087D7, samp::VA(0x10113A60), 6);
 }
 
 // 0x100A6B60: clears the hook state: 0x4D dwords at 0x10152518 and 0x3F2A dwords at 0x10152650.

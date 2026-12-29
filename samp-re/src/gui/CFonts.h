@@ -17,17 +17,37 @@ public:
     int      m_nFontHeight;       // +0x20 [v] height of "Y" in m_pFont
     int      m_nTextFontHeight;   // +0x24 [v]
 
-    CFonts* Construct(void* device);                                                         // 0x1006B380
-    void    Destroy();                                                                       // 0x1006A990
-    void    OnLostDevice();                                                                  // 0x1006AA10
-    void    OnResetDevice();                                                                 // 0x1006AA50
-    SIZE*   MeasureText(SIZE* out, const char* text, uint32_t format);                       // 0x1006AA90 (m_pFont)
-    SIZE*   MeasureSmallText(SIZE* out, const char* text, uint32_t format);                  // 0x1006AB40 (m_pTextFont)
-    void    RenderText(void* sprite, const char* text, RECT r, uint32_t color, int shadow);    // 0x1006ABF0
-    void    RenderSmallText(void* sprite, const char* text, RECT r, uint32_t format,
-                          uint32_t color, int shadow);                                       // 0x1006AD70
+    CFonts* Construct(void* device) { return samp::Thiscall<CFonts*>(0x1006B380, this, device); }
+    void Destroy() { samp::Thiscall<void>(0x1006A990, this); }
+    void OnLostDevice() { samp::Thiscall<void>(0x1006AA10, this); }
+    void OnResetDevice() { samp::Thiscall<void>(0x1006AA50, this); }
+    // (m_pFont)
+    SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) {
+        return samp::Thiscall<SIZE*>(0x1006AA90, this, out, text, format);
+    }
+    // (m_pTextFont)
+    SIZE* MeasureSmallText(SIZE* out, const char* text, uint32_t format) {
+        return samp::Thiscall<SIZE*>(0x1006AB40, this, out, text, format);
+    }
+    void RenderText(void* sprite, const char* text, RECT r, uint32_t color, int shadow) {
+        samp::Thiscall<void>(0x1006ABF0, this, sprite, text, r, color, shadow);
+    }
+    void RenderSmallText(void* sprite, const char* text, RECT r, uint32_t format, uint32_t color, int shadow) {
+        samp::Thiscall<void>(0x1006AD70, this, sprite, text, r, format, color, shadow);
+    }
     void    DrawLabel(const char* text, RECT r, uint32_t color);                             // 0x1006AEE0 outline 0xB4F0EEE4
-    void    Reset();                                                                         // 0x1006B170 recreate (ctor, /fontsize)
+    void Reset() { samp::Thiscall<void>(0x1006B170, this); }   // recreate (ctor, /fontsize)
+
+    // Implementations of the methods above that are called through their original addresses.
+    CFonts* ConstructImpl(void* device);
+    void DestroyImpl();
+    void OnLostDeviceImpl();
+    void OnResetDeviceImpl();
+    SIZE* MeasureTextImpl(SIZE* out, const char* text, uint32_t format);
+    SIZE* MeasureSmallTextImpl(SIZE* out, const char* text, uint32_t format);
+    void RenderTextImpl(void* sprite, const char* text, RECT r, uint32_t color, int shadow);
+    void RenderSmallTextImpl(void* sprite, const char* text, RECT r, uint32_t format, uint32_t color, int shadow);
+    void ResetImpl();
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CFonts, m_pShadowFont, 0x8);

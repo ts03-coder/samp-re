@@ -18,14 +18,28 @@ struct DataBlockEncryptor : DataBlockEncryptorBase {
     uint32_t initialSum;      // +0x25A delta * 32, the starting sum for decryption
     uint32_t delta;           // +0x25E 0x9E3779B9
 
-    DataBlockEncryptor* Construct();   // 0x10056210 (the destructor 0x10056240 is a jmp to the empty 0x10024E90)
-    bool IsKeySet() const;                               // 0x10056250
-    void SetKey(const uint8_t* newKey);                  // 0x10056260
-    void UnsetKey();                                     // 0x10056270
+    // (the destructor 0x10056240 is a jmp to the empty 0x10024E90)
+    DataBlockEncryptor* Construct() { return samp::Thiscall<DataBlockEncryptor*>(0x10056210, this); }
+    bool IsKeySet() const { return samp::Thiscall<bool>(0x10056250, this); }
+    void SetKey(const uint8_t* newKey) { samp::Thiscall<void>(0x10056260, this, newKey); }
+    void UnsetKey() { samp::Thiscall<void>(0x10056270, this); }
     void EncryptBlock(uint32_t* v0, uint32_t* v1);       // 0x10056280
     void DecryptBlock(uint32_t* v0, uint32_t* v1);       // 0x10056400
-    void Encrypt(const uint8_t* input, int inputLength, uint8_t* output, int* outputLength);   // 0x10056590
-    bool Decrypt(uint8_t* input, int inputLength, uint8_t* output, int* outputLength);         // 0x100566A0
+    void Encrypt(const uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
+        samp::Thiscall<void>(0x10056590, this, input, inputLength, output, outputLength);
+    }
+    bool Decrypt(uint8_t* input, int inputLength, uint8_t* output, int* outputLength) {
+        return samp::Thiscall<bool>(0x100566A0, this, input, inputLength, output, outputLength);
+    }
+    void Destruct() { samp::Thiscall<void>(0x10056240, this); }   // empty
+
+    // Implementations of the methods above that are called through their original addresses.
+    DataBlockEncryptor* ConstructImpl();
+    bool IsKeySetImpl() const;
+    void SetKeyImpl(const uint8_t* newKey);
+    void UnsetKeyImpl();
+    void EncryptImpl(const uint8_t* input, int inputLength, uint8_t* output, int* outputLength);
+    bool DecryptImpl(uint8_t* input, int inputLength, uint8_t* output, int* outputLength);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(DataBlockEncryptorBase, keySet, 0x249);

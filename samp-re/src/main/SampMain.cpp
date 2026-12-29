@@ -7,6 +7,10 @@
 #include "../core/Log.h"
 #include "../net/CNetGame.h"
 #include "../net/Pools.h"
+#include "../audio/CAudioStream.h"
+#include "../dxut/DXUT.h"
+#include "../gui/CDownloadWindow.h"
+#include "Functions.h"
 #include <cstring>
 #include <mmsystem.h>
 #pragma comment(lib, "winmm.lib")
@@ -14,7 +18,7 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
-inline void Exit0() { samp::Cdecl<void>(0x100C7FE4, 0); }   // crt::Exit samp.dll
+inline void Exit0() { samp::crt::Exit(0); }
 inline int ScreenWidth() { return *reinterpret_cast<int*>(0xC17044); }
 }
 
@@ -47,12 +51,12 @@ double __cdecl Tick() {
 int __stdcall Reapply(int tag, int, int, int, int, int, int) {
     samp::log::Write("watchdog::Reapply tag 0x%X (count %d)", tag, G<int>(0x1026E918));   // diagnostics
     if (G<void*>(0x1026E8DC) && Game()) {
-        samp::Cdecl<BOOL>(0x100A9C30, 0x541DF5, 5);   // UnprotectMemory
+        game::orig::UnprotectMemory(0x541DF5, 5);
         std::memset(reinterpret_cast<void*>(0x541DF5), 0x90, 5);
         Game()->Unk_1009FE70();
         Game()->Unk_1009FDA0();
         Game()->Unk_1009FDC0();
-        samp::Cdecl<BOOL>(0x100A9C30, 0x6194A0, 1);
+        game::orig::UnprotectMemory(0x6194A0, 1);
         *reinterpret_cast<uint8_t*>(0x6194A0) = 0xC3;
         ++G<int>(0x1026E918);
     }
@@ -96,11 +100,11 @@ void __cdecl ParseCommandLine() {
             G<int>(0x1026DD30) = 1;
             G<int>(0x1026DD34) = 0;
             break;
-        case 'h': ++s; samp::Cdecl<void>(0x100C4740, s, &G<char>(0x1026DE3D)); break;   // host
-        case 'l': ++s; samp::Cdecl<void>(0x100C4790, s, &G<char>(0x1026E140)); break;   // in quotes
-        case 'n': ++s; samp::Cdecl<void>(0x100C4740, s, &G<char>(0x1026E03F)); break;   // nick
-        case 'p': ++s; samp::Cdecl<void>(0x100C4740, s, &G<char>(0x1026DF3E)); break;   // port
-        case 'z': ++s; samp::Cdecl<void>(0x100C4740, s, &G<char>(0x1026DD3C)); break;   // password
+        case 'h': ++s; orig::ParseArgToken(s, &G<char>(0x1026DE3D)); break;   // host
+        case 'l': ++s; orig::ParseQuotedArg(s, &G<char>(0x1026E140)); break;   // in quotes
+        case 'n': ++s; orig::ParseArgToken(s, &G<char>(0x1026E03F)); break;   // nick
+        case 'p': ++s; orig::ParseArgToken(s, &G<char>(0x1026DF3E)); break;   // port
+        case 'z': ++s; orig::ParseArgToken(s, &G<char>(0x1026DD3C)); break;   // password
         default: break;
         }
         if (!*s) break;
@@ -112,7 +116,7 @@ namespace game {
 // ---- main loop ----
 // 0x100C5800: one SA-MP frame: init (InitSamp), fog, CNetGame::Process, audio stream, GTA sound.
 void __cdecl MainLoop() {
-    samp::Cdecl<void>(0x100C5020);   // InitSamp
+    orig::InitSamp();
     int fog = G<int>(0x1026E928) ? 0 : 1;
     if (void* dev = G<void*>(0x1026E888)) {
         (*reinterpret_cast<long(__stdcall***)(void*, int, int)>(dev))[0xE4 / 4](dev, 0x1C, fog);   // D3DRS_FOGENABLE
@@ -122,7 +126,7 @@ void __cdecl MainLoop() {
         (*reinterpret_cast<long(__stdcall***)(void*, int, int)>(dev))[0xE4 / 4](dev, 0x8C, 3);     // FOGVERTEXMODE
     }
     if (CNetGame* ng = samp::pNetGame()) ng->Process();
-    if (void* as = G<void*>(0x1026E8D4)) samp::Thiscall<void>(0x10066310, as);   // CAudioStream
+    if (CAudioStream* as = G<CAudioStream*>(0x1026E8D4)) as->Process();
     if (Game()) Game()->m_pAudio->Unk_100A1AA0();
 }
 // The part of the hook after MainLoop: GTA's original 0x53E230, textdraws, exit on /quit.
@@ -135,14 +139,14 @@ static void __cdecl MainLoopHookBody() {
         CNetGame* ng = samp::pNetGame();
         if (ng) {
             CTextDrawPool* td = ng->m_pPools->m_pTextDraw;
-            if (td) samp::Thiscall<void>(0x1001E0E0, td);   // CTextDrawPool::Draw
+            if (td) td->Draw();
         }
     }
     if (G<int>(0x1026E878)) {
         if (GetTickCount() - G<uint32_t>(0x1026E87C) <= 1000) return;
         if (CNetGame* ng = samp::pNetGame()) {
             ng->Destruct();
-            samp::Cdecl<void>(0x100C6CC3, ng);   // crt::Delete
+            samp::crt::Delete(ng);
             samp::pNetGame() = nullptr;
         }
         samp::log::Write("MainLoopHook: /quit -> ExitProcess");
@@ -196,25 +200,25 @@ int __cdecl GetFontWeight() {
 // 0x100C5C00: fontface or "Arial".
 const char* __cdecl GetFontFace() {
     CConfig* cfg = samp::pConfig();
-    if (cfg && samp::Thiscall<const char*>(0x100656D0, cfg, "fontface"))
-        return samp::Thiscall<const char*>(0x100656D0, samp::pConfig(), "fontface");
+    if (cfg && cfg->GetStringValue("fontface"))
+        return samp::pConfig()->GetStringValue("fontface");
     return reinterpret_cast<const char*>(samp::VA(0x10117494));
 }
 
 // ---- DXUT GUI ----
 // 0x100C5C30: DXUT dialog resource manager (0x24 bytes): creates it and attaches it to the D3D device.
 void __cdecl CreateDialogResourceManager() {
-    void* mem = samp::Cdecl<void*>(0x100C6B0A, 0x24);   // crt::New
-    void* mgr = mem ? samp::Thiscall<void*>(0x1008C5F0, mem) : nullptr;
+    void* mem = samp::crt::New(0x24);
+    dxut::CDXUTDialogResourceManager* mgr = mem ? static_cast<dxut::CDXUTDialogResourceManager*>(mem)->Construct() : nullptr;
     G<void*>(0x1026E968) = mgr;
-    samp::Thiscall<void>(0x1008C6D0, mgr, G<void*>(0x1026E888));
-    samp::Thiscall<void>(0x10086870, G<void*>(0x1026E968));
+    mgr->OnCreateDevice(G<void*>(0x1026E888));
+    G<dxut::CDXUTDialogResourceManager*>(0x1026E968)->OnResetDevice();
 }
 // 0x100C5CC0: lays out the DXUT dialogs (after a font or resolution change) and the download window again.
 void __cdecl RecalcDialogs() {
     for (uintptr_t a : {0x1026E970u, 0x1026E96Cu, 0x1026E974u, 0x1026E978u, 0x1026E97Cu, 0x1026E980u})
-        if (void* d = G<void*>(a)) samp::Thiscall<void>(0x1008D030, d);
-    if (void* dw = G<void*>(0x1026E8A0)) samp::Thiscall<void>(0x10069FF0, dw);   // CDownloadWindow::Recalc
+        if (dxut::CDXUTDialog* d = G<dxut::CDXUTDialog*>(a)) d->SetFonts();
+    if (CDownloadWindow* dw = G<CDownloadWindow*>(0x1026E8A0)) dw->Recalc();
 }
 } // namespace game
 

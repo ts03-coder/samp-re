@@ -8,6 +8,7 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../core/OrigCrt.h"
+#include "Sha1.h"
 #include <cstring>
 
 namespace {
@@ -41,6 +42,18 @@ inline void* Code(uintptr_t a) { return reinterpret_cast<void*>(samp::VA(a)); }
 }
 
 namespace filehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline int IsVirtualHandle(void* handle) { return samp::Cdecl<int>(0x10061E10, handle); }
+inline int FindFreeSlot() { return samp::Cdecl<int>(0x10061E30); }
+inline int FindSlot(void* handle) { return samp::Cdecl<int>(0x10061E50, handle); }
+inline uint32_t OpenVirtual(intptr_t index) { return samp::Cdecl<uint32_t>(0x10061E80, index); }
+inline char* Basename(char* path) { return samp::Cdecl<char*>(0x10062220, path); }
+inline char* StrLower(char* s) { return samp::Cdecl<char*>(0x100622E0, s); }
+inline void CheckNameHash(const uint32_t* d) { samp::Cdecl<void>(0x10062310, d); }
+inline void Sha1Buffer(const void* data, UINT_PTR len, uint32_t* out) { samp::Cdecl<void>(0x10062870, data, len, out); }
+}
+
 // 0x10061E10
 int __cdecl IsVirtualHandle(uint32_t h) { return h >= 0xFF000001 && h < 0xFF000101 ? 1 : 0; }
 // 0x10061E30
@@ -57,7 +70,7 @@ int __cdecl FindSlot(uint32_t h) {
 }
 // 0x10061E80: take a slot for an archive file (index is the entry's node). Handles go up in steps of 2.
 uint32_t __cdecl OpenVirtual(intptr_t index) {
-    int i = samp::Cdecl<int>(0x10061E30);   // FindFreeSlot
+    int i = orig::FindFreeSlot();
     if (i == -1) return 0;
     void* arc = G<void*>(0x1026E88C);
     SlotUsed(i) = 1;
@@ -73,7 +86,7 @@ uint32_t __cdecl OpenVirtual(intptr_t index) {
 BOOL __stdcall ReadFileHook(HANDLE h, void* buf, DWORD n, DWORD* read, OVERLAPPED* ov) {
     HANDLE ev = nullptr;
     int i;
-    if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
+    if (orig::IsVirtualHandle(h) && (i = orig::FindSlot(h)) != -1) {
         VirtualFile* s = Slot(i);
         uint32_t size = s->size;
         if (ov) {
@@ -110,7 +123,7 @@ BOOL __stdcall ReadFileHook(HANDLE h, void* buf, DWORD n, DWORD* read, OVERLAPPE
 // 0x10062080 — GetFileSize.
 DWORD __stdcall GetFileSizeHook(HANDLE h, DWORD* high) {
     int i;
-    if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
+    if (orig::IsVirtualHandle(h) && (i = orig::FindSlot(h)) != -1) {
         if (high) *high = 0;
         return Slot(i)->size;
     }
@@ -119,7 +132,7 @@ DWORD __stdcall GetFileSizeHook(HANDLE h, DWORD* high) {
 // 0x100620D0: SetFilePointer (FILE_END jumps to the end and ignores the offset, same as in the original).
 DWORD __stdcall SetFilePointerHook(HANDLE h, LONG dist, LONG* high, DWORD method) {
     int i;
-    if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
+    if (orig::IsVirtualHandle(h) && (i = orig::FindSlot(h)) != -1) {
         VirtualFile* s = Slot(i);
         if (method == FILE_BEGIN) {
             s->position = dist;
@@ -138,7 +151,7 @@ DWORD __stdcall SetFilePointerHook(HANDLE h, LONG dist, LONG* high, DWORD method
 // 0x10062170 — CloseHandle.
 BOOL __stdcall CloseHandleHook(HANDLE h) {
     int i;
-    if (samp::Cdecl<int>(0x10061E10, h) && (i = samp::Cdecl<int>(0x10061E50, h)) != -1) {
+    if (orig::IsVirtualHandle(h) && (i = orig::FindSlot(h)) != -1) {
         SlotUsed(i) = 0;
         return TRUE;
     }
@@ -146,7 +159,7 @@ BOOL __stdcall CloseHandleHook(HANDLE h) {
 }
 // 0x100621B0: GetFileType: a virtual file is FILE_TYPE_DISK.
 DWORD __stdcall GetFileTypeHook(HANDLE h) {
-    if (samp::Cdecl<int>(0x10061E10, h) && samp::Cdecl<int>(0x10061E50, h) != -1) return FILE_TYPE_DISK;
+    if (orig::IsVirtualHandle(h) && orig::FindSlot(h) != -1) return FILE_TYPE_DISK;
     return G<GetFileTypeFn>(0x1012E224)(h);
 }
 // 0x100621F0: ShowCursor: leaves the counter alone (0 for show, −1 for hide).
@@ -168,7 +181,7 @@ char* __cdecl Basename(char* path) {
 }
 // 0x100622E0: lowercase in place (tolower from samp's CRT).
 char* __cdecl StrLower(char* s) {
-    for (char* p = s; *p; ++p) *p = static_cast<char>(samp::Cdecl<int>(0x100C9A66, static_cast<int>(*p)));
+    for (char* p = s; *p; ++p) *p = static_cast<char>(samp::crt::ToLower(static_cast<int>(*p)));
     return s;
 }
 // 0x10062310: if the SHA1 of the name matches one of three known ones, bumps CGame's counter of suspicious files.
@@ -181,31 +194,31 @@ void __cdecl CheckNameHash(const uint32_t* d) {
 }
 // 0x10062870: SHA1 of a buffer (Paul E. Jones' class); all zeros if the memory can't be read.
 void __cdecl Sha1Buffer(const void* data, UINT_PTR len, uint32_t* out) {
-    alignas(4) uint8_t sha[0x68];
-    samp::Thiscall<void*>(0x100633D0, sha);   // SHA1::SHA1
+    SHA1 sha;
+    sha.Construct();
     std::memset(out, 0, 20);
     if (!IsBadReadPtr(data, len)) {
-        samp::Thiscall<void>(0x10063BB0, sha, data, static_cast<unsigned>(len));   // SHA1::Input
-        samp::Thiscall<bool>(0x10063AF0, sha, out);                               // SHA1::Result
+        sha.InputChars(static_cast<const char*>(data), static_cast<unsigned>(len));
+        sha.Result(out);
     }
-    samp::Thiscall<void>(0x10063360, sha);   // ~SHA1
+    sha.Destruct();
 }
 // 0x100623E0: CreateFileA: if the archive has a file with this name, returns a virtual handle.
 HANDLE __stdcall CreateFileHook(const char* name, DWORD access, DWORD share, SECURITY_ATTRIBUTES* sa, DWORD disp,
                                 DWORD flags, HANDLE tmpl) {
     void* arc = G<void*>(0x1026E88C);
-    char* base = samp::Cdecl<char*>(0x10062220, const_cast<char*>(name));   // Basename
+    char* base = orig::Basename(const_cast<char*>(name));
     intptr_t index = VThis<intptr_t>(arc, 0x0C, base);                        // CArchiveFS::FindFileByName
     if (index == -1)
         return G<CreateFileFn>(0x1012E214)(
             name, access, share, sa, disp, flags, tmpl);
-    uint32_t h = samp::Cdecl<uint32_t>(0x10061E80, index);   // OpenVirtual
+    uint32_t h = orig::OpenVirtual(index);
     char buf[0x104];
-    std::strcpy(buf, samp::Cdecl<char*>(0x10062220, const_cast<char*>(name)));
-    samp::Cdecl<char*>(0x100622E0, buf);   // StrLower
+    std::strcpy(buf, orig::Basename(const_cast<char*>(name)));
+    orig::StrLower(buf);
     uint32_t digest[5];
-    samp::Cdecl<void>(0x10062870, buf, static_cast<UINT_PTR>(std::strlen(buf)), digest);   // Sha1Buffer
-    samp::Cdecl<void>(0x10062310, digest);                                               // CheckNameHash
+    orig::Sha1Buffer(buf, static_cast<UINT_PTR>(std::strlen(buf)), digest);
+    orig::CheckNameHash(digest);
     return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(h));
 }
 // 0x10062530: installs the kernel32 hooks (once) after clearing the slot table.

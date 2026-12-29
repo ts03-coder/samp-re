@@ -2,6 +2,8 @@
 #include "RpcCommon.h"
 #include "../../audio/CAudioStream.h"
 #include "../CDownloader.h"
+#include "../../gui/CDeathWindow.h"
+#include "../../gui/CObjectSelection.h"
 
 using namespace raknet;
 using namespace rpc;
@@ -61,7 +63,7 @@ void __cdecl SetPlayerPosFindZ(RPCParameters* p) {
     bs.ReadBits(&x, 32);
     bs.ReadBits(&y, 32);
     bs.ReadBits(&z, 32);
-    z = static_cast<float>(samp::Thiscall<double>(0x1009FCF0, samp::pGame(), x, y, z) + 1.5);  // FindGroundZ + 1.5
+    z = static_cast<float>(samp::pGame()->FindGroundZForCoord(x, y, z) + 1.5);
     lp->m_nSurfingMode = 0;
     lp->SetUnk2DA(0, 0);
     lp->m_pPed->Unk_1009E930(x, y, z);
@@ -78,7 +80,7 @@ void __cdecl SetPlayerArmour(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     float v;
     bs.ReadBits(&v, 32);
-    samp::Thiscall<void>(0x100AB520, LocalPed(), v);       // SetArmour
+    LocalPed()->Unk_100AB520(v);   // SetArmour
 }
 
 // 15 TogglePlayerControllable
@@ -112,7 +114,7 @@ void __cdecl GivePlayerMoney(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     int amount;
     bs.ReadBits(&amount, 32);
-    samp::Thiscall<void>(0x100A0840, samp::pGame(), amount);
+    samp::pGame()->Unk_100A0840(amount);
 }
 void __cdecl ResetPlayerMoney(RPCParameters*) { samp::pGame()->Unk_100A1990(); }
 
@@ -142,10 +144,10 @@ void __cdecl SetPlayerShopName(RPCParameters* p) {
     if (CPlayerPed* ped = samp::pGame()->FindPlayerPed()) {
         const char* arg;
         if (std::strlen(name) == 0) {
-            samp::Thiscall<void>(0x100ADAF0, ped, static_cast<const char*>(nullptr));
+            ped->Unk_100ADAF0(nullptr);
             arg = "";
         } else {
-            samp::Thiscall<void>(0x100ADAF0, ped, static_cast<const char*>(name));
+            ped->Unk_100ADAF0(static_cast<const char*>(name));
             arg = name;
         }
         ped->Unk_100ADA70(arg);
@@ -175,7 +177,7 @@ void __cdecl PlayAudioStream(RPCParameters* p) {
     bs.ReadBits(&radius, 32);
     bs.ReadBits(&usePos, 8);
     if (CAudioStream* as = samp::pAudioStream())
-        samp::Thiscall<void>(0x100661F0, as, url, x, y, z, radius, usePos);    // CAudioStream::Play
+        as->Play(url, x, y, z, radius, static_cast<uint8_t>(usePos));
 }
 void __cdecl StopAudioStream(RPCParameters*) {
     if (CAudioStream* as = samp::pAudioStream()) as->Stop(false);
@@ -191,7 +193,7 @@ void __cdecl RemoveBuildingForPlayer(RPCParameters* p) {
     bs.ReadBits(&y, 32);
     bs.ReadBits(&z, 32);
     bs.ReadBits(&radius, 32);
-    samp::Cdecl<void>(0x1009CCC0, model, x, y, z, radius);
+    game::orig::RemoveBuilding(model, x, y, z, radius);
 }
 
 // 45 SetObjectPos / 46 SetObjectRot / 47 DestroyObject
@@ -205,7 +207,7 @@ void __cdecl SetObjectPos(RPCParameters* p) {
     bs.ReadBits(&z, 32);
     bs.ReadBits(&rot, 32);
     if (CObject* obj = ObjectAt(Pools()->m_pObject, id))
-        samp::Thiscall<void>(0x1009E930, obj, x, y, z);     // CEntity::Teleport
+        obj->Teleport(x, y, z);
 }
 void __cdecl SetObjectRot(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
@@ -217,7 +219,7 @@ void __cdecl SetObjectRot(RPCParameters* p) {
     bs.ReadBits(&rot.Z, 32);
     CObjectPool* pool = Pools()->m_pObject;
     if (pool) {
-        if (CObject* obj = ObjectAt(pool, id)) samp::Thiscall<void>(0x100A7810, obj, &rot);   // CObject::SetRotation
+        if (CObject* obj = ObjectAt(pool, id)) obj->SetRotation(&rot);
     }
 }
 void __cdecl DestroyObject(RPCParameters* p) {
@@ -231,7 +233,7 @@ void __cdecl DestroyObject(RPCParameters* p) {
             lp->m_nUnk2DA = 0;
             lp->m_nSurfingMode = 0;
         }
-        samp::Thiscall<void>(0x10012500, pool, id);         // CObjectPool::Delete
+        pool->Delete(static_cast<uint16_t>(id));
     }
 }
 
@@ -264,25 +266,25 @@ void __cdecl DeathMessage(RPCParameters* p) {
     if (killer != 0xFFFF) {
         if (pool->m_localPlayerId == killer) {
             killerName = pool->m_localPlayerName.c_str();
-            killerColor = samp::Thiscall<uint32_t>(0x10003DA0, pool->m_pLocalPlayer);
+            killerColor = pool->m_pLocalPlayer->GetColorAsARGB();
         } else if (killer < MAX_PLAYERS && pool->m_bNotEmpty[killer]) {
-            killerName = samp::Thiscall<const char*>(0x10016F00, pool, static_cast<uint32_t>(killer));   // GetPlayerName
-            void* rp = samp::Thiscall<void*>(0x100010F0, pool, static_cast<uint32_t>(killer));         // GetAt
-            killerColor = samp::Thiscall<uint32_t>(0x10015C10, rp);                                     // CRemotePlayer::GetColor
+            killerName = pool->GetPlayerName(killer);
+            CRemotePlayer* rp = pool->GetAt(killer);
+            killerColor = rp->GetColorAsARGB();
         }
     }
     const char* victimName = nullptr;
     uint32_t victimColor = 0;
     if (pool->m_localPlayerId == victim) {
         victimName = pool->m_localPlayerName.c_str();
-        victimColor = samp::Thiscall<uint32_t>(0x10003DA0, pool->m_pLocalPlayer);
+        victimColor = pool->m_pLocalPlayer->GetColorAsARGB();
     } else if (victim < MAX_PLAYERS && pool->m_bNotEmpty[victim]) {
-        victimName = samp::Thiscall<const char*>(0x10016F00, pool, static_cast<uint32_t>(victim));
+        victimName = pool->GetPlayerName(victim);
         CPlayerInfo* info = pool->m_pObject[victim];
-        victimColor = samp::Thiscall<uint32_t>(0x10015C10, info ? info->m_pPlayer : nullptr);
+        victimColor = (info ? info->m_pPlayer : nullptr)->GetColorAsARGB();
     }
-    if (void* dw = samp::pDeathWindow())
-        samp::Thiscall<void>(0x10069F40, dw, killerName, victimName, killerColor, victimColor, reason); // CDeathWindow::AddMessage
+    if (CDeathWindow* dw = samp::pDeathWindow())
+        dw->AddMessage(killerName, victimName, killerColor, victimColor, static_cast<uint8_t>(reason));
 }
 
 // 56 SetPlayerMapIcon / 144 RemovePlayerMapIcon (in ScriptRPCWorld.cpp)
@@ -311,7 +313,7 @@ void __cdecl RemoveVehicleComponent(RPCParameters* p) {
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&component, 16);
     if (vid < MAX_VEHICLES && vp->m_bNotEmpty[vid])
-        samp::Thiscall<void>(0x100B7810, vp->m_pObject[vid], component);   // CVehicle::RemoveComponent
+        vp->m_pObject[vid]->RemoveComponent(static_cast<uint16_t>(component));
 }
 
 // 64 [~]: reads 16 bits and does nothing
@@ -327,7 +329,7 @@ void __cdecl LinkVehicleToInterior(RPCParameters* p) {
     uint32_t vid = 0, interior = 0;
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&interior, 8);
-    samp::Thiscall<void>(0x1001E3B0, Pools()->m_pVehicle, vid, interior);
+    Pools()->m_pVehicle->LinkToInterior(static_cast<uint16_t>(vid), interior);
 }
 
 // 67 SetPlayerArmedWeapon
@@ -336,7 +338,7 @@ void __cdecl SetPlayerArmedWeapon(RPCParameters* p) {
     int weapon;
     CPlayerPed* ped = samp::pGame()->FindPlayerPed();
     if (ped && (bs.ReadBits(&weapon, 32), weapon >= 0) && weapon < 47)
-        samp::Thiscall<void>(0x100AB7D0, ped, weapon, 0);
+        ped->SetArmedWeapon(weapon, 0);
 }
 
 // 68 SetSpawnInfo
@@ -370,15 +372,15 @@ void __cdecl PutPlayerInVehicle(RPCParameters* p) {
     uint8_t seat;
     bs.ReadBits(&vid, 16);
     bs.ReadBits(&seat, 8);
-    void* gtaVeh = samp::Thiscall<void*>(0x1001E470, Pools()->m_pVehicle, static_cast<uint32_t>(vid)); // GetGtaVehicle
+    const int gtaVeh = Pools()->m_pVehicle->GetRefFromId(static_cast<uint32_t>(vid));
     CVehiclePool* vp = Pools()->m_pVehicle;
     CVehicle* veh = (vid < MAX_VEHICLES && vp->m_bNotEmpty[vid]) ? vp->m_pObject[vid] : nullptr;
     if (gtaVeh && veh)
-        samp::Thiscall<void>(0x100ABA00, samp::pGame()->FindPlayerPed(), gtaVeh, static_cast<uint32_t>(seat));
+        samp::pGame()->FindPlayerPed()->PutInVehicleSeat(gtaVeh, static_cast<uint32_t>(seat));
 }
 void __cdecl RemovePlayerFromVehicle(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
-    samp::Thiscall<void>(0x100ABC50, LocalPed());
+    LocalPed()->RemoveFromVehicle();
 }
 
 // 72 SetPlayerColor
@@ -390,9 +392,9 @@ void __cdecl SetPlayerColor(RPCParameters* p) {
     bs.ReadBits(&pid, 16);
     bs.ReadBits(&color, 32);
     if (pid == pool->m_localPlayerId) {
-        samp::Thiscall<void>(0x10003D50, pool->m_pLocalPlayer, color);          // CLocalPlayer::SetColor
+        pool->m_pLocalPlayer->SetColor(color);
     } else if (pid < 0x3ED && pool->m_pObject[pid] && pool->m_pObject[pid]->m_pPlayer) {
-        samp::Thiscall<void>(0x10015BE0, pool->m_pObject[pid]->m_pPlayer, color); // CRemotePlayer::SetColor
+        pool->m_pObject[pid]->m_pPlayer->SetColor(color);
     }
 }
 
@@ -407,7 +409,7 @@ void __cdecl DisplayGameText(RPCParameters* p) {
     if (len > 0 && len < 201) {
         bs.Read(text, len);
         text[len] = '\0';
-        samp::Thiscall<void>(0x100A05D0, samp::pGame(), text, time, style);
+        samp::pGame()->DisplayGameText(text, time, style);
     }
 }
 
@@ -435,18 +437,18 @@ void __cdecl InitMenu(RPCParameters* p) {
     for (int i = 0; i < 12; ++i) bs.ReadBits(&interaction.bRow[i], 32);
 
     if (menuId < 0x81 && menus->m_bNotEmpty[menuId])
-        samp::Thiscall<void>(0x10007C00, menus, static_cast<uint32_t>(menuId));         // CMenuPool::Delete
-    void* menu = samp::Thiscall<void*>(0x10007B30, menus, static_cast<uint32_t>(menuId), text, x, y,
-                                       static_cast<uint32_t>(static_cast<uint8_t>(twoColumns + 1)), col1Width, col2Width, &interaction);
+        menus->Delete(menuId);
+    CMenu* menu = menus->New(menuId, text, x, y, static_cast<uint32_t>(static_cast<uint8_t>(twoColumns + 1)), col1Width, col2Width,
+                             &interaction);
     if (!menu) return;
     for (uint32_t column = 0; column < (twoColumns ? 2u : 1u); ++column) {
         bs.Read(text, 0x20);
-        samp::Thiscall<void>(0x100A6DB0, menu, column, text);                           // SetColumnTitle
+        menu->SetColumnHeader(static_cast<uint8_t>(column), text);
         uint8_t count;
         bs.ReadBits(&count, 8);
         for (uint8_t row = 0; row < count; ++row) {
             bs.Read(text, 0x20);
-            samp::Thiscall<void>(0x100A6D80, menu, column, static_cast<uint32_t>(row), text); // AddMenuItem
+            menu->SetItem(static_cast<uint8_t>(column), row, text);
         }
     }
 }
@@ -457,14 +459,14 @@ void __cdecl ShowMenu(RPCParameters* p) {
     if (!samp::pNetGame()) return;
     uint32_t id = 0;
     bs.ReadBits(&id, 8);
-    samp::Thiscall<void>(0x10007C50, Pools()->m_pMenu, id);
+    Pools()->m_pMenu->ShowMenu(static_cast<uint8_t>(id));
 }
 void __cdecl HideMenu(RPCParameters* p) {
     BitStream bs(p->input, RpcLength(p), false);
     if (!samp::pNetGame()) return;
     uint32_t id = 0;
     bs.ReadBits(&id, 8);
-    samp::Thiscall<void>(0x10007CB0, Pools()->m_pMenu, id);
+    Pools()->m_pMenu->HideMenu(static_cast<uint8_t>(id));
 }
 
 // 79 CreateExplosion
@@ -505,7 +507,7 @@ void __cdecl AttachCameraToObject(RPCParameters* p) {
     if (id <= MAX_OBJECTS && objPool->m_bNotEmpty[id]) {
         LocalPlayer()->m_bSpectateProcessed = 1;
         CObject* obj = ObjectAt(Pools()->m_pObject, id);
-        samp::Thiscall<void>(0x1009CF50, samp::pGame()->m_pCamera, obj);      // CCamera::AttachToEntity
+        samp::pGame()->m_pCamera->AttachToEntity(obj);
     }
 }
 
@@ -525,8 +527,8 @@ void __cdecl InterpolateCamera(RPCParameters* p) {
         cut = (cut & 0xFFFFFF00u) | 2;
     if (time > 0) {
         LocalPlayer()->m_bSpectateProcessed = 1;
-        if (setPos) samp::Thiscall<void>(0x1009CE80, samp::pGame()->m_pCamera, &from, &to, time, cut); // InterpolatePosition
-        else        samp::Thiscall<void>(0x1009CEF0, samp::pGame()->m_pCamera, &from, &to, time, cut); // InterpolateLookAt
+        if (setPos) samp::pGame()->m_pCamera->InterpolatePosition(&from, &to, time, static_cast<uint8_t>(cut));
+        else        samp::pGame()->m_pCamera->InterpolateLookAt(&from, &to, time, static_cast<uint8_t>(cut));
     }
 }
 
@@ -537,12 +539,12 @@ void __cdecl SelectTextDraw(RPCParameters* p) {
     uint32_t hoverColor = 0;
     bs.ReadBit(&enable);
     bs.ReadBits(&hoverColor, 32);
-    if (int* b = ObjectSelection(); b && *b) samp::Thiscall<void>(0x1006D410, b, 0);
-    if (CObjectEdit* a = ObjEditA(); a && a->m_bEnabled) samp::Thiscall<void>(0x100724D0, a, 0);
+    if (CObjectSelection* b = ObjectSelection(); b && b->m_bEnabled) b->Enable(0);
+    if (CObjectEdit* a = ObjEditA(); a && a->m_bEnabled) a->Stop(0);
     if (!enable) {
-        if (int* sel = TextDrawSelection()) samp::Thiscall<void>(0x10070E30, sel);
-    } else if (int* sel = TextDrawSelection()) {
-        samp::Thiscall<void>(0x10070D50, sel, hoverColor);
+        if (CTextDrawSelection* sel = TextDrawSelection()) sel->Disable();
+    } else if (CTextDrawSelection* sel = TextDrawSelection()) {
+        sel->Enable(hoverColor);
     }
 }
 

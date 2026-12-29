@@ -22,6 +22,12 @@ inline bool IsSpace(wchar_t c) { return c == L' ' || c == L'\t' || c == L'\n' ||
 void** g_ppProxySprite = nullptr;
 
 namespace fontproxy {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline void ToWide(const char* s, wchar_t* out, int cap) { samp::Cdecl<void>(0x100732B0, s, out, cap); }
+inline void AdvanceGlyph() { samp::Cdecl<void>(0x100733F0); }
+}
+
 // 0x100732B0: converts a string to UTF-16 (ANSI code page) into out[cap] if it fits; out is zeroed first.
 void __cdecl ToWide(const char* s, wchar_t* out, int cap) {
     std::memset(out, 0, cap * 2);
@@ -37,8 +43,8 @@ void __cdecl AdvanceGlyph() {
         while (IsSpace(WideText()[i])) ++i;
         G<int>(0x10136BF4) = i;
     }
-    for (int c = samp::Cdecl<int>(0x100B5700, &WideText()[i]); c != -1;   // game::ParseColorCodeW
-         c = samp::Cdecl<int>(0x100B5700, &WideText()[i])) {
+    for (int c = game::orig::ParseColorCodeW(&WideText()[i]); c != -1;
+         c = game::orig::ParseColorCodeW(&WideText()[i])) {
         i = G<int>(0x10136BF4) + 8;
         G<uint32_t>(0x10136BE0) = static_cast<uint32_t>(c) | 0xFF000000;
         G<int>(0x10136BF4) = i;
@@ -53,7 +59,7 @@ void __cdecl AdvanceGlyph() {
 // Body of 0x100734D0: frame is [return address, this, texture, rect, center, position, color]. Swaps this for the real
 // sprite and the color for the current one, returns the sprite's Draw.
 uintptr_t __cdecl SpriteDrawBody(uint32_t* frame) {
-    samp::Cdecl<void>(0x100733F0);   // fontproxy::AdvanceGlyph
+    orig::AdvanceGlyph();
     void* sprite = G<void*>(0x10136BF0);
     frame[6] = G<uint32_t>(0x10136BE0);
     frame[1] = reinterpret_cast<uint32_t>(sprite);
@@ -81,8 +87,8 @@ int __stdcall FontDrawTextA(void** self, void* sprite, const char* text, int cou
     if (std::strlen(text) > 100000) return 0;
     std::strcpy(TextCopy(), text);
     std::strcpy(StrippedCopy(), text);
-    samp::Cdecl<void>(0x100732B0, TextCopy(), WideText(), 0x4E20);   // fontproxy::ToWide
-    samp::Cdecl<void>(0x100B5830, StrippedCopy());   // game::StripColorCodes
+    orig::ToWide(TextCopy(), WideText(), 0x4E20);
+    game::orig::StripColorCodes(StrippedCopy());
     return dx::ComCall<int, 0x38>(font, reinterpret_cast<void*>(samp::VA(0x10102BD8)), StrippedCopy(),
                                   static_cast<int>(std::strlen(StrippedCopy())), rect, format, color);
 }

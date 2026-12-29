@@ -2,7 +2,9 @@
 // Not rebuilt because nothing calls them: DrawPolyLine 0x10084560, the ANSI CalcTextRect 0x10086F50.
 #include <cstring>
 #include "../core/Hook.h"
+#include "../core/D3DX.h"
 #include "DXUT.h"
+#include "../main/Functions.h"
 
 namespace {
 using dxut::ComCall;
@@ -111,7 +113,7 @@ long dxut::CDXUTDialog::DrawSprite(CDXUTElement* element, const RECT* dest) {
     const float scaleX = static_cast<float>(static_cast<double>(screen.right - screen.left) / (texture.right - texture.left));
     const float scaleY = static_cast<float>(static_cast<double>(screen.bottom - screen.top) / (texture.bottom - texture.top));
     Matrix transform;
-    samp::Stdcall<void*>(0x100C6546, &transform, scaleX, scaleY, 1.0f);   // D3DXMatrixScaling
+    d3dx::MatrixScaling(&transform, scaleX, scaleY, 1.0f);
     SetTransform(m_pManager->m_pSprite, &transform);
     const float position[3] = {static_cast<float>(static_cast<double>(screen.left) / scaleX),
                                static_cast<float>(static_cast<double>(screen.top) / scaleY), 0.0f};
@@ -133,7 +135,7 @@ long dxut::CDXUTDialog::CalcTextRectWide(const wchar_t* text, CDXUTElement* elem
     return hr < 0 ? hr : S_OK;
 }
 
-long dxut::CDXUTDialog::OnRender(float elapsed) {
+long dxut::CDXUTDialog::OnRenderImpl(float elapsed) {
     if (m_fTimeLastRefresh < TimeRefresh()) {
         m_fTimeLastRefresh = DXUTGetTime();
         Refresh();
@@ -199,11 +201,11 @@ long dxut::CDXUTDialog::OnRender(float elapsed) {
 // ---- default look ----
 
 // SA-MP change: fonts 0 and 1 come from the game settings, and the second one is 2 points smaller.
-void dxut::CDXUTDialog::SetFonts() {
-    const int size = samp::Cdecl<int>(0x100C5BB0);     // game::GetLargeFontSize
-    const int weight = samp::Cdecl<int>(0x100C5BD0);   // game::GetFontWeight
-    SetFont(0, samp::Cdecl<const char*>(0x100C5C00), size, weight);   // game::GetFontFace
-    SetFont(1, samp::Cdecl<const char*>(0x100C5C00), size - 2, weight);
+void dxut::CDXUTDialog::SetFontsImpl() {
+    const int size = game::orig::GetLargeFontSize();
+    const int weight = game::orig::GetFontWeight();
+    SetFont(0, game::orig::GetFontFace(), size, weight);
+    SetFont(1, game::orig::GetFontFace(), size - 2, weight);
 }
 
 // One CDXUTElement is reused for every control: whatever a step doesn't set (font, Current) carries over to the next one.
@@ -359,7 +361,7 @@ void InjectDxutDialogDrawHooks() {
     RH_METHOD("CDXUTDialog::DrawText", 0x1008C950, &dxut::CDXUTDialog::DrawText_);
     RH_METHOD("CDXUTDialog::DrawTextWide", 0x1008CCC0, &dxut::CDXUTDialog::DrawTextWide);
     RH_METHOD("CDXUTDialog::CalcTextRectWide", 0x100870D0, &dxut::CDXUTDialog::CalcTextRectWide);
-    RH_METHOD("CDXUTDialog::OnRender", 0x100901D0, &dxut::CDXUTDialog::OnRender);
-    RH_METHOD("CDXUTDialog::SetFonts", 0x1008D030, &dxut::CDXUTDialog::SetFonts);
+    RH_METHOD("CDXUTDialog::OnRender", 0x100901D0, &dxut::CDXUTDialog::OnRenderImpl);
+    RH_METHOD("CDXUTDialog::SetFonts", 0x1008D030, &dxut::CDXUTDialog::SetFontsImpl);
     RH_METHOD("CDXUTDialog::InitDefaultElements", 0x1008D070, &dxut::CDXUTDialog::InitDefaultElements);
 }

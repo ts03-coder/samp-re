@@ -36,7 +36,7 @@ CAudio* CAudio::Construct() {
 }
 
 // 0x1009F870
-CGame* CGame::Construct() {
+CGame* CGame::ConstructImpl() {
     void* audio = samp::crt::New(5);
     if (audio) static_cast<CAudio*>(audio)->Construct();
     m_pAudio = static_cast<CAudio*>(audio);
@@ -117,7 +117,7 @@ CPlayerPed* CGame::NewPlayer(int skin, float x, float y, float z, float rot, int
         ped = static_cast<CPlayerPed*>(mem)->ConstructRemote(slot, skin, x, y, z, rot);
     if (ped && ped->m_pPed) {
         PedSlots()[slot] = 1;
-        samp::Stdcall<void>(0x100B3C30, static_cast<int>(slot), isNPC ? 1 : 0);
+        game::orig::SetSlotValue_B908(static_cast<int>(slot), isNPC ? 1 : 0);
     }
     return ped;
 }
@@ -135,7 +135,7 @@ int CGame::RemovePlayer(CPlayerPed* ped) {
 CVehicle* CGame::NewVehicle(int model, float x, float y, float z, float rot, uint8_t siren) {
     int flag = m_bVehicleModelLoaded[model - 400] ? 1 : 0;
     void* mem = samp::crt::New(0xB8);
-    CVehicle* v = mem ? samp::Thiscall<CVehicle*>(0x100B7B30, mem, model, x, y, z, rot, flag, static_cast<int>(siren)) : nullptr;
+    CVehicle* v = mem ? static_cast<CVehicle*>(mem)->Construct(model, x, y, z, rot, flag, static_cast<int>(siren)) : nullptr;
     if (!v) return nullptr;   // no check in the original (reads [0+0x4C])
     return v->m_pVehicle ? v : nullptr;
 }
@@ -143,7 +143,7 @@ CVehicle* CGame::NewVehicle(int model, float x, float y, float z, float rot, uin
 // 0x1009FBD0
 void CGame::Unk_1009FBD0(const char* name) {
     if (!name || !*name || std::strlen(name) > 8) return;
-    samp::Cdecl<void>(0x100A3A60, name);
+    gamehooks::orig::SetString113950(name);
 }
 
 // 0x1009FC00
@@ -154,10 +154,10 @@ int CGame::DeleteObject(CEntity* obj) {
 }
 
 // 0x1009FC20
-CObject* CGame::NewObject(int model, float x, float y, float z, VECTOR rot, float drawDist, int a, int b) {
+CObject* CGame::NewObjectImpl(int model, float x, float y, float z, VECTOR rot, float drawDist, int a, int b) {
     void* mem = samp::crt::New(0x119C);
     if (!mem) return nullptr;
-    return samp::Thiscall<CObject*>(0x100A8880, mem, model, x, y, z, rot, drawDist, 0, a, b);   // CObject::CObject
+    return static_cast<CObject*>(mem)->Construct(model, x, y, z, rot, drawDist, 0, static_cast<uint8_t>(a), static_cast<uint8_t>(b));
 }
 
 // 0x1009FCD0
@@ -166,7 +166,7 @@ int CGame::IsKeyPressed(int key) {
 }
 
 // 0x1009FCF0: opcode 0x02CE get_ground_z_for_3d_coord.
-float CGame::FindGroundZForCoord(float x, float y, float z) {
+float CGame::FindGroundZForCoordImpl(float x, float y, float z) {
     float out = z;
     game::orig::ScriptCommand(0x100EC604, static_cast<double>(x), static_cast<double>(y), static_cast<double>(z), &out);
     return out;
@@ -244,7 +244,7 @@ void CGame::Unk_1009FE70() {
 
 void InjectGameHooks() {
     RH_METHOD("CAudio::CAudio",            0x1009F860, &CAudio::Construct);
-    RH_METHOD("CGame::CGame",              0x1009F870, &CGame::Construct);
+    RH_METHOD("CGame::CGame",              0x1009F870, &CGame::ConstructImpl);
     RH_FN("game::CycleUnkCounter",         0x1009F900, &CycleUnkCounter);
     RH_METHOD("CGame::Unk_1009F950",       0x1009F950, &CGame::Unk_1009F950);
     RH_METHOD("CGame::LimitFps",           0x1009F980, &CGame::LimitFps);
@@ -255,9 +255,9 @@ void InjectGameHooks() {
     RH_METHOD("CGame::NewVehicle",         0x1009FB40, &CGame::NewVehicle);
     RH_METHOD("CGame::Unk_1009FBD0",       0x1009FBD0, &CGame::Unk_1009FBD0);
     RH_METHOD("CGame::DeleteObject",       0x1009FC00, &CGame::DeleteObject);
-    RH_METHOD("CGame::NewObject",          0x1009FC20, &CGame::NewObject);
+    RH_METHOD("CGame::NewObject",          0x1009FC20, &CGame::NewObjectImpl);
     RH_METHOD("CGame::IsKeyPressed",       0x1009FCD0, &CGame::IsKeyPressed);
-    RH_METHOD("CGame::FindGroundZForCoord",0x1009FCF0, &CGame::FindGroundZForCoord);
+    RH_METHOD("CGame::FindGroundZForCoord",0x1009FCF0, &CGame::FindGroundZForCoordImpl);
     RH_METHOD("CGame::ReleaseMouse",       0x1009FD30, &CGame::ReleaseMouse);
     RH_METHOD("CGame::AcquireMouse",       0x1009FD50, &CGame::AcquireMouse);
     RH_METHOD("CGame::Unk_1009FDA0",       0x1009FDA0, &CGame::Unk_1009FDA0);

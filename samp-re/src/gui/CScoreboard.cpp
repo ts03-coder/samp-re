@@ -30,21 +30,13 @@ inline void SetEnabled(void* c, bool v) { dx::VCall<void, 0x38>(c, v); }
 inline void SetVisible(void* c, bool v) { dx::VCall<void, 0x40>(c, v); }
 inline void UpdateRects(void* c)        { dx::VCall<void, 0x4C>(c); }
 inline void OnInit(void* c)             { dx::VCall<void, 0x04>(c); }
-inline dxut::CDXUTListBox* ListBoxConstruct(void* mem, void* dialog) { return samp::Thiscall<dxut::CDXUTListBox*>(0x1008E680, mem, dialog); }
-inline void RemoveAllItems(void* l) { samp::Thiscall<void>(0x1008C0E0, l); }
-inline void AddItem(void* l, const char* text, void* data, uint32_t color) { samp::Thiscall<void>(0x1008A0E0, l, text, data, color); }
-inline void SetItemColumn(void* l, int row, int col, const char* text) { samp::Thiscall<void>(0x100886F0, l, row, col, text); }
-inline int  GetSelectedIndex(void* l, int prev) { return samp::Thiscall<int>(0x10088760, l, prev); }
-inline dxut::DXUTListBoxItem* GetItem(void* l, int index) { return samp::Thiscall<dxut::DXUTListBoxItem*>(0x1008A2B0, l, index); }
-inline void SelectItem(void* l, int index) { samp::Thiscall<void>(0x1008A2E0, l, index); }
-inline void OnRender(void* d, float t) { samp::Thiscall<void>(0x100901D0, d, t); }
-inline void BlendColorInit(void* c, uint32_t a, uint32_t b, uint32_t h) { samp::Thiscall<void>(0x10085D00, c, a, b, h); }
+inline dxut::CDXUTListBox* ListBoxConstruct(void* mem, dxut::CDXUTDialog* dialog) { return static_cast<dxut::CDXUTListBox*>(mem)->Construct(dialog); }
 inline dxut::DXUTBlendColor* Element0Texture(dxut::CDXUTControl* control) { return &control->m_Elements.m_pData[0]->TextureColor; }
 
 CFonts* Fonts() { return samp::Var<CFonts*>(samp::addr::pFonts); }
-SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) { return samp::Thiscall<SIZE*>(0x1006AB40, Fonts(), out, text, format); }
+SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) { return Fonts()->MeasureSmallText(out, text, format); }
 void FontsDrawText(const char* text, RECT r, uint32_t color) {
-    samp::Thiscall<void>(0x1006AD70, Fonts(), static_cast<void*>(nullptr), text, r, 0x120u, color, 1);
+    Fonts()->RenderSmallText(nullptr, text, r, 0x120u, color, 1);
 }
 
 #pragma pack(push, 1)
@@ -72,7 +64,7 @@ int __fastcall GetPingImpl(CPlayerPool* pp, void*, uint16_t id) {
 }
 
 // 0x1006E2C0
-CScoreboard* CScoreboard::Construct(void* device) {
+CScoreboard* CScoreboard::ConstructImpl(void* device) {
     m_pDevice = device;
     m_pDialog = nullptr;
     m_pListBox = nullptr;
@@ -106,7 +98,7 @@ void CScoreboard::Recalc() {
 }
 
 // 0x1006E340: the list below the header; column widths are fractions of the scoreboard's width.
-void CScoreboard::Create(dxut::CDXUTDialog* dialog) {
+void CScoreboard::CreateImpl(dxut::CDXUTDialog* dialog) {
     m_pDialog = dialog;
     if (!dialog) return;
     int h = FtoL(m_fHeight);
@@ -124,7 +116,7 @@ void CScoreboard::Create(dxut::CDXUTDialog* dialog) {
     m_pListBox->m_height = lh;
     UpdateRects(m_pListBox);
     OnInit(m_pListBox);
-    BlendColorInit(Element0Texture(m_pListBox), 0xC8FFFFFF, 0xC8808080, 0);
+    Element0Texture(m_pListBox)->Init(0xC8FFFFFF, 0xC8808080, 0);
     m_pListBox->m_nColumns = 3;
     m_pListBox->m_ColumnWidth[0] = FtoL(static_cast<double>(m_fColumnId) * m_fWidth);
     m_pListBox->m_ColumnWidth[2] = FtoL(static_cast<double>(m_fColumnPing) * m_fWidth);
@@ -137,7 +129,7 @@ void CScoreboard::Create(dxut::CDXUTDialog* dialog) {
 // 0x1006E4A0: click on a player: RPC ClickPlayer (id, source 0), then closes the scoreboard.
 void CScoreboard::ClickPlayer() {
     if (!m_bIsToggled || !m_pDialog) return;
-    if (dxut::DXUTListBoxItem* item = GetItem(m_pListBox, GetSelectedIndex(m_pListBox, -1))) {
+    if (dxut::DXUTListBoxItem* item = m_pListBox->GetItem(m_pListBox->GetSelectedIndex(-1))) {
         uint16_t id = static_cast<uint16_t>(std::atol(item->strText));
         BitStream bs;
         bs.Write(id);
@@ -155,12 +147,12 @@ void CScoreboard::ClickPlayer() {
 }
 
 // 0x1006E5C0: the list: the local player first, then everyone else (no bots); bubble sort.
-void CScoreboard::UpdateList() {
+void CScoreboard::UpdateListImpl() {
     if (!samp::pNetGame() || !samp::pNetGame()->m_pPools->m_pPlayer || !m_bIsToggled || !m_pDialog) return;
-    int selected = GetSelectedIndex(m_pListBox, -1);
+    int selected = m_pListBox->GetSelectedIndex(-1);
     dx::CDXUTScrollBar* sb = reinterpret_cast<dx::CDXUTScrollBar*>(&m_pListBox->m_ScrollBar);
     int scroll = sb->m_nPosition;
-    RemoveAllItems(m_pListBox);
+    m_pListBox->RemoveAllItems();
     CPlayerPool* pp = samp::pNetGame()->m_pPools->m_pPlayer;
     int remote = pp->GetCount(0);
     uint16_t localId = pp->m_localPlayerId;
@@ -195,16 +187,16 @@ void CScoreboard::UpdateList() {
     char buf[0x100];
     for (int i = 0; i < count; ++i) {
         std::sprintf(buf, "%u", list[i].id);
-        AddItem(m_pListBox, buf, reinterpret_cast<void*>(static_cast<uintptr_t>(list[i].id)), list[i].color);
-        if (GetItem(m_pListBox, i) && list[i].name[0]) {
-            SetItemColumn(m_pListBox, i, 0, list[i].name);
+        m_pListBox->AddItem(buf, reinterpret_cast<void*>(static_cast<uintptr_t>(list[i].id)), list[i].color);
+        if (m_pListBox->GetItem(i) && list[i].name[0]) {
+            m_pListBox->SetItemColumn(i, 0, list[i].name);
             std::sprintf(buf, "%d", list[i].score);
-            SetItemColumn(m_pListBox, i, 1, buf);
+            m_pListBox->SetItemColumn(i, 1, buf);
             std::sprintf(buf, "%u", list[i].ping);
-            SetItemColumn(m_pListBox, i, 2, buf);
+            m_pListBox->SetItemColumn(i, 2, buf);
         }
     }
-    SelectItem(m_pListBox, selected < 0 ? -1 : selected);
+    m_pListBox->SelectItem(selected < 0 ? -1 : selected);
     samp::crt::Free(list);
     sb->m_nPosition = scroll;
     sb->Cap();
@@ -230,7 +222,7 @@ void CScoreboard::Draw() {
             m_pDialog->m_x = sw / 2 - w / 2;
             m_pDialog->m_y = sh / 2 - h / 2;
         }
-        OnRender(m_pDialog, 10.0f);
+        m_pDialog->OnRender(10.0f);
     }
     int players = 0;
     if (samp::pNetGame() && samp::pNetGame()->m_pPools->m_pPlayer) players = samp::pNetGame()->m_pPools->m_pPlayer->GetCount(0) + 1;
@@ -277,11 +269,11 @@ void CScoreboard::Enable() {
 }
 
 void InjectScoreboardHooks() {
-    RH_METHOD("CScoreboard::CScoreboard",  0x1006E2C0, &CScoreboard::Construct);
+    RH_METHOD("CScoreboard::CScoreboard",  0x1006E2C0, &CScoreboard::ConstructImpl);
     RH_METHOD("CScoreboard::Recalc",       0x1006E1C0, &CScoreboard::Recalc);
-    RH_METHOD("CScoreboard::Create",       0x1006E340, &CScoreboard::Create);
+    RH_METHOD("CScoreboard::Create",       0x1006E340, &CScoreboard::CreateImpl);
     RH_METHOD("CScoreboard::ClickPlayer",  0x1006E4A0, &CScoreboard::ClickPlayer);
-    RH_METHOD("CScoreboard::UpdateList",   0x1006E5C0, &CScoreboard::UpdateList);
+    RH_METHOD("CScoreboard::UpdateList",   0x1006E5C0, &CScoreboard::UpdateListImpl);
     RH_METHOD("CScoreboard::Draw",         0x1006E960, &CScoreboard::Draw);
     RH_METHOD("CScoreboard::Enable",       0x1006EC80, &CScoreboard::Enable);
     RH_FN("CPlayerPool::GetScore",         0x1006E0E0, &GetScoreImpl);

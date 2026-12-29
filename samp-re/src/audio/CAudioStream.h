@@ -5,9 +5,16 @@
 // (+0 is initialized). The stream state lives in samp's globals (audio/CAudioStream.cpp).
 class CAudioStream {
 public:
-    int  Initialize();                                                         // 0x10065D10
+    int Initialize() { return samp::Thiscall<int>(0x10065D10, this); }
     int  Stop(uint8_t wait);                                                   // 0x10065DF0
-    int  Play(const char* url, float x, float y, float z, float dist, uint8_t usePos);   // 0x100661F0
-    void Process();                                                            // 0x10066310
+    int Play(const char* url, float x, float y, float z, float dist, uint8_t usePos) {
+        return samp::Thiscall<int>(0x100661F0, this, url, x, y, z, dist, usePos);
+    }
+    void Process() { samp::Thiscall<void>(0x10066310, this); }
     void DrawInfo();                                                           // 0x10066340
+
+    // Implementations of the methods above that are called through their original addresses.
+    int InitializeImpl();
+    int PlayImpl(const char* url, float x, float y, float z, float dist, uint8_t usePos);
+    void ProcessImpl();
 };

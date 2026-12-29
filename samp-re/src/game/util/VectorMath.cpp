@@ -3,6 +3,7 @@
 #include "../CGame.h"
 #include "../../Globals.h"
 #include "../../core/Hook.h"
+#include "../../core/D3DX.h"
 #include <cmath>
 
 namespace {
@@ -10,8 +11,6 @@ template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(sa
 inline uintptr_t V(uintptr_t us, uintptr_t d) { return G<int>(0x1026E870) == 1 ? us : us + d; }
 // D3DX through samp.dll's import thunks (D3DXQUATERNION = x, y, z, w).
 struct DxQuat { float x, y, z, w; };
-inline void DxSlerp(DxQuat* out, const DxQuat* a, const DxQuat* b, float t) { samp::Stdcall<void*>(0x100C65FA, out, a, b, t); }
-inline void DxNormalize(DxQuat* out, const DxQuat* in) { samp::Stdcall<void*>(0x100C6600, out, in); }
 inline float Clamp0(double v) { return static_cast<float>(v < 0.0 ? 0.0 : v); }
 inline double Sq(double v) { return v * v; }
 }
@@ -219,7 +218,7 @@ void __cdecl QuaternionToMatrix2(const QUATERNION* q, MATRIX4X4* m) { Quaternion
 // 0x100B4BF0 — D3DXQuaternionSlerp(a, b, t).
 void __cdecl Slerp(QUATERNION* out, const QUATERNION* a, const QUATERNION* b, float t) {
     DxQuat qa{a->X, a->Y, a->Z, a->W}, qb{b->X, b->Y, b->Z, b->W}, r;
-    DxSlerp(&r, &qa, &qb, t);
+    d3dx::QuaternionSlerp(&r, &qa, &qb, t);
     out->W = r.w;
     out->X = r.x;
     out->Y = r.y;
@@ -228,7 +227,7 @@ void __cdecl Slerp(QUATERNION* out, const QUATERNION* a, const QUATERNION* b, fl
 // 0x100B4C70: D3DXQuaternionNormalize in place.
 void __cdecl NormalizeQuaternion(QUATERNION* q) {
     DxQuat in{q->X, q->Y, q->Z, q->W}, r;
-    DxNormalize(&r, &in);
+    d3dx::QuaternionNormalize(&r, &in);
     q->W = r.w;
     q->X = r.x;
     q->Y = r.y;

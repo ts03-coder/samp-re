@@ -14,6 +14,7 @@
 #include "CObjectEditPanel.h"
 #include "CObjectSelection.h"
 #include "CScoreboard.h"
+#include "Functions.h"
 #include <cstdio>
 #include <cstring>
 
@@ -27,11 +28,10 @@ inline CObjectEdit* ObjEdit() { return G<CObjectEdit*>(0x1026E8A8); }
 inline CObjectSelection* ObjSel() { return G<CObjectSelection*>(0x1026E8AC); }
 inline CTextDrawSelection* TdSel() { return G<CTextDrawSelection*>(0x1026E8B0); }
 // CDXUTDialog::MsgProc (thiscall hwnd, msg, wParam, lParam).
-inline bool DlgMsgProc(void* dlg, HWND w, UINT m, WPARAM wp, LPARAM lp) { return samp::Thiscall<bool>(0x10089770, dlg, w, m, wp, lp); }
 }
 
 // 0x10060B50: F7: next mode, 0 -> 2 -> 1 -> 0.
-void CChat::ToggleMode() {
+void CChat::ToggleModeImpl() {
     int mode = m_nMode;
     m_bRedraw = 1;
     if (mode == 0) m_nMode = 2;
@@ -39,19 +39,19 @@ void CChat::ToggleMode() {
     else if (mode == 2) m_nMode = 1;
 }
 // 0x10066C40: wheel: scrolls by lines × Windows' "lines per notch".
-void CChat::Scroll(int lines) {
+void CChat::ScrollImpl(int lines) {
     if (!m_nMode || !m_pScrollBar) return;
     UINT n;
     SystemParametersInfoA(SPI_GETWHEELSCROLLLINES, 0, &n, 0);
-    samp::Thiscall<void>(0x100880A0, m_pScrollBar, -static_cast<int>(n * lines));   // CDXUTScrollBar::Scroll
+    m_pScrollBar->Scroll(-static_cast<int>(n * lines));
 }
 // 0x10069060: messages for the open input (DXUT's IME handler).
-int CInput::MsgProc(UINT msg, WPARAM wp, LPARAM lp) {
+int CInput::MsgProcImpl(UINT msg, WPARAM wp, LPARAM lp) {
     if (!m_bEnabled || !m_pEditBox) return 0;
-    return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0;   // CDXUTIMEEditBox::StaticMsgProc
+    return dxut::CDXUTIMEEditBox::StaticMsgProc(msg, wp, lp) ? 1 : 0;
 }
 // 0x10068CD0: size of the input dialog (left/top = 0).
-RECT* CInput::GetRect(RECT* r) {
+RECT* CInput::GetRectImpl(RECT* r) {
     *r = RECT{0, 0, 0, 0};
     if (m_pDialog) {
         r->right = m_pDialog->m_width;
@@ -60,11 +60,11 @@ RECT* CInput::GetRect(RECT* r) {
     return r;
 }
 // 0x1006ED80: IME messages (this is unused).
-int CDialog::MsgProc(UINT msg, WPARAM wp, LPARAM lp) { return samp::Cdecl<bool>(0x1008C130, msg, wp, lp) ? 1 : 0; }
+int CDialog::MsgProcImpl(UINT msg, WPARAM wp, LPARAM lp) { return dxut::CDXUTIMEEditBox::StaticMsgProc(msg, wp, lp) ? 1 : 0; }
 // 0x1006EDA0: there is an edit box and it takes the input.
-bool CDialog::Unk_1006EDA0() { return m_pEditBox ? samp::Thiscall<bool>(0x10085CD0, this) : false; }
+bool CDialog::Unk_1006EDA0Impl() { return m_pEditBox ? dxut::CDXUTIMEEditBox::IsImeActive() : false; }
 // 0x1006E220: scoreboard rectangle (float x, y, w, h -> int).
-void CScoreboard::GetRect(RECT* r) {
+void CScoreboard::GetRectImpl(RECT* r) {
     int x = static_cast<int>(m_fX);
     r->left = x;
     r->right = static_cast<int>(m_fWidth) + x;
@@ -117,13 +117,13 @@ int __cdecl OnKeyUp(int vk) {
         return 0;
     }
     case VK_SUBTRACT:
-        if (G<int>(0x1026DD30)) samp::Cdecl<void>(0x10068410, reinterpret_cast<const char*>(samp::VA(0x100E59C9)));   // Cmd::rs("")
+        if (G<int>(0x1026DD30)) cmd::orig::RawSave(reinterpret_cast<const char*>(samp::VA(0x100E59C9)));
         return 0;
     case VK_F6:
         if (!samp::pInput()->m_bEnabled) samp::pInput()->Open();
         else samp::pInput()->Close();
         return 0;
-    case VK_F7: samp::Thiscall<void>(0x10060B50, samp::pChat()); return 0;   // CChat::ToggleMode
+    case VK_F7: samp::pChat()->ToggleMode(); return 0;
     case VK_F8: G<int>(0x1012DD3C) = 1; return 0;                              // screenshot on the next frame
     case VK_F9: {
         CDeathWindow* dw = samp::pDeathWindow();
@@ -144,7 +144,7 @@ int __cdecl OnChar(int ch) {
     CScoreboard* sb = samp::pScoreboard();
     if (sb && sb->m_bIsToggled) {
         if (ch != 0x1B) return 0;
-        samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
+        sb->Close(1);
         return 1;
     }
     CDialog* dlg = samp::pDialog();
@@ -168,12 +168,12 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         void* dev = G<void*>(0x1026E888);
         (*reinterpret_cast<long(__stdcall***)(void*, BOOL)>(dev))[0x30 / 4](dev, FALSE);   // IDirect3DDevice9::ShowCursor
     }
-    if (CInput* in = samp::pInput()) samp::Thiscall<int>(0x10069060, in, msg, wp, lp);     // CInput::MsgProc
-    if (CDialog* d = samp::pDialog()) samp::Thiscall<int>(0x1006ED80, d, msg, wp, lp);     // CDialog::MsgProc
+    if (CInput* in = samp::pInput()) in->MsgProc(msg, wp, lp);
+    if (CDialog* d = samp::pDialog()) d->MsgProc(msg, wp, lp);
     // Chat input (DXUT dialog 0x1026E96C).
     bool skipScoreboard = false;
     if (G<void*>(0x1026E96C) && samp::pInput() && samp::pInput()->m_bEnabled && !Game()->Unk_100A0210()) {
-        if (DlgMsgProc(G<void*>(0x1026E96C), hwnd, msg, wp, lp)) return 0;
+        if (G<dxut::CDXUTDialog*>(0x1026E96C)->MsgProc(hwnd, msg, wp, lp)) return 0;
         if ((msg == WM_KEYUP || msg == WM_KEYDOWN) && wp == VK_RETURN) return 0;
         if (msg == WM_CHAR && wp == 0xA) return 0;
         skipScoreboard = true;
@@ -182,20 +182,20 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!skipScoreboard && samp::pScoreboard() && G<void*>(0x1026E970)) {
         CScoreboard* sb = samp::pScoreboard();
         if (!Game()->Unk_100A0210() && msg == WM_KEYUP && wp == VK_TAB) {
-            if (sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);   // CScoreboard::Close
+            if (sb->m_bIsToggled) sb->Close(1);
             else if (!Panel()->m_bVisible) sb->Enable();
         }
         if (samp::pScoreboard()->m_bIsToggled && !Game()->Unk_100A0210())
-            DlgMsgProc(G<void*>(0x1026E970), hwnd, msg, wp, lp);
+            G<dxut::CDXUTDialog*>(0x1026E970)->MsgProc(hwnd, msg, wp, lp);
     }
     // Class selection.
     if (dxut::CDXUTDialog* cs = ClassSel())
-        if (cs->m_bVisible && !Game()->Unk_100A0210()) DlgMsgProc(ClassSel(), hwnd, msg, wp, lp);
+        if (cs->m_bVisible && !Game()->Unk_100A0210()) ClassSel()->MsgProc(hwnd, msg, wp, lp);
     // Server dialog (DXUT 0x1026E978); the scoreboard and input have to be closed.
     if (CDialog* d = samp::pDialog()) {
         if (G<void*>(0x1026E978) && d->m_bIsActive && !samp::pScoreboard()->m_bIsToggled && !samp::pInput()->m_bEnabled &&
-            !Game()->Unk_100A0210() && DlgMsgProc(G<void*>(0x1026E978), hwnd, msg, wp, lp)) {
-            if (msg == WM_CHAR && wp == 0x1B && !samp::Thiscall<bool>(0x1006EDA0, samp::pDialog()))   // CDialog::Unk_1006EDA0
+            !Game()->Unk_100A0210() && G<dxut::CDXUTDialog*>(0x1026E978)->MsgProc(hwnd, msg, wp, lp)) {
+            if (msg == WM_CHAR && wp == 0x1B && !samp::pDialog()->Unk_1006EDA0())
                 samp::pDialog()->Close(0);
             return 0;
         }
@@ -224,7 +224,7 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     // Transform panel (DXUT 0x1026E97C).
     if (Panel() && G<void*>(0x1026E97C) && Panel()->m_bVisible && !samp::pScoreboard()->m_bIsToggled &&
-        !samp::pInput()->m_bEnabled && !Game()->Unk_100A0210() && DlgMsgProc(G<void*>(0x1026E97C), hwnd, msg, wp, lp))
+        !samp::pInput()->m_bEnabled && !Game()->Unk_100A0210() && G<dxut::CDXUTDialog*>(0x1026E97C)->MsgProc(hwnd, msg, wp, lp))
         return 0;
 
     CInput* in = samp::pInput();
@@ -234,7 +234,7 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnChar(static_cast<int>(wp));
         break;
     case WM_KILLFOCUS:
-        if (sb && sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);
+        if (sb && sb->m_bIsToggled) sb->Close(1);
         if ((in = samp::pInput()) && in->m_bEnabled) in->Close();
         if (dxut::CDXUTDialog* cs = ClassSel())
             if (cs->m_bVisible) Game()->Unk_1009FFE0(0, 1);
@@ -270,13 +270,13 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int x = static_cast<short>(LOWORD(lp)), y = static_cast<short>(HIWORD(lp));
         RECT r;
         if (sb && sb->m_bIsToggled) {
-            samp::Thiscall<void>(0x1006E220, sb, &r);   // CScoreboard::GetRect
+            sb->GetRect(&r);
             if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
                 G<int>(0x1012DD48) = 1;
                 return 0;
             }
         } else if (in && in->m_bEnabled && !ObjEdit()->m_bEnabled && !ObjSel()->m_bEnabled) {
-            samp::Thiscall<RECT*>(0x10068CD0, in, &r);   // CInput::GetRect
+            in->GetRect(&r);
             if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
                 G<int>(0x1012DD44) = 1;
                 return 0;
@@ -291,14 +291,14 @@ LRESULT __stdcall WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (G<int>(0x1012DD48)) {
-            if (sb && sb->m_bIsToggled) samp::Thiscall<void>(0x1006E270, sb, 1);
+            if (sb && sb->m_bIsToggled) sb->Close(1);
             G<int>(0x1012DD48) = 0;
             return 0;
         }
         break;
     case WM_MOUSEWHEEL:
         if (in->m_bEnabled && samp::pChat()->m_nMode) {
-            samp::Thiscall<void>(0x10066C40, samp::pChat(), static_cast<short>(HIWORD(wp)) / 120);   // CChat::Scroll
+            samp::pChat()->Scroll(static_cast<short>(HIWORD(wp)) / 120);
             return 0;
         }
         break;
@@ -331,14 +331,14 @@ int __cdecl SetupGameWindow() {
 }
 // 0x10061B00: path of the first free "...\screens\sa-mp-NNN.png" (up to 1000); returns the number.
 int __cdecl GetScreenshotPath(msvc71::string* out) {
-    const char* dir = samp::Cdecl<const char*>(0x100C4350);   // game::UserFilesDir
+    const char* dir = game::orig::UserFilesDir();
     out->assign(dir, std::strlen(dir));
     char name[0x101] = {};
     WIN32_FIND_DATAA fd;
     int i = 0;
     for (;;) {
         msvc71::string fmt;
-        samp::Cdecl<msvc71::string*>(0x10061A50, &fmt, out, reinterpret_cast<const char*>(samp::VA(0x100E9898)));   // operator+(string, "\\screens\\sa-mp-%03i.png")
+        msvc71::orig::ConcatSz(&fmt, out, reinterpret_cast<const char*>(samp::VA(0x100E9898)));
         std::sprintf(name, fmt.c_str(), i);
         if (fmt.capacity >= 16) samp::crt::Delete(fmt._bx.ptr);
         HANDLE h = FindFirstFileA(name, &fd);
@@ -352,7 +352,7 @@ int __cdecl GetScreenshotPath(msvc71::string* out) {
 } // namespace wnd
 
 void InjectWndProcHooks() {
-    RH_METHOD("CChat::ToggleMode",          0x10060B50, &CChat::ToggleMode);
+    RH_METHOD("CChat::ToggleMode",          0x10060B50, &CChat::ToggleModeImpl);
     RH_FN("wnd::ToggleWindowed",            0x10060BA0, &wnd::ToggleWindowed);
     RH_FN("wnd::OnKeyUp",                   0x10060BF0, &wnd::OnKeyUp);
     RH_FN("wnd::OnChar",                    0x10060E20, &wnd::OnChar);
@@ -360,10 +360,10 @@ void InjectWndProcHooks() {
     RH_FN("wnd::InstallWndProc",            0x10061750, &wnd::InstallWndProc);
     RH_FN("wnd::SetupGameWindow",           0x10061780, &wnd::SetupGameWindow);
     RH_FN("wnd::GetScreenshotPath",         0x10061B00, &wnd::GetScreenshotPath);
-    RH_METHOD("CChat::Scroll",              0x10066C40, &CChat::Scroll);
-    RH_METHOD("CInput::GetRect",            0x10068CD0, &CInput::GetRect);
-    RH_METHOD("CInput::MsgProc",            0x10069060, &CInput::MsgProc);
-    RH_METHOD("CScoreboard::GetRect",       0x1006E220, &CScoreboard::GetRect);
-    RH_METHOD("CDialog::MsgProc",           0x1006ED80, &CDialog::MsgProc);
-    RH_METHOD("CDialog::Unk_1006EDA0",      0x1006EDA0, &CDialog::Unk_1006EDA0);
+    RH_METHOD("CChat::Scroll",              0x10066C40, &CChat::ScrollImpl);
+    RH_METHOD("CInput::GetRect",            0x10068CD0, &CInput::GetRectImpl);
+    RH_METHOD("CInput::MsgProc",            0x10069060, &CInput::MsgProcImpl);
+    RH_METHOD("CScoreboard::GetRect",       0x1006E220, &CScoreboard::GetRectImpl);
+    RH_METHOD("CDialog::MsgProc",           0x1006ED80, &CDialog::MsgProcImpl);
+    RH_METHOD("CDialog::Unk_1006EDA0",      0x1006EDA0, &CDialog::Unk_1006EDA0Impl);
 }

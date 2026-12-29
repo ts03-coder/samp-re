@@ -13,8 +13,8 @@
 
 namespace {
 // Player color table (stdcall): SetPlayerColor(id, rgba), GetPlayerColor(id) -> rgba.
-inline void     SetPlayerColor(uint16_t id, uint32_t color) { samp::Stdcall<void>(0x100A6AD0, static_cast<uint32_t>(id), color); }
-inline uint32_t GetPlayerColor(uint16_t id)                 { return samp::Stdcall<uint32_t>(0x100A6AF0, static_cast<uint32_t>(id)); }
+inline void     SetPlayerColor(uint16_t id, uint32_t color) { game::orig::SetPlayerColor(static_cast<uint32_t>(id), color); }
+inline uint32_t GetPlayerColor(uint16_t id)                 { return game::orig::GetPlayerColor(static_cast<uint32_t>(id)); }
 
 inline constexpr uint8_t PLAYER_STATE_ONFOOT = 0x11;
 inline constexpr uint8_t PLAYER_STATE_DRIVER = 0x13;
@@ -57,7 +57,7 @@ void CRemotePlayer::Destruct() {
 }
 
 // 0x10014120
-void CRemotePlayer::HideGlobalMarker(int show) {
+void CRemotePlayer::HideGlobalMarkerImpl(int show) {
     if (!show && m_hGlobalMarker) {
         samp::pGame()->DisableMarker(m_hGlobalMarker);
         m_hGlobalMarker = show;
@@ -66,7 +66,7 @@ void CRemotePlayer::HideGlobalMarker(int show) {
 }
 
 // 0x10014160: a marker for a player who isn't streamed in is only set if there is no ped. The color is the player ID.
-void CRemotePlayer::ShowGlobalMarker(short x, short y, short z) {
+void CRemotePlayer::ShowGlobalMarkerImpl(short x, short y, short z) {
     m_bShowGlobalMarker = 1;
     if (m_hGlobalMarker) {
         samp::pGame()->DisableMarker(m_hGlobalMarker);
@@ -88,7 +88,7 @@ int CRemotePlayer::IsSurfing() {
 
 // 0x10014260: puts a ped standing on a vehicle (wSurfID < 2000) or object (2000..3000) at that entity's position
 // plus vecSurfOffsets (each axis within ±100). The entity's speeds are read but never used.
-void CRemotePlayer::UpdateSurfing() {
+void CRemotePlayer::UpdateSurfingImpl() {
     if (m_byteUnk10A != PLAYER_STATE_ONFOOT) return;
     uint16_t id = m_onfootData.wSurfID;
     if (!id || id == 0xFFFF || id >= 3000) return;
@@ -120,7 +120,7 @@ void CRemotePlayer::UpdateSurfing() {
 }
 
 // 0x100144E0: takes the player out of the vehicle at once (places them where it is).
-void CRemotePlayer::ExitVehicleNow() {
+void CRemotePlayer::ExitVehicleNowImpl() {
     if (!m_pPed || !m_pPed->Unk_100AB5E0()) return;
     MATRIX4X4 m;
     m_pPed->GetMatrix(&m);
@@ -129,7 +129,7 @@ void CRemotePlayer::ExitVehicleNow() {
 }
 
 // 0x10015BB0: for a driver, the distance to the vehicle is used.
-double CRemotePlayer::GetDistanceFromCamera() {
+double CRemotePlayer::GetDistanceFromCameraImpl() {
     if (!m_pPed) return 10000.0f;
     CEntity* e = m_pPed;
     if (m_byteUnk10A == PLAYER_STATE_DRIVER && m_pVehicle) e = m_pVehicle;
@@ -137,13 +137,13 @@ double CRemotePlayer::GetDistanceFromCamera() {
 }
 
 // 0x10015BE0
-void CRemotePlayer::SetColor(uint32_t color) { SetPlayerColor(m_nID, color); }
+void CRemotePlayer::SetColorImpl(uint32_t color) { SetPlayerColor(m_nID, color); }
 
 // 0x10015C10: RGBA -> ARGB with an opaque alpha.
-uint32_t CRemotePlayer::GetColorAsARGB() { return (GetPlayerColor(m_nID) >> 8) | 0xFF000000; }
+uint32_t CRemotePlayer::GetColorAsARGBImpl() { return (GetPlayerColor(m_nID) >> 8) | 0xFF000000; }
 
 // 0x10015C30 — RPC EnterVehicle.
-void CRemotePlayer::PutInVehicle(uint16_t vehId, int seat) {
+void CRemotePlayer::PutInVehicleImpl(uint16_t vehId, int seat) {
     CVehiclePool* vp = samp::pNetGame()->m_pPools->m_pVehicle;
     CVehicle* veh = (vehId < MAX_VEHICLES && vp->m_bNotEmpty[vehId]) ? vp->m_pObject[vehId] : nullptr;
     if (!m_pPed || !veh || m_pPed->Unk_100AB5E0()) return;
@@ -154,7 +154,7 @@ void CRemotePlayer::PutInVehicle(uint16_t vehId, int seat) {
 }
 
 // 0x10015CC0 — RPC ExitVehicle.
-void CRemotePlayer::RemoveFromVehicle() {
+void CRemotePlayer::RemoveFromVehicleImpl() {
     if (!m_pPed || !m_pPed->Unk_100AB5E0()) return;
     m_pPed->SetKeys(0, 0, 0);
     m_pPed->RemoveFromVehicle();
@@ -181,7 +181,7 @@ int CRemotePlayer::GetUnk1D1() {
 }
 
 // 0x10016E70: after an exception in Process the ped is deleted and the player leaves the world.
-void CRemotePlayer::ResetAfterException() {
+void CRemotePlayer::ResetAfterExceptionImpl() {
     if (m_pPed) {
         Unk_10015A50();
         samp::pGame()->RemovePlayer(m_pPed);
@@ -192,7 +192,7 @@ void CRemotePlayer::ResetAfterException() {
 }
 
 // 0x10016EB0 — RPC WorldPlayerDeath.
-void CRemotePlayer::HandleDeath() {
+void CRemotePlayer::HandleDeathImpl() {
     if (m_pPed) {
         m_pPed->SetKeys(0, 0, 0);
         m_pPed->Unk_100AF740();
@@ -202,7 +202,7 @@ void CRemotePlayer::HandleDeath() {
 }
 
 // 0x10016F60 — RPC Chat.
-void CRemotePlayer::AddChatMessage(const char* text) {
+void CRemotePlayer::AddChatMessageImpl(const char* text) {
     uint16_t id = m_nID;
     const char* name = samp::pNetGame()->m_pPools->m_pPlayer->GetPlayerName(id);
     uint32_t color = (GetPlayerColor(id) >> 8) | 0xFF000000;
@@ -210,7 +210,7 @@ void CRemotePlayer::AddChatMessage(const char* text) {
 }
 
 // 0x10016F00: nick, ours or a remote player's (id <= 1004).
-const char* CPlayerPool::GetPlayerName(uint16_t id) {
+const char* CPlayerPool::GetPlayerNameImpl(uint16_t id) {
     if (id == m_localPlayerId) return m_localPlayerName.c_str();
     if (id > MAX_PLAYERS || !m_pObject[id]) return nullptr;
     return m_pObject[id]->m_szNick.c_str();
@@ -278,11 +278,11 @@ void CRemotePlayer::ResetAllSyncAttributes() {
     }
     m_bShowGlobalMarker = 0;
     if (CNetGame* ng = samp::pNetGame())
-        m_nLastTimestamp = samp::Thiscall<int>(0x10008570, ng);   // CNetGame::GetTime → RakNet::GetTime
+        m_nLastTimestamp = ng->GetTime();
 }
 
 // 0x10016A90: RPC WorldPlayerAdd. team is unused.
-int CRemotePlayer::Spawn(uint8_t, int skin, int, VECTOR* pos, float rot, uint32_t color, uint8_t fightStyle) {
+int CRemotePlayer::SpawnImpl(uint8_t, int skin, int, VECTOR* pos, float rot, uint32_t color, uint8_t fightStyle) {
     if (!samp::pGame()->Unk_100A0220()) return 0;
     if (m_pPed) {
         samp::pGame()->RemovePlayer(m_pPed);
@@ -707,7 +707,7 @@ void CRemotePlayer::UpdateTrainDriving(MATRIX4X4* m, VECTOR* speed, float trainS
     double dx = m->pos.X < cur.pos.X ? static_cast<double>(cur.pos.X) - m->pos.X : static_cast<double>(m->pos.X) - cur.pos.X;
     double dy = m->pos.Y < cur.pos.Y ? static_cast<double>(cur.pos.Y) - m->pos.Y : static_cast<double>(m->pos.Y) - cur.pos.Y;
     if (dy > 10.0f || dx > 10.0f)
-        samp::Thiscall<void>(0x1009E930, m_pVehicle, m->pos.X, m->pos.Y, m->pos.Z);   // CEntity::Teleport
+        m_pVehicle->Teleport(m->pos.X, m->pos.Y, m->pos.Z);
     VECTOR v;
     m_pVehicle->GetMoveSpeedVector(&v);
     v = *speed;
@@ -716,7 +716,7 @@ void CRemotePlayer::UpdateTrainDriving(MATRIX4X4* m, VECTOR* speed, float trainS
 }
 
 // 0x10016110: every frame: applies the last packet, then updates the ped's state.
-void CRemotePlayer::Process() {
+void CRemotePlayer::ProcessImpl() {
     if (!m_pPed) return;
     if (!m_byteUnk10A) {
         ResetAllSyncAttributes();
@@ -875,24 +875,24 @@ void CRemotePlayer::Process() {
 void InjectRemotePlayerHooks() {
     RH_METHOD("CRemotePlayer::CRemotePlayer",         0x10016040, &CRemotePlayer::Construct);
     RH_METHOD("CRemotePlayer::~CRemotePlayer",        0x100160C0, &CRemotePlayer::Destruct);
-    RH_METHOD("CRemotePlayer::HideGlobalMarker",      0x10014120, &CRemotePlayer::HideGlobalMarker);
-    RH_METHOD("CRemotePlayer::ShowGlobalMarker",      0x10014160, &CRemotePlayer::ShowGlobalMarker);
+    RH_METHOD("CRemotePlayer::HideGlobalMarker",      0x10014120, &CRemotePlayer::HideGlobalMarkerImpl);
+    RH_METHOD("CRemotePlayer::ShowGlobalMarker",      0x10014160, &CRemotePlayer::ShowGlobalMarkerImpl);
     RH_METHOD("CRemotePlayer::IsSurfing",             0x10014200, &CRemotePlayer::IsSurfing);
-    RH_METHOD("CRemotePlayer::UpdateSurfing",         0x10014260, &CRemotePlayer::UpdateSurfing);
-    RH_METHOD("CRemotePlayer::ExitVehicleNow",        0x100144E0, &CRemotePlayer::ExitVehicleNow);
-    RH_METHOD("CRemotePlayer::GetDistanceFromCamera", 0x10015BB0, &CRemotePlayer::GetDistanceFromCamera);
-    RH_METHOD("CRemotePlayer::SetColor",              0x10015BE0, &CRemotePlayer::SetColor);
-    RH_METHOD("CRemotePlayer::GetColorAsARGB",        0x10015C10, &CRemotePlayer::GetColorAsARGB);
-    RH_METHOD("CRemotePlayer::PutInVehicle",          0x10015C30, &CRemotePlayer::PutInVehicle);
-    RH_METHOD("CRemotePlayer::RemoveFromVehicle",     0x10015CC0, &CRemotePlayer::RemoveFromVehicle);
+    RH_METHOD("CRemotePlayer::UpdateSurfing",         0x10014260, &CRemotePlayer::UpdateSurfingImpl);
+    RH_METHOD("CRemotePlayer::ExitVehicleNow",        0x100144E0, &CRemotePlayer::ExitVehicleNowImpl);
+    RH_METHOD("CRemotePlayer::GetDistanceFromCamera", 0x10015BB0, &CRemotePlayer::GetDistanceFromCameraImpl);
+    RH_METHOD("CRemotePlayer::SetColor",              0x10015BE0, &CRemotePlayer::SetColorImpl);
+    RH_METHOD("CRemotePlayer::GetColorAsARGB",        0x10015C10, &CRemotePlayer::GetColorAsARGBImpl);
+    RH_METHOD("CRemotePlayer::PutInVehicle",          0x10015C30, &CRemotePlayer::PutInVehicleImpl);
+    RH_METHOD("CRemotePlayer::RemoveFromVehicle",     0x10015CC0, &CRemotePlayer::RemoveFromVehicleImpl);
     RH_METHOD("CRemotePlayer::CheckCarJack",          0x10015CF0, &CRemotePlayer::CheckCarJack);
     RH_METHOD("CRemotePlayer::GetUnk1D1",             0x10015DB0, &CRemotePlayer::GetUnk1D1);
-    RH_METHOD("CRemotePlayer::ResetAfterException",   0x10016E70, &CRemotePlayer::ResetAfterException);
-    RH_METHOD("CRemotePlayer::HandleDeath",           0x10016EB0, &CRemotePlayer::HandleDeath);
-    RH_METHOD("CRemotePlayer::AddChatMessage",        0x10016F60, &CRemotePlayer::AddChatMessage);
-    RH_METHOD("CPlayerPool::GetPlayerName",           0x10016F00, &CPlayerPool::GetPlayerName);
+    RH_METHOD("CRemotePlayer::ResetAfterException",   0x10016E70, &CRemotePlayer::ResetAfterExceptionImpl);
+    RH_METHOD("CRemotePlayer::HandleDeath",           0x10016EB0, &CRemotePlayer::HandleDeathImpl);
+    RH_METHOD("CRemotePlayer::AddChatMessage",        0x10016F60, &CRemotePlayer::AddChatMessageImpl);
+    RH_METHOD("CPlayerPool::GetPlayerName",           0x10016F00, &CPlayerPool::GetPlayerNameImpl);
     RH_METHOD("CRemotePlayer::ResetAllSyncAttributes",0x10015A50, &CRemotePlayer::ResetAllSyncAttributes);
-    RH_METHOD("CRemotePlayer::Spawn",                 0x10016A90, &CRemotePlayer::Spawn);
+    RH_METHOD("CRemotePlayer::Spawn",                 0x10016A90, &CRemotePlayer::SpawnImpl);
     RH_METHOD("CRemotePlayer::StoreOnFootFullSyncData",   0x10016BB0, &CRemotePlayer::StoreOnFootFullSyncData);
     RH_METHOD("CRemotePlayer::StoreInCarFullSyncData",    0x10016C90, &CRemotePlayer::StoreInCarFullSyncData);
     RH_METHOD("CRemotePlayer::StorePassengerFullSyncData",0x10016D80, &CRemotePlayer::StorePassengerFullSyncData);
@@ -910,5 +910,5 @@ void InjectRemotePlayerHooks() {
     RH_METHOD("CRemotePlayer::UpdateInCarRotation",       0x10014F50, &CRemotePlayer::UpdateInCarRotation);
     RH_METHOD("CRemotePlayer::UpdateInCarTarget",         0x100150C0, &CRemotePlayer::UpdateInCarTarget);
     RH_METHOD("CRemotePlayer::UpdateTrainDriving",        0x10015130, &CRemotePlayer::UpdateTrainDriving);
-    RH_METHOD("CRemotePlayer::Process",                   0x10016110, &CRemotePlayer::Process);
+    RH_METHOD("CRemotePlayer::Process",                   0x10016110, &CRemotePlayer::ProcessImpl);
 }

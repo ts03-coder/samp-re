@@ -8,6 +8,7 @@
 #include "../core/OrigCrt.h"
 #include "BitStream.h"
 #include "StringCompressor.h"
+#include "HuffmanEncodingTree.h"
 
 using raknet::HuffmanEncodingTree;
 using raknet::MapNode;
@@ -24,17 +25,11 @@ int& TableReferenceCount() { return samp::Var<int>(0x10121920); }
 // HuffmanEncodingTree (HuffmanEncodingTree.cpp).
 HuffmanEncodingTree* NewHuffmanTree() {
     void* memory = samp::crt::New(kHuffmanTreeSize);
-    return memory ? samp::Thiscall<HuffmanEncodingTree*>(0x10026020, memory) : nullptr;
+    return memory ? static_cast<raknet::HuffmanEncodingTree*>(memory)->Construct() : nullptr;
 }
 void DeleteHuffmanTree(HuffmanEncodingTree* tree) {
-    samp::Thiscall<void>(0x10026860, tree);
+    tree->Destruct();
     samp::crt::Delete(tree);
-}
-void GenerateFromFrequencyTable(HuffmanEncodingTree* tree, const unsigned* table) {
-    samp::Thiscall<void>(0x10026880, tree, table);
-}
-int DecodeArray(HuffmanEncodingTree* tree, raknet::BitStream* input, unsigned sizeInBits, unsigned maxChars, char* output) {
-    return samp::Thiscall<int>(0x10026030, tree, input, sizeInBits, maxChars, output);
 }
 
 // The List<MapNode> array grows to 16, then doubles.
@@ -43,7 +38,7 @@ void GrowMapNodeList(MapNodeList* list) {
     else list->allocation_size *= 2;
     const unsigned count = list->allocation_size;
     auto* new_array = static_cast<MapNode*>(samp::crt::New(count * sizeof(MapNode)));
-    if (new_array) samp::Stdcall<void>(0x1002C6A0, new_array, sizeof(MapNode), count, samp::VA(0x100535F0));
+    if (new_array) samp::crt::VectorConstructorIterator(new_array, sizeof(MapNode), count, samp::VA(0x100535F0));
     memcpy(new_array, list->listArray, list->list_size * sizeof(MapNode));
     samp::crt::Delete(list->listArray);
     list->listArray = new_array;
@@ -232,13 +227,13 @@ void raknet::HuffmanTreeMap::Set(const int& key, HuffmanEncodingTree* const& dat
 
 // ---------------- StringCompressor ----------------
 // 0x10053F50
-void __cdecl raknet::StringCompressor::AddReference() {
+void __cdecl raknet::StringCompressor::AddReferenceImpl() {
     if (++CompressorReferenceCount() != 1) return;
     auto* memory = static_cast<raknet::StringCompressor*>(samp::crt::New(sizeof(raknet::StringCompressor)));
     CompressorInstance() = memory ? memory->Construct() : nullptr;
 }
 // 0x10053FE0
-void __cdecl raknet::StringCompressor::RemoveReference() {
+void __cdecl raknet::StringCompressor::RemoveReferenceImpl() {
     if (CompressorReferenceCount() <= 0) return;
     if (--CompressorReferenceCount() != 0) return;
     raknet::StringCompressor* instance = CompressorInstance();
@@ -249,7 +244,7 @@ void __cdecl raknet::StringCompressor::RemoveReference() {
     CompressorInstance() = nullptr;
 }
 // 0x100534F0
-raknet::StringCompressor* __cdecl raknet::StringCompressor::Instance() { return CompressorInstance(); }
+raknet::StringCompressor* __cdecl raknet::StringCompressor::InstanceImpl() { return CompressorInstance(); }
 // 0x10053D20: language 0 is a tree built from English letter frequencies (0x10101DD0).
 raknet::StringCompressor* raknet::StringCompressor::Construct() {
     raknet::HuffmanTreeMap& trees = huffmanEncodingTrees;
@@ -257,7 +252,7 @@ raknet::StringCompressor* raknet::StringCompressor::Construct() {
     const int zero = 0;
     raknet::DefaultMapKeyComparison(zero, zero);   // IMPLEMENT_DEFAULT_COMPARISON: only instantiates the function
     HuffmanEncodingTree* tree = NewHuffmanTree();
-    GenerateFromFrequencyTable(tree, &samp::Var<unsigned>(0x10101DD0));
+    tree->GenerateFromFrequencyTable(&samp::Var<unsigned>(0x10101DD0));
     trees.Set(0, tree);
     return this;
 }
@@ -271,7 +266,7 @@ void raknet::StringCompressor::Destruct() {
     trees.Destruct();
 }
 // 0x10053B90
-bool raknet::StringCompressor::DecodeString(char* output, int maxCharsToWrite, BitStream* input, int languageID) {
+bool raknet::StringCompressor::DecodeStringImpl(char* output, int maxCharsToWrite, BitStream* input, int languageID) {
     raknet::HuffmanTreeMap& trees = huffmanEncodingTrees;
     if (!trees.Has(languageID)) return false;
     HuffmanEncodingTree* tree = trees.Get(languageID);
@@ -279,7 +274,7 @@ bool raknet::StringCompressor::DecodeString(char* output, int maxCharsToWrite, B
     uint16_t stringBitLength;
     if (!input->ReadCompressed(reinterpret_cast<uint8_t*>(&stringBitLength), 16, true)) return false;
     if (input->GetNumberOfBitsUsed() - input->GetReadOffset() < stringBitLength) return false;
-    const int bytesInStream = DecodeArray(tree, input, stringBitLength, maxCharsToWrite, output);
+    const int bytesInStream = tree->DecodeArrayToBuffer(input, stringBitLength, maxCharsToWrite, reinterpret_cast<uint8_t*>(output));
     if (bytesInStream < maxCharsToWrite) output[bytesInStream] = 0;
     else output[maxCharsToWrite - 1] = 0;
     return true;
@@ -310,13 +305,13 @@ void raknet::StrAndBoolOrderedList::Clear() {
 
 // ---------------- StringTable ----------------
 // 0x10054620
-void __cdecl raknet::StringTable::AddReference() {
+void __cdecl raknet::StringTable::AddReferenceImpl() {
     if (++TableReferenceCount() != 1) return;
     auto* memory = static_cast<raknet::StringTable*>(samp::crt::New(sizeof(raknet::StringTable)));
     TableInstance() = memory ? memory->Construct() : nullptr;
 }
 // 0x10054680
-void __cdecl raknet::StringTable::RemoveReference() {
+void __cdecl raknet::StringTable::RemoveReferenceImpl() {
     if (TableReferenceCount() <= 0) return;
     if (--TableReferenceCount() != 0) return;
     raknet::StringTable* instance = TableInstance();
@@ -365,12 +360,12 @@ void InjectStringCompressorHooks() {
     RH_METHOD("Map<int,HuffmanEncodingTree>::Size", 0x10053990, &raknet::HuffmanTreeMap::Size);
     RH_METHOD("Map<int,HuffmanEncodingTree>::Clear", 0x100539A0, &raknet::HuffmanTreeMap::Clear);
     RH_METHOD("Map<int,HuffmanEncodingTree>::Set", 0x10053C80, &raknet::HuffmanTreeMap::Set);
-    RH_FN("StringCompressor::AddReference", 0x10053F50, &raknet::StringCompressor::AddReference);
-    RH_FN("StringCompressor::RemoveReference", 0x10053FE0, &raknet::StringCompressor::RemoveReference);
-    RH_FN("StringCompressor::Instance", 0x100534F0, &raknet::StringCompressor::Instance);
+    RH_FN("StringCompressor::AddReference", 0x10053F50, &raknet::StringCompressor::AddReferenceImpl);
+    RH_FN("StringCompressor::RemoveReference", 0x10053FE0, &raknet::StringCompressor::RemoveReferenceImpl);
+    RH_FN("StringCompressor::Instance", 0x100534F0, &raknet::StringCompressor::InstanceImpl);
     RH_METHOD("StringCompressor::StringCompressor", 0x10053D20, &raknet::StringCompressor::Construct);
     RH_METHOD("StringCompressor::~StringCompressor", 0x10053ED0, &raknet::StringCompressor::Destruct);
-    RH_METHOD("StringCompressor::DecodeString", 0x10053B90, &raknet::StringCompressor::DecodeString);
+    RH_METHOD("StringCompressor::DecodeString", 0x10053B90, &raknet::StringCompressor::DecodeStringImpl);
     RH_METHOD("List<StrAndBool>::List", 0x10054090, &raknet::StrAndBoolList::Construct);
     RH_METHOD("List<StrAndBool>::~List", 0x100540A0, &raknet::StrAndBoolList::Destruct);
     RH_METHOD("List<StrAndBool>::Clear", 0x10054200, &raknet::StrAndBoolList::Clear);
@@ -379,8 +374,8 @@ void InjectStringCompressorHooks() {
     RH_METHOD("OrderedList<char*,StrAndBool>::operator[]", 0x10054370, &raknet::StrAndBoolOrderedList::At);
     RH_METHOD("OrderedList<char*,StrAndBool>::Size", 0x10054380, &raknet::StrAndBoolOrderedList::Size);
     RH_METHOD("OrderedList<char*,StrAndBool>::Clear", 0x10054390, &raknet::StrAndBoolOrderedList::Clear);
-    RH_FN("StringTable::AddReference", 0x10054620, &raknet::StringTable::AddReference);
-    RH_FN("StringTable::RemoveReference", 0x10054680, &raknet::StringTable::RemoveReference);
+    RH_FN("StringTable::AddReference", 0x10054620, &raknet::StringTable::AddReferenceImpl);
+    RH_FN("StringTable::RemoveReference", 0x10054680, &raknet::StringTable::RemoveReferenceImpl);
     RH_METHOD("StringTable::StringTable", 0x10054590, &raknet::StringTable::Construct);
     RH_METHOD("StringTable::~StringTable", 0x100545A0, &raknet::StringTable::Destruct);
 }

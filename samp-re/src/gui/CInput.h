@@ -29,22 +29,29 @@ public:
     int      m_nHistoryCount;                         // +0x1AF4 [v]
     CMDPROC  m_defaultCommand;                        // +0x1AF8 [v] text without "/" (chat)
 
-    CInput*  Construct(void* device);                 // 0x10068C60
+    CInput* Construct(void* device) { return samp::Thiscall<CInput*>(0x10068C60, this, device); }
     void     Open();                                  // 0x10068D10
     void     Close();                                 // 0x10068E10
     void     AddToHistory(const char* text);          // 0x10068E60
     void     HistoryUp();                             // 0x10068EC0
     void     HistoryDown();                           // 0x10068F30
-    void     Unk_10068F80();                          // 0x10068F80
+    void Unk_10068F80() { samp::Thiscall<void>(0x10068F80, this); }
     CMDPROC  GetCommandHandler(const char* name);     // 0x10068FA0
     void     SetDefaultCommand(CMDPROC proc);         // 0x10068FF0
     void     AddCommand(const char* name, CMDPROC proc); // 0x10069000
     bool     Unk_100690A0();                          // 0x100690A0 [~] the input takes the keys
-    RECT*    GetRect(RECT* r);                        // 0x10068CD0 (WndProc.cpp)
-    int      MsgProc(UINT msg, WPARAM wp, LPARAM lp); // 0x10069060 (WndProc.cpp)
-    void     CreateEditBox(dxut::CDXUTDialog* dialog); // 0x100690D0
+    RECT* GetRect(RECT* r) { return samp::Thiscall<RECT*>(0x10068CD0, this, r); }
+    int MsgProc(UINT msg, WPARAM wp, LPARAM lp) { return samp::Thiscall<int>(0x10069060, this, msg, wp, lp); }
+    void CreateEditBox(dxut::CDXUTDialog* dialog) { samp::Thiscall<void>(0x100690D0, this, dialog); }
     void     SendServerCommand(const char* text);     // 0x10069190 RPC 50
     void     ProcessInput();                          // 0x10069260 (Enter in the input)
+
+    // Implementations of the methods above that are called through their original addresses.
+    CInput* ConstructImpl(void* device);
+    RECT* GetRectImpl(RECT* r);
+    void Unk_10068F80Impl();
+    int MsgProcImpl(UINT msg, WPARAM wp, LPARAM lp);
+    void CreateEditBoxImpl(dxut::CDXUTDialog* dialog);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CInput, m_commandNames, 0x24C);

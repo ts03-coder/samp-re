@@ -64,7 +64,7 @@ void CGangZonePool::Destruct() {
 }
 
 // 0x10002160. Doesn't check the range of id (same as in the original).
-void CGangZonePool::New(uint16_t id, float minX, float minY, float maxX, float maxY, uint32_t color) {
+void CGangZonePool::NewImpl(uint16_t id, float minX, float minY, float maxX, float maxY, uint32_t color) {
     if (m_pObject[id]) {
         samp::crt::Delete(m_pObject[id]);
         m_pObject[id] = nullptr;
@@ -83,17 +83,17 @@ void CGangZonePool::New(uint16_t id, float minX, float minY, float maxX, float m
 }
 
 // 0x100021E0
-void CGangZonePool::Flash(uint16_t id, uint32_t color) {
+void CGangZonePool::FlashImpl(uint16_t id, uint32_t color) {
     if (m_pObject[id]) m_pObject[id]->dwAltColor = color;
 }
 
 // 0x10002200
-void CGangZonePool::StopFlash(uint16_t id) {
+void CGangZonePool::StopFlashImpl(uint16_t id) {
     if (m_pObject[id]) m_pObject[id]->dwAltColor = m_pObject[id]->dwColor;
 }
 
 // 0x10002220
-void CGangZonePool::Delete(uint16_t id) {
+void CGangZonePool::DeleteImpl(uint16_t id) {
     if (m_pObject[id]) {
         samp::crt::Delete(m_pObject[id]);
         m_pObject[id] = nullptr;
@@ -102,7 +102,7 @@ void CGangZonePool::Delete(uint16_t id) {
 }
 
 // 0x10002250: called from the radar drawing hook. The flash flag is read again after every zone.
-void CGangZonePool::Draw() {
+void CGangZonePool::DrawImpl() {
     uint32_t now = GetTickCount();
     if (static_cast<int>(now - GangZoneFlashTick()) >= 500) {
         GangZoneFlashState() = ~GangZoneFlashState();
@@ -140,7 +140,7 @@ void CLabelPool::Destruct() {
 }
 
 // 0x100011C0. The old text is freed, but m_bNotEmpty isn't cleared until the end of the function.
-void CLabelPool::New(uint16_t id, char* text, uint32_t color, float x, float y, float z, float drawDist,
+void CLabelPool::NewImpl(uint16_t id, char* text, uint32_t color, float x, float y, float z, float drawDist,
                      uint8_t testLOS, uint16_t attachedPlayer, uint16_t attachedVehicle) {
     if (id >= MAX_TEXT_LABELS) return;
     TEXT_LABEL& l = m_labels[id];
@@ -150,7 +150,7 @@ void CLabelPool::New(uint16_t id, char* text, uint32_t color, float x, float y, 
     }
     l.pText = static_cast<char*>(samp::crt::Calloc(1, std::strlen(text) + 1));
     std::strcpy(l.pText, text);
-    if (std::strlen(l.pText) < 400) game::orig::Unk_100B5870(l.pText, 399);
+    if (std::strlen(l.pText) < 400) game::orig::InsertControlKeys(l.pText, 399);
     l.dwColor = (color << 24) | (color >> 8);   // RGBA → ARGB
     l.vecPos = {x, y, z};
     l.fDrawDistance = drawDist;
@@ -161,7 +161,7 @@ void CLabelPool::New(uint16_t id, char* text, uint32_t color, float x, float y, 
 }
 
 // 0x100012D0
-int CLabelPool::Delete(uint16_t id) {
+int CLabelPool::DeleteImpl(uint16_t id) {
     if (id >= MAX_TEXT_LABELS || !m_bNotEmpty[id]) return 0;
     TEXT_LABEL& l = m_labels[id];
     if (l.pText) samp::crt::Free(l.pText);
@@ -171,7 +171,7 @@ int CLabelPool::Delete(uint16_t id) {
 }
 
 // 0x10001340: draws the 3D text labels. A label is visible if distance <= draw distance (NaN isn't visible).
-void CLabelPool::Draw() {
+void CLabelPool::DrawImpl() {
     CPlayerPed* localPed = samp::pGame()->FindPlayerPed();
     if (!localPed || !samp::pNetGame()) return;
     NetGamePools* pools = samp::pNetGame()->m_pPools;
@@ -189,7 +189,7 @@ void CLabelPool::Draw() {
         if (playerId != 0xFFFF) {
             if (playerId >= 0x3EC || !players->m_bNotEmpty[playerId]) continue;
             // IsActive is called on the result of GetAt without a nullptr check (same as in the original)
-            if (!samp::Thiscall<int>(0x10001080, players->GetAt(playerId))) continue;
+            if (!players->GetAt(playerId)->IsActive()) continue;
             CPlayerPed* ped = players->GetAt(playerId)->m_pPed;
             if (!ped) continue;
             if (!(ped->GetDistanceFromCamera() <= l.fDrawDistance)) continue;
@@ -247,7 +247,7 @@ void CActorPool::UpdateLastIndex() {
 }
 
 // 0x100016E0
-int CActorPool::Delete(uint16_t id) {
+int CActorPool::DeleteImpl(uint16_t id) {
     if (id >= MAX_ACTORS || !m_bNotEmpty[id] || !m_pObject[id]) return 0;
     m_bNotEmpty[id] = 0;
     CActorPed* actor = m_pObject[id];
@@ -260,14 +260,14 @@ int CActorPool::Delete(uint16_t id) {
 }
 
 // 0x100018F0
-int CActorPool::New(ACTOR_ADD* data) {
+int CActorPool::NewImpl(ACTOR_ADD* data) {
     if (m_pObject[data->wActorID]) {
         samp::pChat()->AddInfoMessage("Warning: actor %u was not deleted", static_cast<unsigned>(data->wActorID));
         Delete(data->wActorID);
     }
     void* mem = samp::crt::New(CActorPed::kSize);
-    m_pObject[data->wActorID] = mem ? CActorPed::Construct(mem, data->iModel, data->vecPos.X, data->vecPos.Y,
-                                                           data->vecPos.Z, data->fRotation)
+    m_pObject[data->wActorID] = mem ? static_cast<CActorPed*>(mem)->Construct(data->iModel, data->vecPos.X, data->vecPos.Y,
+                                                              data->vecPos.Z, data->fRotation)
                                     : nullptr;
     CActorPed* actor = m_pObject[data->wActorID];
     if (!actor) return 0;
@@ -282,7 +282,7 @@ int CActorPool::New(ACTOR_ADD* data) {
 }
 
 // 0x100018A0. The upper 16 bits of eax in the original are left over from the counter; callers use ax.
-uint16_t CActorPool::FindIDFromGtaPtr(void* gtaPed) {
+uint16_t CActorPool::FindIDFromGtaPtrImpl(void* gtaPed) {
     int i = 0;
     for (; i <= m_nLastIndex; ++i)
         if (gtaPed == m_pGtaPed[i]) return static_cast<uint16_t>(i);
@@ -340,7 +340,7 @@ void CMenuPool::Destruct() {
 }
 
 // 0x10007B30
-CMenu* CMenuPool::New(uint8_t id, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction) {
+CMenu* CMenuPool::NewImpl(uint8_t id, char* title, float x, float y, uint32_t columns, float w1, float w2, void* interaction) {
     if (m_pObject[id]) {
         samp::crt::Delete(m_pObject[id]);
         m_pObject[id] = nullptr;
@@ -348,7 +348,7 @@ CMenu* CMenuPool::New(uint8_t id, char* title, float x, float y, uint32_t column
     m_bNotEmpty[id] = 0;
     void* mem = samp::crt::New(CMenu::kSize);
     if (!mem) return nullptr;
-    CMenu* menu = CMenu::Construct(mem, title, x, y, columns, w1, w2, interaction);
+    CMenu* menu = static_cast<CMenu*>(mem)->Construct(title, x, y, columns, w1, w2, interaction);
     if (!menu) return nullptr;
     m_bNotEmpty[id] = 1;
     m_pObject[id] = menu;
@@ -356,7 +356,7 @@ CMenu* CMenuPool::New(uint8_t id, char* title, float x, float y, uint32_t column
 }
 
 // 0x10007C00. Doesn't check the range of id.
-int CMenuPool::Delete(uint8_t id) {
+int CMenuPool::DeleteImpl(uint8_t id) {
     if (!m_bNotEmpty[id] || !m_pObject[id]) return 0;
     CMenu* menu = m_pObject[id];
     m_bNotEmpty[id] = 0;
@@ -366,7 +366,7 @@ int CMenuPool::Delete(uint8_t id) {
 }
 
 // 0x10007C50
-void CMenuPool::ShowMenu(uint8_t id) {
+void CMenuPool::ShowMenuImpl(uint8_t id) {
     if (id >= MAX_MENUS || !m_bNotEmpty[id] || !m_pObject[id]) return;
     if (m_nCurrent != 0x80) m_pObject[m_nCurrent]->Hide();
     m_pObject[id]->Show();
@@ -375,7 +375,7 @@ void CMenuPool::ShowMenu(uint8_t id) {
 }
 
 // 0x10007CB0
-void CMenuPool::HideMenu(uint8_t id) {
+void CMenuPool::HideMenuImpl(uint8_t id) {
     if (id >= MAX_MENUS || m_nCurrent == 0x80 || !m_bNotEmpty[id] || !m_pObject[id]) return;
     m_pObject[id]->Hide();
     m_nCurrent = 0x80;
@@ -383,7 +383,7 @@ void CMenuPool::HideMenu(uint8_t id) {
 
 // 0x10007CF0: text for a GXT key that GTA asks for while drawing a menu.
 // "HED" is the title, "RW1"/"RW2" are column headers, "000".."111" are rows.
-char* CMenuPool::GetTextPointer(const char* gxtKey) {
+char* CMenuPool::GetTextPointerImpl(const char* gxtKey) {
     if (m_nCurrent == 0x80) return nullptr;
     CMenu* menu = m_pObject[m_nCurrent];
     if (!menu) return nullptr;
@@ -398,7 +398,7 @@ char* CMenuPool::GetTextPointer(const char* gxtKey) {
 }
 
 // 0x10007E90: picking a row (key +0x20) or leaving (+0x1E). Reacts to the moment the key goes down.
-void CMenuPool::Process() {
+void CMenuPool::ProcessImpl() {
     if (m_nCurrent == 0x80) return;
     CPadGta* pad = game::orig::GetPadState();
     raknet::RakClientInterface* rak = Rak();
@@ -445,7 +445,7 @@ void CPickupPool::Destruct() {
 }
 
 // 0x10012F20. If the slot is taken, the old pickup is deleted, but the counter still goes up.
-void CPickupPool::New(PICKUP* pickup, int id) {
+void CPickupPool::NewImpl(PICKUP* pickup, int id) {
     if (m_nCount >= MAX_PICKUPS || id < 0 || id >= MAX_PICKUPS) return;
     if (m_hPickup[id]) game::orig::ScriptCommand(kCmd_DestroyPickup, m_hPickup[id]);
     m_pickups[id] = *pickup;
@@ -457,7 +457,7 @@ void CPickupPool::New(PICKUP* pickup, int id) {
 }
 
 // 0x10012FD0
-void CPickupPool::Delete(int id) {
+void CPickupPool::DeleteImpl(int id) {
     if (m_nCount <= 0 || id < 0 || id >= MAX_PICKUPS || !m_hPickup[id]) return;
     game::orig::ScriptCommand(kCmd_DestroyPickup, m_hPickup[id]);
     m_hPickup[id] = 0;
@@ -467,7 +467,7 @@ void CPickupPool::Delete(int id) {
 }
 
 // 0x10013030: removes a weapon dropped by a player. m_nGtaId isn't reset (same as in the original).
-void CPickupPool::DeleteDroppedWeapons(uint16_t fromPlayer) {
+void CPickupPool::DeleteDroppedWeaponsImpl(uint16_t fromPlayer) {
     for (int i = 0; i < MAX_PICKUPS; ++i) {
         if (m_hPickup[i] && m_droppedWeapon[i].bDroppedWeapon && m_droppedWeapon[i].wFromPlayer == fromPlayer) {
             game::orig::ScriptCommand(kCmd_DestroyPickup, m_hPickup[i]);
@@ -486,7 +486,7 @@ int CPickupPool::GetIdFromGtaId(int gtaId) {
 }
 
 // 0x100130F0: GTA says a pickup was picked up (called from a game hook).
-void CPickupPool::PickedUp(int gtaId) {
+void CPickupPool::PickedUpImpl(int gtaId) {
     int id = GetIdFromGtaId(gtaId);
     if (id == -1 || !m_hPickup[id] || m_nTimer[id] || m_droppedWeapon[id].bDroppedWeapon) return;
     BitStream bs;
@@ -496,7 +496,7 @@ void CPickupPool::PickedUp(int gtaId) {
 }
 
 // 0x100131D0: normal pickups count down their timer; dropped weapons and type 14 are checked with opcode 0x0214.
-void CPickupPool::Process() {
+void CPickupPool::ProcessImpl() {
     for (int i = 0; i < MAX_PICKUPS; ++i) {
         if (!m_hPickup[i]) continue;
         if (!m_droppedWeapon[i].bDroppedWeapon && m_pickups[i].iType != 14) {
@@ -553,7 +553,7 @@ int CObjectPool::GetCount() {
 }
 
 // 0x10012500. The limit is 1001, not 1000 (same as in the original).
-int CObjectPool::Delete(uint16_t id) {
+int CObjectPool::DeleteImpl(uint16_t id) {
     if (id >= 0x3E9 || !m_bNotEmpty[id] || !m_pObject[id]) return 0;
     CCamera* cam = samp::pGame()->m_pCamera;
     if (cam->m_pAttachedTo == m_pObject[id]) cam->AttachToEntity(nullptr);
@@ -569,7 +569,7 @@ int CObjectPool::Delete(uint16_t id) {
 }
 
 // 0x10012580. A negative model is a custom one (CDownloader); if it isn't ready, 18631 is used.
-int CObjectPool::New(uint16_t id, int model, VECTOR pos, VECTOR rot, float drawDist) {
+int CObjectPool::NewImpl(uint16_t id, int model, VECTOR pos, VECTOR rot, float drawDist) {
     if (m_pObject[id]) Delete(id);
     uint8_t a = 0, b = 0;
     CDownloader* dl = samp::pDownloader();
@@ -593,7 +593,7 @@ CObject* CObjectPool::GetAt(uint16_t id) {
 }
 
 // 0x10012680. The search starts at ID 1 (same as in the original).
-CObject* CObjectPool::GetObjectFromGtaPtr(void* gtaEntity) {
+CObject* CObjectPool::GetObjectFromGtaPtrImpl(void* gtaEntity) {
     for (int i = 1; i <= m_nLastIndex; ++i)
         if (m_pObject[i] && gtaEntity == m_pObject[i]->m_pGtaEntity) return m_pObject[i];
     return nullptr;
@@ -635,13 +635,13 @@ void CObjectPool::Unk_10012800() {
 }
 
 // 0x10012840: visible objects that aren't transparent, in any order.
-void CObjectPool::RenderUnsorted() {
+void CObjectPool::RenderUnsortedImpl() {
     for (int i = 0; i <= m_nLastIndex; ++i)
         if (m_bNotEmpty[i] && m_pObject[i]->m_bVisible && !m_pObject[i]->m_bTransparent) m_pObject[i]->Render();
 }
 
 // 0x10012880: visible transparent objects, drawn from far to near (bubble sort).
-void CObjectPool::RenderSorted() {
+void CObjectPool::RenderSortedImpl() {
     float dist[MAX_OBJECTS] = {};
     CObject* list[MAX_OBJECTS] = {};
     int count = 0;
@@ -690,7 +690,7 @@ uint16_t CObjectPool::FindAlongRay(float maxDist, VECTOR* from, VECTOR* to) {
     for (int i = 0; i <= m_nLastIndex; ++i) {
         if (!m_bNotEmpty[i]) continue;
         CObject* obj = m_pObject[i];
-        float d = static_cast<float>(samp::Thiscall<double>(0x1009EBA0, obj, from->X, from->Y, from->Z));
+        float d = static_cast<float>(obj->GetDistanceFromPoint(from->X, from->Y, from->Z));
         if (!obj || !obj->Unk_100A7540() || obj->GetModelIndex() == 19300) continue;
         if (!(d < maxDist)) continue;
         CColModelGta* col = game::orig::GetModelColInfo(obj->GetModelIndex());
@@ -738,11 +738,11 @@ void CTextDrawPool::Destruct() {
 }
 
 // 0x1001E1C0
-CTextDraw* CTextDrawPool::New(uint16_t id, void* transmit, char* text) {
+CTextDraw* CTextDrawPool::NewImpl(uint16_t id, TEXTDRAW_TRANSMIT* transmit, char* text) {
     if (m_pObject[id]) Delete(id);
     void* mem = samp::crt::New(CTextDraw::kSize);
     if (!mem) return nullptr;
-    CTextDraw* td = CTextDraw::Construct(mem, transmit, text);
+    CTextDraw* td = static_cast<CTextDraw*>(mem)->Construct(transmit, text);
     if (!td) return nullptr;
     m_pObject[id] = td;
     m_bNotEmpty[id] = 1;
@@ -750,7 +750,7 @@ CTextDraw* CTextDrawPool::New(uint16_t id, void* transmit, char* text) {
 }
 
 // 0x1001E0A0. Doesn't check the range of id.
-void CTextDrawPool::Delete(uint16_t id) {
+void CTextDrawPool::DeleteImpl(uint16_t id) {
     if (CTextDraw* td = m_pObject[id]) {
         td->Destruct();
         samp::crt::Delete(td);
@@ -760,7 +760,7 @@ void CTextDrawPool::Delete(uint16_t id) {
 }
 
 // 0x1001E0E0: not drawn while the scoreboard is open (CScoreboard+0 != 0).
-void CTextDrawPool::Draw() {
+void CTextDrawPool::DrawImpl() {
     CScoreboard* sb = samp::pScoreboard();
     if (sb && *reinterpret_cast<int*>(sb)) return;
     for (int i = 0; i < MAX_TEXT_DRAWS; ++i)
@@ -784,67 +784,67 @@ void CTextDrawPool::Unk_1001E150() {
 void InjectSimplePoolHooks() {
     RH_METHOD("CGangZonePool::CGangZonePool",  0x10002100, &CGangZonePool::Construct);
     RH_METHOD("CGangZonePool::~CGangZonePool", 0x10002130, &CGangZonePool::Destruct);
-    RH_METHOD("CGangZonePool::New",            0x10002160, &CGangZonePool::New);
-    RH_METHOD("CGangZonePool::Flash",          0x100021E0, &CGangZonePool::Flash);
-    RH_METHOD("CGangZonePool::StopFlash",      0x10002200, &CGangZonePool::StopFlash);
-    RH_METHOD("CGangZonePool::Delete",         0x10002220, &CGangZonePool::Delete);
-    RH_METHOD("CGangZonePool::Draw",           0x10002250, &CGangZonePool::Draw);
+    RH_METHOD("CGangZonePool::New",            0x10002160, &CGangZonePool::NewImpl);
+    RH_METHOD("CGangZonePool::Flash",          0x100021E0, &CGangZonePool::FlashImpl);
+    RH_METHOD("CGangZonePool::StopFlash",      0x10002200, &CGangZonePool::StopFlashImpl);
+    RH_METHOD("CGangZonePool::Delete",         0x10002220, &CGangZonePool::DeleteImpl);
+    RH_METHOD("CGangZonePool::Draw",           0x10002250, &CGangZonePool::DrawImpl);
 
     RH_METHOD("CLabelPool::CLabelPool",        0x10001180, &CLabelPool::Construct);
     RH_METHOD("CLabelPool::~CLabelPool",       0x100015D0, &CLabelPool::Destruct);
-    RH_METHOD("CLabelPool::New",               0x100011C0, &CLabelPool::New);
-    RH_METHOD("CLabelPool::Delete",            0x100012D0, &CLabelPool::Delete);
-    RH_METHOD("CLabelPool::Draw",              0x10001340, &CLabelPool::Draw);
+    RH_METHOD("CLabelPool::New",               0x100011C0, &CLabelPool::NewImpl);
+    RH_METHOD("CLabelPool::Delete",            0x100012D0, &CLabelPool::DeleteImpl);
+    RH_METHOD("CLabelPool::Draw",              0x10001340, &CLabelPool::DrawImpl);
 
     RH_METHOD("CActorPool::CActorPool",        0x100016B0, &CActorPool::Construct);
     RH_METHOD("CActorPool::~CActorPool",       0x100018D0, &CActorPool::Destruct);
     RH_METHOD("CActorPool::UpdateLastIndex",   0x10001650, &CActorPool::UpdateLastIndex);
-    RH_METHOD("CActorPool::Delete",            0x100016E0, &CActorPool::Delete);
-    RH_METHOD("CActorPool::New",               0x100018F0, &CActorPool::New);
-    RH_METHOD("CActorPool::FindIDFromGtaPtr",  0x100018A0, &CActorPool::FindIDFromGtaPtr);
+    RH_METHOD("CActorPool::Delete",            0x100016E0, &CActorPool::DeleteImpl);
+    RH_METHOD("CActorPool::New",               0x100018F0, &CActorPool::NewImpl);
+    RH_METHOD("CActorPool::FindIDFromGtaPtr",  0x100018A0, &CActorPool::FindIDFromGtaPtrImpl);
     RH_METHOD("CActorPool::FindAlongRay",      0x10001760, &CActorPool::FindAlongRay);
 
     RH_METHOD("CMenuPool::CMenuPool",          0x10007AE0, &CMenuPool::Construct);
     RH_METHOD("CMenuPool::~CMenuPool",         0x10007E50, &CMenuPool::Destruct);
-    RH_METHOD("CMenuPool::New",                0x10007B30, &CMenuPool::New);
-    RH_METHOD("CMenuPool::Delete",             0x10007C00, &CMenuPool::Delete);
-    RH_METHOD("CMenuPool::ShowMenu",           0x10007C50, &CMenuPool::ShowMenu);
-    RH_METHOD("CMenuPool::HideMenu",           0x10007CB0, &CMenuPool::HideMenu);
-    RH_METHOD("CMenuPool::GetTextPointer",     0x10007CF0, &CMenuPool::GetTextPointer);
-    RH_METHOD("CMenuPool::Process",            0x10007E90, &CMenuPool::Process);
+    RH_METHOD("CMenuPool::New",                0x10007B30, &CMenuPool::NewImpl);
+    RH_METHOD("CMenuPool::Delete",             0x10007C00, &CMenuPool::DeleteImpl);
+    RH_METHOD("CMenuPool::ShowMenu",           0x10007C50, &CMenuPool::ShowMenuImpl);
+    RH_METHOD("CMenuPool::HideMenu",           0x10007CB0, &CMenuPool::HideMenuImpl);
+    RH_METHOD("CMenuPool::GetTextPointer",     0x10007CF0, &CMenuPool::GetTextPointerImpl);
+    RH_METHOD("CMenuPool::Process",            0x10007E90, &CMenuPool::ProcessImpl);
 
     RH_METHOD("CPickupPool::CPickupPool",      0x10008130, &CPickupPool::Construct);
     RH_METHOD("CPickupPool::~CPickupPool",     0x100130C0, &CPickupPool::Destruct);
-    RH_METHOD("CPickupPool::New",              0x10012F20, &CPickupPool::New);
-    RH_METHOD("CPickupPool::Delete",           0x10012FD0, &CPickupPool::Delete);
-    RH_METHOD("CPickupPool::DeleteDroppedWeapons", 0x10013030, &CPickupPool::DeleteDroppedWeapons);
+    RH_METHOD("CPickupPool::New",              0x10012F20, &CPickupPool::NewImpl);
+    RH_METHOD("CPickupPool::Delete",           0x10012FD0, &CPickupPool::DeleteImpl);
+    RH_METHOD("CPickupPool::DeleteDroppedWeapons", 0x10013030, &CPickupPool::DeleteDroppedWeaponsImpl);
     RH_METHOD("CPickupPool::GetIdFromGtaId",   0x10013090, &CPickupPool::GetIdFromGtaId);
-    RH_METHOD("CPickupPool::PickedUp",         0x100130F0, &CPickupPool::PickedUp);
-    RH_METHOD("CPickupPool::Process",          0x100131D0, &CPickupPool::Process);
+    RH_METHOD("CPickupPool::PickedUp",         0x100130F0, &CPickupPool::PickedUpImpl);
+    RH_METHOD("CPickupPool::Process",          0x100131D0, &CPickupPool::ProcessImpl);
 
     RH_METHOD("CObjectPool::CObjectPool",      0x100124B0, &CObjectPool::Construct);
     RH_METHOD("CObjectPool::~CObjectPool",     0x10012E10, &CObjectPool::Destruct);
     RH_METHOD("CObjectPool::UpdateLastIndex",  0x10012450, &CObjectPool::UpdateLastIndex);
     RH_METHOD("CObjectPool::GetCount",         0x100124E0, &CObjectPool::GetCount);
-    RH_METHOD("CObjectPool::Delete",           0x10012500, &CObjectPool::Delete);
-    RH_METHOD("CObjectPool::New",              0x10012580, &CObjectPool::New);
-    RH_METHOD("CObjectPool::GetObjectFromGtaPtr", 0x10012680, &CObjectPool::GetObjectFromGtaPtr);
+    RH_METHOD("CObjectPool::Delete",           0x10012500, &CObjectPool::DeleteImpl);
+    RH_METHOD("CObjectPool::New",              0x10012580, &CObjectPool::NewImpl);
+    RH_METHOD("CObjectPool::GetObjectFromGtaPtr", 0x10012680, &CObjectPool::GetObjectFromGtaPtrImpl);
     RH_METHOD("CObjectPool::GetAt",            0x10002DC0, &CObjectPool::GetAt);
     RH_METHOD("CObjectPool::FindIDFromGtaPtr", 0x100126C0, &CObjectPool::FindIDFromGtaPtr);
     RH_METHOD("CObjectPool::Process",          0x10012700, &CObjectPool::Process);
     RH_METHOD("CObjectPool::Unk_10012780",     0x10012780, &CObjectPool::Unk_10012780);
     RH_METHOD("CObjectPool::Unk_100127C0",     0x100127C0, &CObjectPool::Unk_100127C0);
     RH_METHOD("CObjectPool::Unk_10012800",     0x10012800, &CObjectPool::Unk_10012800);
-    RH_METHOD("CObjectPool::RenderUnsorted",   0x10012840, &CObjectPool::RenderUnsorted);
-    RH_METHOD("CObjectPool::RenderSorted",     0x10012880, &CObjectPool::RenderSorted);
+    RH_METHOD("CObjectPool::RenderUnsorted",   0x10012840, &CObjectPool::RenderUnsortedImpl);
+    RH_METHOD("CObjectPool::RenderSorted",     0x10012880, &CObjectPool::RenderSortedImpl);
     RH_METHOD("CObjectPool::IsLineBlocked",    0x10012A90, &CObjectPool::IsLineBlocked);
     RH_METHOD("CObjectPool::FindAlongRay",     0x10012B20, &CObjectPool::FindAlongRay);
 
     RH_METHOD("CTextDrawPool::CTextDrawPool",  0x1001E050, &CTextDrawPool::Construct);
     RH_METHOD("CTextDrawPool::~CTextDrawPool", 0x1001E180, &CTextDrawPool::Destruct);
-    RH_METHOD("CTextDrawPool::New",            0x1001E1C0, &CTextDrawPool::New);
-    RH_METHOD("CTextDrawPool::Delete",         0x1001E0A0, &CTextDrawPool::Delete);
-    RH_METHOD("CTextDrawPool::Draw",           0x1001E0E0, &CTextDrawPool::Draw);
+    RH_METHOD("CTextDrawPool::New",            0x1001E1C0, &CTextDrawPool::NewImpl);
+    RH_METHOD("CTextDrawPool::Delete",         0x1001E0A0, &CTextDrawPool::DeleteImpl);
+    RH_METHOD("CTextDrawPool::Draw",           0x1001E0E0, &CTextDrawPool::DrawImpl);
     RH_METHOD("CTextDrawPool::Unk_1001E120",   0x1001E120, &CTextDrawPool::Unk_1001E120);
     RH_METHOD("CTextDrawPool::Unk_1001E150",   0x1001E150, &CTextDrawPool::Unk_1001E150);
 }

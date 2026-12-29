@@ -13,7 +13,7 @@ bool IsEnabled(dxut::CDXUTControl* c) { return VCall<bool, 0x3C>(c); }
 void FocusIn(dxut::CDXUTControl* c) { VCall<void, 0x20>(c); }
 void FocusOut(dxut::CDXUTControl* c) { VCall<void, 0x24>(c); }
 void VUpdateRects(dxut::CDXUTControl* c) { VCall<void, 0x4C>(c); }
-bool KeyboardFlag() { return samp::Cdecl<bool>(0x1007D370); }   // DXUTState +0x232
+bool KeyboardFlag() { return dxut::DXUTGetKeyboardFlag(); }   // DXUTState +0x232
 
 void Place(dxut::CDXUTControl* c, int x, int y, int width, int height) {
     c->m_x = x;
@@ -27,7 +27,7 @@ void Place(dxut::CDXUTControl* c, int x, int y, int width, int height) {
 
 // ---- creation ----
 
-dxut::CDXUTDialog* dxut::CDXUTDialog::Construct() {
+dxut::CDXUTDialog* dxut::CDXUTDialog::ConstructImpl() {
     m_Textures = {};
     m_Fonts = {};
     m_Controls = {};
@@ -53,7 +53,7 @@ dxut::CDXUTDialog* dxut::CDXUTDialog::Construct() {
     return this;
 }
 
-void dxut::CDXUTDialog::Destruct() {
+void dxut::CDXUTDialog::DestructImpl() {
     RemoveAllControls();
     m_Fonts.SetSize(0);
     m_Textures.SetSize(0);
@@ -67,7 +67,7 @@ void dxut::CDXUTDialog::Destruct() {
     m_Textures.SetSize(0);
 }
 
-void dxut::CDXUTDialog::Init(CDXUTDialogResourceManager* manager) {
+void dxut::CDXUTDialog::InitImpl(CDXUTDialogResourceManager* manager) {
     m_pManager = manager;
     InitDefaultElements();
 }
@@ -101,13 +101,14 @@ long dxut::CDXUTDialog::InitControl(CDXUTControl* control) {
     return S_OK;
 }
 
-long dxut::CDXUTDialog::AddControl(CDXUTControl* control) {
+long dxut::CDXUTDialog::AddControlImpl(CDXUTControl* control) {
     if (const long hr = InitControl(control); hr < 0) return hr;
     const long hr = m_Controls.Add(control);
     return hr < 0 ? hr : S_OK;
 }
 
-long dxut::CDXUTDialog::AddButton(int id, const char* text, int x, int y, int width, int height, unsigned hotkey, bool isDefault, CDXUTButton** out) {
+long dxut::CDXUTDialog::AddButtonImpl(int id, const char* text, int x, int y, int width, int height, unsigned hotkey,
+                                      bool isDefault, CDXUTButton** out) {
     auto* button = static_cast<CDXUTButton*>(samp::crt::New(sizeof(CDXUTButton)));
     if (button) button = button->CDXUTButton::Construct(this);
     if (out) *out = button;
@@ -121,7 +122,7 @@ long dxut::CDXUTDialog::AddButton(int id, const char* text, int x, int y, int wi
     return S_OK;
 }
 
-long dxut::CDXUTDialog::AddSlider(int id, int x, int y, int width, int height, int min, int max, int value, bool isDefault, CDXUTSlider** out) {
+long dxut::CDXUTDialog::AddSliderImpl(int id, int x, int y, int width, int height, int min, int max, int value, bool isDefault, CDXUTSlider** out) {
     auto* slider = static_cast<CDXUTSlider*>(samp::crt::New(sizeof(CDXUTSlider)));
     if (slider) slider = slider->CDXUTSlider::Construct(this);
     if (out) *out = slider;
@@ -135,16 +136,16 @@ long dxut::CDXUTDialog::AddSlider(int id, int x, int y, int width, int height, i
     return S_OK;
 }
 
-long dxut::CDXUTDialog::AddEditBox(int id, const char* text, int x, int y, int width, int height, bool isDefault, CDXUTControl** out) {
-    auto* edit = static_cast<CDXUTControl*>(samp::crt::New(0x194));   // CDXUTIMEEditBox
-    if (edit) edit = samp::Thiscall<CDXUTControl*>(0x1008F1E0, edit, this);
+long dxut::CDXUTDialog::AddEditBoxImpl(int id, const char* text, int x, int y, int width, int height, bool isDefault, CDXUTEditBox** out) {
+    auto* edit = static_cast<CDXUTIMEEditBox*>(samp::crt::New(sizeof(CDXUTIMEEditBox)));
+    if (edit) edit = edit->Construct(this);
     if (out) *out = edit;
     if (!edit) return E_OUTOFMEMORY;
     if (const long hr = AddControl(edit); hr < 0) return hr;
     edit->m_ID = id;
     Place(edit, x, y, width, height);
     edit->m_bIsDefault = isDefault;
-    if (text) samp::Thiscall<void>(0x10084E70, edit, text, 0);   // CDXUTEditBox::SetText
+    if (text) edit->SetText(text, false);
     return S_OK;
 }
 
@@ -156,7 +157,7 @@ dxut::CDXUTControl* dxut::CDXUTDialog::GetControl(int id) {
     return nullptr;
 }
 
-dxut::CDXUTControl* dxut::CDXUTDialog::GetControlOfType(int id, int type) {
+dxut::CDXUTControl* dxut::CDXUTDialog::GetControlOfTypeImpl(int id, int type) {
     for (int i = 0; i < m_Controls.m_nSize; ++i)
         if (m_Controls.m_pData[i]->m_ID == id && m_Controls.m_pData[i]->m_Type == type) return m_Controls.m_pData[i];
     return nullptr;
@@ -227,7 +228,7 @@ bool dxut::CDXUTDialog::OnCycleFocus(bool forward) {
 
 // ---- messages ----
 
-bool dxut::CDXUTDialog::MsgProc(HWND, unsigned msg, WPARAM wParam, LPARAM lParam) {
+bool dxut::CDXUTDialog::MsgProcImpl(HWND, unsigned msg, WPARAM wParam, LPARAM lParam) {
     if (!m_bVisible) return false;
     // SA-MP change: a click or a key press turns keyboard navigation back on if the DXUT state allows it.
     if (KeyboardFlag() && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_KEYDOWN)) m_bKeyboardInput = true;
@@ -306,7 +307,7 @@ bool dxut::CDXUTDialog::MsgProc(HWND, unsigned msg, WPARAM wParam, LPARAM lParam
 
 // ---- fonts, textures, default elements ----
 
-dxut::DXUTFontNode* dxut::CDXUTDialog::GetFont(unsigned index) {
+dxut::DXUTFontNode* dxut::CDXUTDialog::GetFontImpl(unsigned index) {
     return m_pManager ? m_pManager->m_FontCache.m_pData[m_Fonts.m_pData[index]] : nullptr;
 }
 
@@ -360,26 +361,26 @@ long dxut::CDXUTControl::SetElement(unsigned element, const CDXUTElement* value)
 }
 
 void InjectDxutDialogHooks() {
-    RH_METHOD("CDXUTDialog::CDXUTDialog", 0x1008C450, &dxut::CDXUTDialog::Construct);
-    RH_METHOD("CDXUTDialog::~CDXUTDialog", 0x1008C520, &dxut::CDXUTDialog::Destruct);
-    RH_METHOD("CDXUTDialog::Init", 0x100901B0, &dxut::CDXUTDialog::Init);
+    RH_METHOD("CDXUTDialog::CDXUTDialog", 0x1008C450, &dxut::CDXUTDialog::ConstructImpl);
+    RH_METHOD("CDXUTDialog::~CDXUTDialog", 0x1008C520, &dxut::CDXUTDialog::DestructImpl);
+    RH_METHOD("CDXUTDialog::Init", 0x100901B0, &dxut::CDXUTDialog::InitImpl);
     RH_METHOD("CDXUTDialog::Refresh", 0x100895C0, &dxut::CDXUTDialog::Refresh);
-    RH_METHOD("CDXUTDialog::MsgProc", 0x10089770, &dxut::CDXUTDialog::MsgProc);
+    RH_METHOD("CDXUTDialog::MsgProc", 0x10089770, &dxut::CDXUTDialog::MsgProcImpl);
     RH_METHOD("CDXUTDialog::RemoveAllControls", 0x1008BEC0, &dxut::CDXUTDialog::RemoveAllControls);
     RH_METHOD("CDXUTDialog::InitControl", 0x1008BF40, &dxut::CDXUTDialog::InitControl);
-    RH_METHOD("CDXUTDialog::AddControl", 0x1008BFB0, &dxut::CDXUTDialog::AddControl);
-    RH_METHOD("CDXUTDialog::AddButton", 0x10090600, &dxut::CDXUTDialog::AddButton);
-    RH_METHOD("CDXUTDialog::AddSlider", 0x10090810, &dxut::CDXUTDialog::AddSlider);
-    RH_METHOD("CDXUTDialog::AddEditBox", 0x100909A0, &dxut::CDXUTDialog::AddEditBox);
+    RH_METHOD("CDXUTDialog::AddControl", 0x1008BFB0, &dxut::CDXUTDialog::AddControlImpl);
+    RH_METHOD("CDXUTDialog::AddButton", 0x10090600, &dxut::CDXUTDialog::AddButtonImpl);
+    RH_METHOD("CDXUTDialog::AddSlider", 0x10090810, &dxut::CDXUTDialog::AddSliderImpl);
+    RH_METHOD("CDXUTDialog::AddEditBox", 0x100909A0, &dxut::CDXUTDialog::AddEditBoxImpl);
     RH_METHOD("CDXUTDialog::GetControl", 0x10086B30, &dxut::CDXUTDialog::GetControl);
-    RH_METHOD("CDXUTDialog::GetControlOfType", 0x10086B60, &dxut::CDXUTDialog::GetControlOfType);
+    RH_METHOD("CDXUTDialog::GetControlOfType", 0x10086B60, &dxut::CDXUTDialog::GetControlOfTypeImpl);
     RH_METHOD("CDXUTDialog::GetControlAtPoint", 0x10086A10, &dxut::CDXUTDialog::GetControlAtPoint);
     RH_METHOD("CDXUTDialog::OnMouseMove", 0x10086A90, &dxut::CDXUTDialog::OnMouseMove);
     RH_METHOD("CDXUTDialog::FocusDefaultControl", 0x10087250, &dxut::CDXUTDialog::FocusDefaultControl);
     RH_METHOD("CDXUTDialog::OnCycleFocus", 0x10087290, &dxut::CDXUTDialog::OnCycleFocus);
     RH_FN("CDXUTDialog::GetNextControl", 0x10086BA0, &dxut::CDXUTDialog::GetNextControl);
     RH_FN("CDXUTDialog::GetPrevControl", 0x10086BF0, &dxut::CDXUTDialog::GetPrevControl);
-    RH_METHOD("CDXUTDialog::GetFont", 0x100869B0, &dxut::CDXUTDialog::GetFont);
+    RH_METHOD("CDXUTDialog::GetFont", 0x100869B0, &dxut::CDXUTDialog::GetFontImpl);
     RH_METHOD("CDXUTDialog::GetTexture", 0x100869E0, &dxut::CDXUTDialog::GetTexture);
     RH_METHOD("CDXUTDialog::SetFont", 0x1008C8C0, &dxut::CDXUTDialog::SetFont);
     RH_METHOD("CDXUTDialog::SetTexture", 0x10089700, &dxut::CDXUTDialog::SetTexture);

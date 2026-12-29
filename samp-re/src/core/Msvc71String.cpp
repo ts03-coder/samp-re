@@ -19,7 +19,7 @@ inline void Eos(string* s, size_t n) {
 // Inlined _Grow(newsize, false): not enough room means _Copy, an empty string just gets its terminator.
 inline bool Grow(string* s, size_t newsize) {
     if (kMaxSize < newsize) Xlen(s);
-    if (s->capacity < newsize) samp::Thiscall<void>(0x1000ADE0, s, newsize, s->size);   // _Copy
+    if (s->capacity < newsize) s->_Copy(newsize, s->size);
     else if (newsize == 0) Eos(s, 0);
     return newsize > 0;
 }
@@ -31,7 +31,7 @@ inline bool Inside(string* s, const char* ptr) {
 
 using msvc71::string;
 
-string* msvc71::string::erase(size_t off, size_t count) {
+string* msvc71::string::eraseImpl(size_t off, size_t count) {
     if (size < off) Xran(this);
     if (size - off < count) count = size - off;
     if (count > 0) {
@@ -43,7 +43,7 @@ string* msvc71::string::erase(size_t off, size_t count) {
 
 // Allocates a buffer for newsize (with 1.5x spare room) and moves oldlen characters. If new throws, tries again with exactly
 // newsize; if that fails as well, the string is cleared and the exception goes on.
-void msvc71::string::_Copy(size_t newsize, size_t oldlen) {
+void msvc71::string::_CopyImpl(size_t newsize, size_t oldlen) {
     size_t newres = newsize | 15;
     if (kMaxSize < newres) newres = newsize;
     else if (newres / 3 < capacity / 2 && capacity <= kMaxSize - capacity / 2) newres = capacity + capacity / 2;
@@ -70,7 +70,7 @@ void msvc71::string::_Copy(size_t newsize, size_t oldlen) {
 bool msvc71::string::_Grow(size_t newsize, bool trim) {
     if (kMaxSize < newsize) Xlen(this);
     if (capacity < newsize) {
-        samp::Thiscall<void>(0x1000ADE0, this, newsize, size);   // _Copy
+        _Copy(newsize, size);
     } else if (trim && newsize < 16) {
         // _Tidy(true, min(newsize, size)): go back to the built-in buffer
         const size_t keep = newsize < size ? newsize : size;
@@ -87,13 +87,13 @@ bool msvc71::string::_Grow(size_t newsize, bool trim) {
     return newsize > 0;
 }
 
-string* msvc71::string::assign_substr(const string* right, size_t off, size_t count) {
+string* msvc71::string::assign_substrImpl(const string* right, size_t off, size_t count) {
     if (right->size < off) Xran(this);
     size_t num = right->size - off;
     if (count < num) num = count;
     if (this == right) {
-        samp::Thiscall<string*>(0x1000AD60, this, off + num, kNpos);   // erase
-        samp::Thiscall<string*>(0x1000AD60, this, 0, off);             // erase
+        erase(off + num, kNpos);
+        erase(0, off);
     } else if (Grow(this, num)) {
         std::memcpy(_Myptr(), const_cast<string*>(right)->_Myptr() + off, num);
         Eos(this, num);
@@ -101,9 +101,9 @@ string* msvc71::string::assign_substr(const string* right, size_t off, size_t co
     return this;
 }
 
-string* msvc71::string::assign_ptr(const char* ptr, size_t count) {
+string* msvc71::string::assign_ptrImpl(const char* ptr, size_t count) {
     if (Inside(this, ptr))
-        return samp::Thiscall<string*>(0x1000B380, this, this, static_cast<size_t>(ptr - _Myptr()), count);   // assign
+        return assign_substr(this, static_cast<size_t>(ptr - _Myptr()), count);
     if (Grow(this, count)) {
         std::memcpy(_Myptr(), ptr, count);
         Eos(this, count);
@@ -125,7 +125,7 @@ string* msvc71::string::insert(size_t off, size_t count, char ch) {
     return this;
 }
 
-string* msvc71::string::append_substr(const string* right, size_t off, size_t count) {
+string* msvc71::string::append_substrImpl(const string* right, size_t off, size_t count) {
     if (right->size < off) Xran(this);
     size_t num = right->size - off;
     if (num < count) count = num;
@@ -140,9 +140,9 @@ string* msvc71::string::append_substr(const string* right, size_t off, size_t co
     return this;
 }
 
-string* msvc71::string::append_ptr(const char* ptr, size_t count) {
+string* msvc71::string::append_ptrImpl(const char* ptr, size_t count) {
     if (Inside(this, ptr))
-        return samp::Thiscall<string*>(0x100617F0, this, this, static_cast<size_t>(ptr - _Myptr()), count);   // append
+        return append_substr(this, static_cast<size_t>(ptr - _Myptr()), count);
     if (kNpos - size <= count) Xlen(this);
     if (count > 0) {
         const size_t newsize = size + count;
@@ -155,11 +155,11 @@ string* msvc71::string::append_ptr(const char* ptr, size_t count) {
 }
 
 string* msvc71::string::append_sz(const char* ptr) {
-    return samp::Thiscall<string*>(0x100618E0, this, ptr, std::strlen(ptr));   // append(ptr, n)
+    return append_ptr(ptr, std::strlen(ptr));
 }
 
 string* msvc71::string::operator_add_assign(const char* ptr) {
-    return samp::Thiscall<string*>(0x100618E0, this, ptr, std::strlen(ptr));   // append(ptr, n)
+    return append_ptr(ptr, std::strlen(ptr));
 }
 
 void msvc71::string::destroy() { tidy(); }
@@ -170,10 +170,10 @@ string* __cdecl ConcatSz(string* result, const string* left, const char* right) 
     string tmp;
     tmp.init();
     try {
-        samp::Thiscall<string*>(0x1000B380, &tmp, left, 0u, kNpos);   // assign
-        string* sum = samp::Thiscall<string*>(0x100618E0, &tmp, right, std::strlen(right));   // append
+        tmp.assign_substr(left, 0u, kNpos);
+        string* sum = tmp.append_ptr(right, std::strlen(right));
         result->init();
-        samp::Thiscall<string*>(0x1000B380, result, sum, 0u, kNpos);   // assign
+        result->assign_substr(sum, 0u, kNpos);
     } catch (...) {
         tmp.tidy();
         throw;
@@ -184,14 +184,14 @@ string* __cdecl ConcatSz(string* result, const string* left, const char* right) 
 // 0x10057F60
 string* msvc71::string::construct_sz(const char* ptr) {
     init();
-    samp::Thiscall<string*>(0x1000B470, this, ptr, std::strlen(ptr));   // assign
+    assign_ptr(ptr, std::strlen(ptr));
     return this;
 }
 // 0x10057B90: in 7.1 an iterator is a pointer, and a null one becomes offset 0.
 char** msvc71::string::erase_range(char** result, char* first, char* last) {
     const size_t off = first ? static_cast<size_t>(first - _Myptr()) : 0;
     const size_t count = last ? static_cast<size_t>(last - first) : 0;
-    samp::Thiscall<string*>(0x1000AD60, this, off, count);   // erase
+    erase(off, count);
     *result = _Myptr() + off;
     return result;
 }
@@ -200,14 +200,14 @@ char** msvc71::string::erase_range(char** result, char* first, char* last) {
 void InjectMsvc71StringHooks() {
     RH_METHOD("std::string::string(char)", 0x10057F60, &msvc71::string::construct_sz);
     RH_METHOD("std::string::erase(iterator)", 0x10057B90, &msvc71::string::erase_range);
-    RH_METHOD("std::string::erase", 0x1000AD60, &msvc71::string::erase);
-    RH_METHOD("std::string::_Copy", 0x1000ADE0, &msvc71::string::_Copy);
+    RH_METHOD("std::string::erase", 0x1000AD60, &msvc71::string::eraseImpl);
+    RH_METHOD("std::string::_Copy", 0x1000ADE0, &msvc71::string::_CopyImpl);
     RH_METHOD("std::string::_Grow", 0x1000B1A0, &msvc71::string::_Grow);
-    RH_METHOD("std::string::assign_substr", 0x1000B380, &msvc71::string::assign_substr);
-    RH_METHOD("std::string::assign", 0x1000B470, &msvc71::string::assign_ptr);
+    RH_METHOD("std::string::assign_substr", 0x1000B380, &msvc71::string::assign_substrImpl);
+    RH_METHOD("std::string::assign", 0x1000B470, &msvc71::string::assign_ptrImpl);
     RH_METHOD("std::string::insert", 0x10057BF0, &msvc71::string::insert);
-    RH_METHOD("std::string::append_substr", 0x100617F0, &msvc71::string::append_substr);
-    RH_METHOD("std::string::append", 0x100618E0, &msvc71::string::append_ptr);
+    RH_METHOD("std::string::append_substr", 0x100617F0, &msvc71::string::append_substrImpl);
+    RH_METHOD("std::string::append", 0x100618E0, &msvc71::string::append_ptrImpl);
     RH_METHOD("std::string::append_sz", 0x100619F0, &msvc71::string::append_sz);
     RH_METHOD("std::string::operator+=", 0x10061A20, &msvc71::string::operator_add_assign);
     RH_FN("std::operator+", 0x10061A50, &msvc71::ConcatSz);

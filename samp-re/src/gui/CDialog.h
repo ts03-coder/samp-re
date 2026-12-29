@@ -35,21 +35,31 @@ public:
     char     m_columnHeaders[4][0x81];// +0x089 [v]
     int      m_columnWidths[3];       // +0x28D [v]
 
-    CDialog* Construct(void* device);                                    // 0x1006ED30
+    CDialog* Construct(void* device) { return samp::Thiscall<CDialog*>(0x1006ED30, this, device); }
     void     UpdateRects();                                              // 0x1006EDB0
     void     GetRect(RECT* r);                                           // 0x1006EF60
     int      GetTextWidth(const char* text);                             // 0x1006EF90
     int      GetFontHeight();                                            // 0x1006F050
     void     Hide();                                                     // 0x1006F110
-    void     Draw();                                                     // 0x1006F140
-    int      MsgProc(UINT msg, WPARAM wp, LPARAM lp);                    // 0x1006ED80 (WndProc.cpp)
-    bool     Unk_1006EDA0();                                             // 0x1006EDA0 (WndProc.cpp)
-    void     Create(dxut::CDXUTDialog* dxutDialog);                      // 0x1006F2D0
+    void Draw() { samp::Thiscall<void>(0x1006F140, this); }
+    int MsgProc(UINT msg, WPARAM wp, LPARAM lp) { return samp::Thiscall<int>(0x1006ED80, this, msg, wp, lp); }
+    bool Unk_1006EDA0() { return samp::Thiscall<bool>(0x1006EDA0, this); }
+    void Create(dxut::CDXUTDialog* dxutDialog) { samp::Thiscall<void>(0x1006F2D0, this, dxutDialog); }
     int      FillList(const char* text, SIZE* size);                     // 0x1006F4A0
     int      FillTabList(const char* text, SIZE* size, bool headers);   // 0x1006F5A0
-    void     Show(int id, int style, const char* caption, const char* text,
-                  const char* button1, const char* button2, int serverside); // 0x1006F8C0 (id < 0 closes it)
+    // (id < 0 closes it)
+    void Show(int id, int style, const char* caption, const char* text, const char* button1, const char* button2, int serverside) {
+        samp::Thiscall<void>(0x1006F8C0, this, id, style, caption, text, button1, button2, serverside);
+    }
     void     Close(uint8_t response);                                    // 0x1006FF40
+
+    // Implementations of the methods above that are called through their original addresses.
+    CDialog* ConstructImpl(void* device);
+    int MsgProcImpl(UINT msg, WPARAM wp, LPARAM lp);
+    bool Unk_1006EDA0Impl();
+    void DrawImpl();
+    void CreateImpl(dxut::CDXUTDialog* dxutDialog);
+    void ShowImpl(int id, int style, const char* caption, const char* text, const char* button1, const char* button2, int serverside);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(CDialog, m_bIsActive, 0x28);

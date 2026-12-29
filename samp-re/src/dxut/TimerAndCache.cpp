@@ -14,7 +14,7 @@ inline uint32_t& TimerGuard() { return samp::Var<uint32_t>(0x10143AB0); }
 inline dxut::CDXUTTimer& Timer() { return samp::Var<dxut::CDXUTTimer>(0x10143A8C); }
 inline uint32_t& CacheGuard() { return samp::Var<uint32_t>(0x10143AD8); }
 inline dxut::CDXUTResourceCache& Cache() { return samp::Var<dxut::CDXUTResourceCache>(0x10143AB4); }
-inline int AtExit(uintptr_t ea) { return samp::Cdecl<int>(0x100C9345, samp::VA(ea)); }         // atexit from the original CRT
+inline int AtExit(uintptr_t ea) { return samp::crt::AtExit(samp::VA(ea)); }
 
 bool Exists(const char* path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
 void Release(void*& object) {
@@ -37,7 +37,7 @@ dxut::CDXUTTimer* dxut::CDXUTTimer::Construct() {
     return this;
 }
 
-double dxut::CDXUTTimer::GetAbsoluteTime() {
+double dxut::CDXUTTimer::GetAbsoluteTimeImpl() {
     if (!m_bUsingQPF) return -1.0;
     LARGE_INTEGER now;
     if (m_llStopTime) now.QuadPart = m_llStopTime;
@@ -168,7 +168,7 @@ long __cdecl dxut::core::DXUTFindDXSDKMediaFileCch(char* out, int cch, const cha
 
 void InjectDxutTimerAndCacheHooks() {
     RH_METHOD("CDXUTTimer::CDXUTTimer", 0x10092E30, &dxut::CDXUTTimer::Construct);
-    RH_METHOD("CDXUTTimer::GetAbsoluteTime", 0x10092FC0, &dxut::CDXUTTimer::GetAbsoluteTime);
+    RH_METHOD("CDXUTTimer::GetAbsoluteTime", 0x10092FC0, &dxut::CDXUTTimer::GetAbsoluteTimeImpl);
     RH_FN("DXUTGetGlobalTimer", 0x10095CA0, &dxut::core::DXUTGetGlobalTimer);
     RH_METHOD("CacheTextureArray::Remove", 0x100958D0, &dxut::CacheTextureArray::Remove);
     RH_METHOD("CacheTextureArray::SetSizeInternal", 0x10095A10, &dxut::CacheTextureArray::SetSizeInternal);

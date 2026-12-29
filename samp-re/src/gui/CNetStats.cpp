@@ -2,6 +2,7 @@
 // streaming and process memory, then RakNet's StatisticsToString. The text is built in the original's
 // global buffers and printed line by line.
 #include "CNetStats.h"
+#include "CFonts.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../net/CNetGame.h"
@@ -22,19 +23,13 @@ inline char* StatsLine() { return reinterpret_cast<char*>(samp::VA(0x10125938));
 inline uint32_t SystemMemMB() { return *reinterpret_cast<uint32_t*>(samp::VA(0x1026B128)); }
 inline int ShotCompMode() { return *reinterpret_cast<int*>(samp::VA(0x10118970)); }
 
-void* Fonts() { return samp::Var<void*>(samp::addr::pFonts); }
-SIZE* MeasureCaption(SIZE* out, const char* text, uint32_t format) { return samp::Thiscall<SIZE*>(0x1006AA90, Fonts(), out, text, format); }
+CFonts* Fonts() { return samp::Var<CFonts*>(samp::addr::pFonts); }
+SIZE* MeasureCaption(SIZE* out, const char* text, uint32_t format) { return Fonts()->MeasureText(out, text, format); }
 void DrawCaption(const char* text, RECT r, uint32_t color) {
-    samp::Thiscall<void>(0x1006ABF0, Fonts(), static_cast<void*>(nullptr), text, r, color, 1);
+    Fonts()->RenderText(nullptr, text, r, color, 1);
 }
 
 // Engine counters (CGame methods that don't use this).
-inline uint32_t LoadedVehicleModels(CGame* g) { return samp::Thiscall<uint32_t>(0x100A0EC0, g); }
-inline uint32_t RwObjectCount(CGame* g)       { return samp::Thiscall<uint32_t>(0x100A1050, g); }
-inline uint32_t StreamingMemUsed(CGame* g)    { return samp::Thiscall<uint32_t>(0x100A0EA0, g); }   // *0x8E4CB4
-inline uint32_t StreamingMemTotal(CGame* g)   { return samp::Thiscall<uint32_t>(0x100A0EB0, g); }   // *0x8A5A80
-inline uint32_t FreeIdeSlots()                { return samp::Cdecl<uint32_t>(0x100B3570); }
-inline void FormatStatistics(raknet::RakNetStatisticsStruct* stats, char* out, int verbosity) { samp::Cdecl<void>(0x10035ED0, stats, out, verbosity); }
 inline int GetProcessMemoryInfoThunk(HANDLE p, void* pmc, uint32_t cb) { return samp::Stdcall<int>(0x100C6A98, p, pmc, cb); }
 
 #pragma pack(push, 1)
@@ -48,7 +43,7 @@ static_assert(sizeof(ProcessMemoryCounters) == 0x28);
 }
 
 // 0x100605C0
-CNetStats* CNetStats::Construct(void* device) {
+CNetStats* CNetStats::ConstructImpl(void* device) {
     m_lastUpdate = GetTickCount();
     m_lastBytesRecv = 0;
     m_lastBytesSent = 0;
@@ -59,7 +54,7 @@ CNetStats* CNetStats::Construct(void* device) {
 }
 
 // 0x100605F0
-void CNetStats::Draw() {
+void CNetStats::DrawImpl() {
     CNetGame* ng = samp::pNetGame();
     if (!ng || !ng->m_pRakClient || !ng->m_pRakClient->IsConnected()) return;
     auto* stats = reinterpret_cast<raknet::RakNetStatisticsStruct*>(ng->m_pRakClient->GetStatistics());
@@ -82,7 +77,7 @@ void CNetStats::Draw() {
     uint32_t vehicles = 0, models = 0, objects = 0;
     if (op) objects = static_cast<uint32_t>(op->GetCount());
     if (vp) {
-        uint32_t loaded = LoadedVehicleModels(samp::pGame());
+        uint32_t loaded = samp::pGame()->GetLoadedVehicleModelCount();
         for (uint32_t i = 0; i < MAX_VEHICLES; ++i) {
             uint16_t id = static_cast<uint16_t>(i);
             if (!vp->m_bNotEmpty[id]) continue;
@@ -95,9 +90,9 @@ void CNetStats::Draw() {
         }
         for (uint8_t n : modelUse)
             if (n) ++models;
-        uint32_t freeIdes = FreeIdeSlots();
+        uint32_t freeIdes = game::orig::FreeIdeSlots();
         uint32_t pedSlots = samp::pGame()->Unk_1009F9E0();
-        uint32_t rwObjects = RwObjectCount(samp::pGame());
+        uint32_t rwObjects = samp::pGame()->GetRwObjectCount();
         char buf[0x100];
         std::sprintf(buf, "Vehicles: %u\nVehicle Models: %u\nVehicle Models Loaded: %u\nRWObjects: %u\nPedSlotsUsed: %u\n"
                           "ObjectSlotsUsed: %u\nShotCompMode: %u\nFreeIDEs: %u\n",
@@ -110,8 +105,8 @@ void CNetStats::Draw() {
         std::strcat(StatsText(), StatsPart());
     }
     if (CGame* game = samp::pGame()) {
-        uint32_t used = StreamingMemUsed(game);
-        uint32_t total = StreamingMemTotal(game);
+        uint32_t used = game->GetStreamingMemUsed();
+        uint32_t total = game->GetStreamingMemTotal();
         if (used && total)
             std::sprintf(StatsPart(), "Streaming Mem: %uMB Total: %uMB System: %uMB\n", used >> 20, total >> 20, SystemMemMB());
         std::strcat(StatsText(), StatsPart());   // same as in the original: without data, the previous block is added again
@@ -121,7 +116,7 @@ void CNetStats::Draw() {
         std::sprintf(StatsPart(), "Process Mem: %uKB Working Set: %uKB\n", pmc.pagefileUsage >> 10, pmc.workingSetSize >> 10);
         std::strcat(StatsText(), StatsPart());
     }
-    FormatStatistics(stats, StatsPart(), 4);   // RakNet StatisticsToString
+    raknet::orig::StatisticsToString(stats, StatsPart(), 4);   // RakNet StatisticsToString
     std::strcat(StatsText(), StatsPart());
 
     SIZE whole, line;
@@ -148,7 +143,7 @@ void CNetStats::Draw() {
 }
 
 // 0x10070B30
-CSrvNetStats* CSrvNetStats::Construct(void* device) {
+CSrvNetStats* CSrvNetStats::ConstructImpl(void* device) {
     m_lastUpdate = GetTickCount();
     m_lastBytesRecv = 0;
     m_lastBytesSent = 0;
@@ -160,7 +155,7 @@ CSrvNetStats* CSrvNetStats::Construct(void* device) {
 }
 
 void InjectNetStatsHooks() {
-    RH_METHOD("CNetStats::CNetStats",       0x100605C0, &CNetStats::Construct);
-    RH_METHOD("CNetStats::Draw",            0x100605F0, &CNetStats::Draw);
-    RH_METHOD("CSrvNetStats::CSrvNetStats", 0x10070B30, &CSrvNetStats::Construct);
+    RH_METHOD("CNetStats::CNetStats",       0x100605C0, &CNetStats::ConstructImpl);
+    RH_METHOD("CNetStats::Draw",            0x100605F0, &CNetStats::DrawImpl);
+    RH_METHOD("CSrvNetStats::CSrvNetStats", 0x10070B30, &CSrvNetStats::ConstructImpl);
 }

@@ -29,6 +29,12 @@ struct CNetGamePools : CNetGame {
 };
 
 namespace gamehooks {
+// Functions of this file that are called through their original addresses.
+namespace orig {
+inline int CanEnterVehicle() { return samp::Cdecl<int>(0x100A2FA0); }
+inline uint16_t ActorIdFromGtaPed(void* ped) { return samp::Cdecl<uint16_t>(0x100A3450, ped); }
+}
+
 // 0x100A2FA0: can the player enter vehicle G(0x10150788): it is in the pool, not locked, not train 570; the player isn't
 // handcuffed or carrying anything; the driver isn't an NPC. If so, removes the parachute and sends EnterVehicle.
 int __cdecl CanEnterVehicle() {
@@ -38,7 +44,7 @@ int __cdecl CanEnterVehicle() {
     CPlayerPool* pp = ng->m_pPools->m_pPlayer;
     CVehiclePool* vp = G<CVehiclePool*>(0x1015048C);
     G<CLocalPlayer*>(0x101509D0) = pp->m_pLocalPlayer;
-    uint16_t id = samp::Thiscall<uint16_t>(0x1001E440, vp, G<void*>(0x10150788));   // CVehiclePool::FindIDFromGtaPtr
+    uint16_t id = vp->FindIDFromGtaPtr(G<void*>(0x10150788));
     G<uint16_t>(0x10150420) = id;
     if (id == 0xFFFF || id >= 2000) return 0;
     if (!G<CVehiclePool*>(0x1015048C)->m_bNotEmpty[id]) return 0;
@@ -48,27 +54,27 @@ int __cdecl CanEnterVehicle() {
     if (v->m_pVehicle->modelIndex == 570) return 0;
     if (CLocalPlayer* lp = G<CLocalPlayer*>(0x101509D0)) {
         if (CPlayerPed* ped = lp->m_pPed)
-            if (samp::Thiscall<int>(0x100AC660, ped)) return 0;   // CPlayerPed::IsCuffed
+            if (ped->IsCuffed()) return 0;
         if (CPlayerPed* ped = G<CLocalPlayer*>(0x101509D0)->m_pPed)
-            if (samp::Thiscall<int>(0x100AC5B0, ped)) return 0;   // CPlayerPed::IsCarrying
+            if (ped->IsCarrying()) return 0;
     }
     CPedGta* drv = G<CVehicle*>(0x101506D4)->m_pVehicle->driver;
     if (drv) {
         if (drv->pedType) return 0;
-        uint16_t pid = samp::Thiscall<uint16_t>(0x10013570, pp, drv);   // CPlayerPool::FindRemotePlayerIDFromGtaPtr
-        if (samp::Thiscall<int>(0x100010B0, pp, pid) && samp::Thiscall<int>(0x1000E130, pp, pid)) return 0;   // GetSlotState, IsNPC
+        uint16_t pid = pp->FindRemotePlayerIDFromGtaPtr(drv);
+        if (pp->GetSlotState(pid) && pp->IsNPC(pid)) return 0;
     }
     if (CPlayerPed* ped = G<CLocalPlayer*>(0x101509D0)->m_pPed)
-        if (samp::Thiscall<uint8_t>(0x100AB3C0, ped) == 0x2E)   // GetCurrentWeapon is the parachute
-            samp::Thiscall<void>(0x100AB7D0, G<CLocalPlayer*>(0x101509D0)->m_pPed, 0, 0);   // SetArmedWeapon
-    samp::Thiscall<void>(0x100058E0, G<void*>(0x101509D0), G<uint16_t>(0x10150420), 0);   // SendEnterVehicleNotification
+        if (ped->GetCurrentWeapon() == 0x2E)   // GetCurrentWeapon is the parachute
+            G<CLocalPlayer*>(0x101509D0)->m_pPed->SetArmedWeapon(0, 0);
+    G<CLocalPlayer*>(0x101509D0)->SendEnterVehicleNotification(G<uint16_t>(0x10150420), 0);
     return 1;
 }
 // Body of 0x100A30F0: a call from 0x570A20/0x570A99 (entering) runs the check; 1 means refuse.
 static int __cdecl EnterVehicleCheck(uint32_t ret, uint32_t veh) {
     G<uint32_t>(0x1015137C) = ret;
     G<uint32_t>(0x10150788) = veh;
-    if ((G<uint32_t>(0x1015137C) == 0x570A20 || G<uint32_t>(0x1015137C) == 0x570A99) && !samp::Cdecl<int>(0x100A2FA0)) return 1;
+    if ((G<uint32_t>(0x1015137C) == 0x570A20 || G<uint32_t>(0x1015137C) == 0x570A99) && !orig::CanEnterVehicle()) return 1;
     return 0;
 }
 // 0x100A30F0: start of the enter task (0x6402F0). If refused, the task is deleted and we return to 0x570A9E.
@@ -114,23 +120,23 @@ static void __cdecl ExitVehicleBody(uint32_t ecx, uint32_t ret, uint32_t veh) {
     }
     if (G<uint32_t>(0x1015137C) != 0x5704A1 && G<uint32_t>(0x1015137C) != 0x5703FC) return;
     if (!samp::pNetGame()) return;
-    if (samp::Cdecl<CPedGta*>(0x100B33D0)->vehicle != G<CVehicleGta*>(0x10150788)) return;   // FindPlayerPedGta
-    G<void*>(0x1015048C) = samp::Thiscall<void*>(0x10001170, samp::pNetGame());   // CNetGame::GetVehiclePool
-    G<uint16_t>(0x10150420) = samp::Thiscall<uint16_t>(0x1001E440, G<void*>(0x1015048C), samp::Cdecl<CPedGta*>(0x100B33D0)->vehicle);
+    if (game::orig::FindPlayerPedGta()->vehicle != G<CVehicleGta*>(0x10150788)) return;
+    G<void*>(0x1015048C) = samp::pNetGame()->GetVehiclePool();
+    G<uint16_t>(0x10150420) = G<CVehiclePool*>(0x1015048C)->FindIDFromGtaPtr(game::orig::FindPlayerPedGta()->vehicle);
     if (G<uint16_t>(0x10150420) == 0xFFFF) return;
-    G<void*>(0x10150720) = samp::Thiscall<void*>(0x10001110, G<void*>(0x1015048C), G<uint16_t>(0x10150420));   // CVehiclePool::GetAt
-    G<void*>(0x101509D0) = samp::Thiscall<void*>(0x10001A30, samp::Thiscall<void*>(0x10001160, samp::pNetGame()));   // GetLocalPlayer
+    G<void*>(0x10150720) = G<CVehiclePool*>(0x1015048C)->GetAt(G<uint16_t>(0x10150420));
+    G<void*>(0x101509D0) = samp::pNetGame()->GetPlayerPool()->GetLocalPlayer();
     if (!G<void*>(0x10150720) || !G<void*>(0x101509D0)) return;
-    if (samp::Thiscall<int>(0x100B6BD0, G<void*>(0x10150720))) {   // CVehicle::Unk_100B6BD0
+    if (G<CVehicle*>(0x10150720)->Unk_100B6BD0()) {
         G<int>(0x10113AA8) = 1;
-        samp::Thiscall<void>(0x1009E400, G<void*>(0x10150720), &G<uint8_t>(0x101509E8));   // CEntity::GetMatrix
+        G<CEntity*>(0x10150720)->GetMatrix(&G<MATRIX4X4>(0x101509E8));
         float z = G<float>(0x10150A20);
         float y = G<float>(0x10150A1C) + G<float>(0x100EA5DC);
         float x = G<float>(0x10150A18) + G<float>(0x100EA5DC);
-        void* ped = samp::Thiscall<void*>(0x10002D50, G<void*>(0x101509D0));   // CLocalPlayer::GetPlayerPed
-        samp::Thiscall<void>(0x100ABCE0, ped, x, y, z);
+        CPlayerPed* ped = G<CLocalPlayer*>(0x101509D0)->GetPlayerPed();
+        ped->Unk_100ABCE0(x, y, z);
     } else {
-        samp::Thiscall<void>(0x10005A00, G<void*>(0x101509D0), G<uint16_t>(0x10150420));   // SendExitVehicleNotification
+        G<CLocalPlayer*>(0x101509D0)->SendExitVehicleNotification(G<uint16_t>(0x10150420));
     }
 }
 // 0x100A3150: replaces the prologue of 0x63B8C0 (push −1 / push 0x841618), taking the first word from 0x10113AA8.
@@ -171,7 +177,7 @@ __declspec(naked) void Hook421440() {
 // 0x100A3310: player color by number (remembered in 0x10151380).
 int __cdecl PlayerColorHook(int player) {
     G<int>(0x10151380) = player;
-    return samp::Stdcall<int>(0x100A6AF0, G<int>(0x10151380));   // game::GetPlayerColor
+    return game::orig::GetPlayerColor(G<int>(0x10151380));
 }
 // 0x100A3330: saves eax in 0x10151384, sets GTA's byte 0x96918C = 1, continues at 0x438581 with the flags of cmp eax, 0.
 __declspec(naked) void Hook438580() {
@@ -201,14 +207,14 @@ __declspec(naked) void HookLoadFloat396C() {
 // 0x100A3370: exit: disconnects (game::QuitGame), waits up to 2 s, then ExitProcess.
 void __cdecl QuitAfterDelay() {
     G<DWORD>(0x10150474) = GetTickCount() + 2000;
-    samp::Cdecl<void>(0x100C4700);   // game::QuitGame
+    game::orig::QuitGame();
     while (GetTickCount() < G<DWORD>(0x10150474)) Sleep(100);
     ExitProcess(0);
 }
 // 0x100A3450: actor id by GTA ped (−1 if there is none).
 uint16_t __cdecl ActorIdFromGtaPed(void* ped) {
     if (!ped) return 0xFFFF;
-    return samp::Thiscall<uint16_t>(0x100018A0, samp::pNetGame()->m_pPools->m_pActor, ped);   // CActorPool::FindIDFromGtaPtr
+    return samp::pNetGame()->m_pPools->m_pActor->FindIDFromGtaPtr(ped);
 }
 // GTA's damage event.
 struct DamageEvent {
@@ -221,7 +227,7 @@ struct DamageEvent {
 // Damage to the local player: SendTakeDamage (from a player or their vehicle, friendly fire). Damage by the local player:
 // SendGiveDamage to a player, or actor damage.
 int __stdcall OnPedDamage(DamageEvent* ev, CPedGta* victim) {
-    CPedGta* local = samp::Cdecl<CPedGta*>(0x100B33D0);
+    CPedGta* local = game::orig::FindPlayerPedGta();
     CNetGame* ng = samp::pNetGame();
     if (!ng) return 0;
     CEntityGta* src = ev->source;
@@ -235,17 +241,17 @@ int __stdcall OnPedDamage(DamageEvent* ev, CPedGta* victim) {
             if (e->m_pGtaEntity == src) return 1;
             if (ev->weapon == 54) return 1;
         }
-        id = samp::Cdecl<uint16_t>(0x100A33B0, src);   // game::FindPlayerIdByGtaEntity
-        samp::Thiscall<void>(0x10006670, pp->m_pLocalPlayer, id, ev->damage, ev->weapon, ev->bodyPart);   // SendTakeDamage
+        id = game::orig::FindPlayerIdByGtaEntity(src);
+        pp->m_pLocalPlayer->SendTakeDamage(id, ev->damage, ev->weapon, ev->bodyPart);
     } else {
-        id = samp::Cdecl<uint16_t>(0x100A33B0, victim);
+        id = game::orig::FindPlayerIdByGtaEntity(victim);
         if (id != 0xFFFF) {
-            samp::Thiscall<void>(0x10006780, pp->m_pLocalPlayer, id, ev->damage, ev->weapon, ev->bodyPart);   // SendGiveDamage
-            if (samp::Thiscall<CRemotePlayer*>(0x100010F0, pp, id)->m_bIsNPC) return 1;   // CPlayerPool::GetAt
+            pp->m_pLocalPlayer->SendGiveDamage(id, ev->damage, ev->weapon, ev->bodyPart);
+            if (pp->GetAt(id)->m_bIsNPC) return 1;
         } else {
-            uint16_t aid = samp::Cdecl<uint16_t>(0x100A3450, victim);
+            uint16_t aid = orig::ActorIdFromGtaPed(victim);
             if (aid != 0xFFFF) {
-                samp::Thiscall<void>(0x10006890, pp->m_pLocalPlayer, aid, ev->damage, ev->weapon, ev->bodyPart);   // SendGiveActorDamage
+                pp->m_pLocalPlayer->SendGiveActorDamage(aid, ev->damage, ev->weapon, ev->bodyPart);
                 return 1;
             }
         }
@@ -254,7 +260,7 @@ int __stdcall OnPedDamage(DamageEvent* ev, CPedGta* victim) {
     if (samp::pNetGame()->m_pSettings->m_bFriendlyFire) {
         uint8_t team = pp->m_pLocalPlayer->m_byteTeam;
         if (team != 0xFF && id != 0xFFFF &&
-            samp::Thiscall<CRemotePlayer*>(0x100010F0, samp::pNetGame()->m_pPools->m_pPlayer, id)->m_byteTeam == team)
+            samp::pNetGame()->m_pPools->m_pPlayer->GetAt(id)->m_byteTeam == team)
             return 1;
     }
     return 0;
@@ -294,7 +300,7 @@ __declspec(naked) void PedDamageHook() {
 // Body of 0x100A3660: if the ped is the local player, set GTA flags 0xC8A7C0/0xC8A7C1.
 static void __cdecl Hook73C260Body(uint32_t ped) {
     G<uint32_t>(0x10151368) = ped;
-    if (G<uint32_t>(0x10151368) == reinterpret_cast<uint32_t>(samp::Cdecl<uint8_t*>(0x100B33D0))) {
+    if (G<uint32_t>(0x10151368) == reinterpret_cast<uint32_t>(game::orig::FindPlayerPedGta())) {
         Abs<uint8_t>(0xC8A7C0) = 1;
         Abs<uint8_t>(0xC8A7C1) = 1;
     }

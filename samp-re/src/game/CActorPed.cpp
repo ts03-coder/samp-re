@@ -2,21 +2,21 @@
 #include "GameObjects.h"
 #include "../Globals.h"
 #include "../core/Hook.h"
+#include "../core/OrigCrt.h"
 #include <cstring>
 
 using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline CPedGta* GetPedFromRef(int h) { return samp::Stdcall<CPedGta*>(0x100B32E0, h); }
 inline CGame* Game() { return G<CGame*>(0x1026E8F4); }
-inline bool InWorld(CActorPed* a) { return a->m_pPed && GetPedFromRef(a->m_nGtaHandle); }
+inline bool InWorld(CActorPed* a) { return a->m_pPed && game::orig::GetPedFromRef(a->m_nGtaHandle); }
 }
 
 // 0x1009BB80: scalar deleting dtor of the base CEntity (vtable 0x100EC28C).
 CEntity* CEntity::ScalarDelete(uint8_t flags) {
     m_vtable = samp::VA(0x100EC28C);
-    if (flags & 1) samp::Cdecl<void>(0x100C6CC3, this);   // crt::Delete samp.dll
+    if (flags & 1) samp::crt::Delete(this);
     return this;
 }
 
@@ -38,7 +38,7 @@ CActorPed* CActorPed::ConstructImpl(int model, float x, float y, float z, float 
                   static_cast<double>(z) - 1.0f, &handle);
     ScriptCommand(0x100EC23C, handle, static_cast<double>(angle));
     m_nGtaHandle = handle;
-    CPedGta* ped = GetPedFromRef(handle);
+    CPedGta* ped = game::orig::GetPedFromRef(handle);
     m_pPed = ped;
     m_pGtaEntity = ped;
     ScriptCommand(0x100EC228, m_nGtaHandle, 0);
@@ -48,7 +48,7 @@ CActorPed* CActorPed::ConstructImpl(int model, float x, float y, float z, float 
 // 0x1009BCF0: deletes the GTA ped (its scalar deleting dtor) and clears references to it.
 void CActorPed::DestroyPed() {
     CPedGta* ped = m_pPed;
-    if (ped && GetPedFromRef(m_nGtaHandle) && m_pPed->vtable != kPlaceableVtable) {
+    if (ped && game::orig::GetPedFromRef(m_nGtaHandle) && m_pPed->vtable != kPlaceableVtable) {
         (*reinterpret_cast<void(__thiscall***)(void*, int)>(ped))[0](ped, 1);
         m_pPed = nullptr;
         m_pGtaEntity = nullptr;
@@ -59,7 +59,7 @@ void CActorPed::DestroyPed() {
     m_pGtaEntity = nullptr;
 }
 // 0x1009BD50: animation (0x0812). The original refuses to play the "SEX" library; waits up to 15 ms for the block to load.
-void CActorPed::ApplyAnimation(const char* name, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
+void CActorPed::ApplyAnimationImpl(const char* name, const char* lib, float delta, int loop, int lockX, int lockY, int freeze, int time) {
     if (!InWorld(this)) return;
     if (!_stricmp(lib, "SEX")) return;
     if (!Game()->Unk_100A0560(lib)) {
@@ -81,18 +81,18 @@ int __cdecl FlushActorTasks() {
     return 1;
 }
 } // namespace game
-void CActorPed::ClearAnimations() {
+void CActorPed::ClearAnimationsImpl() {
     G<CPedGta*>(0x10143D1C) = m_pPed;
     if (m_pPed) game::FlushActorTasks();
 }
 // 0x1009BE60: heading in degrees.
-void CActorPed::SetFacingAngle(float deg) {
+void CActorPed::SetFacingAngleImpl(float deg) {
     if (!InWorld(this)) return;
-    m_pPed->aimingRotation = samp::Cdecl<float>(0x100B50E0, deg);   // DegToHeading
+    m_pPed->aimingRotation = game::orig::DegToHeading(deg);
 }
 // 0x1009BEA0 / 0x1009BEC0: health; zero or less kills the ped (0x0321).
 float CActorPed::GetHealth() { return m_pPed ? m_pPed->health : 0.0f; }
-void CActorPed::SetHealth(float h) {
+void CActorPed::SetHealthImpl(float h) {
     if (!m_pPed) return;
     m_pPed->health = h;
     if (!(m_pPed->health > 0.0f)) ScriptCommand(0x100EC250, m_nGtaHandle);
@@ -131,7 +131,7 @@ void CActorPed::Destruct() {
 }
 CActorPed* CActorPed::ScalarDelete(uint8_t flags) {
     Destruct();
-    if (flags & 1) samp::Cdecl<void>(0x100C6CC3, this);
+    if (flags & 1) samp::crt::Delete(this);
     return this;
 }
 
@@ -139,12 +139,12 @@ void InjectActorPedHooks() {
     RH_METHOD("CEntity::ScalarDelete",     0x1009BB80, &CEntity::ScalarDelete);
     RH_METHOD("CActorPed::Construct",      0x1009BBA0, &CActorPed::ConstructImpl);
     RH_METHOD("CActorPed::DestroyPed",     0x1009BCF0, &CActorPed::DestroyPed);
-    RH_METHOD("CActorPed::ApplyAnimation", 0x1009BD50, &CActorPed::ApplyAnimation);
+    RH_METHOD("CActorPed::ApplyAnimation", 0x1009BD50, &CActorPed::ApplyAnimationImpl);
     RH_FN("game::FlushActorTasks",         0x1009BE20, &game::FlushActorTasks);
-    RH_METHOD("CActorPed::ClearAnimations",0x1009BE40, &CActorPed::ClearAnimations);
-    RH_METHOD("CActorPed::SetFacingAngle", 0x1009BE60, &CActorPed::SetFacingAngle);
+    RH_METHOD("CActorPed::ClearAnimations",0x1009BE40, &CActorPed::ClearAnimationsImpl);
+    RH_METHOD("CActorPed::SetFacingAngle", 0x1009BE60, &CActorPed::SetFacingAngleImpl);
     RH_METHOD("CActorPed::GetHealth",      0x1009BEA0, &CActorPed::GetHealth);
-    RH_METHOD("CActorPed::SetHealth",      0x1009BEC0, &CActorPed::SetHealth);
+    RH_METHOD("CActorPed::SetHealth",      0x1009BEC0, &CActorPed::SetHealthImpl);
     RH_METHOD("CActorPed::GetArmour",      0x1009BF00, &CActorPed::GetArmour);
     RH_METHOD("CActorPed::SetArmour",      0x1009BF20, &CActorPed::SetArmour);
     RH_METHOD("CActorPed::GetPedFlags",    0x1009BF40, &CActorPed::GetPedFlags);

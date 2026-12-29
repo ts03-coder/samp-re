@@ -31,8 +31,8 @@ inline constexpr uint8_t   ID_SPECTATOR_SYNC    = 212;
 
 raknet::RakClientInterface* Rak() { return samp::pNetGame()->m_pRakClient; }
 NetGamePools* Pools() { return samp::pNetGame()->m_pPools; }
-inline void     SetPlayerColor(uint16_t id, uint32_t color) { samp::Stdcall<void>(0x100A6AD0, static_cast<uint32_t>(id), color); }
-inline uint32_t GetPlayerColor(uint16_t id)                 { return samp::Stdcall<uint32_t>(0x100A6AF0, static_cast<uint32_t>(id)); }
+inline void     SetPlayerColor(uint16_t id, uint32_t color) { game::orig::SetPlayerColor(static_cast<uint32_t>(id), color); }
+inline uint32_t GetPlayerColor(uint16_t id)                 { return game::orig::GetPlayerColor(static_cast<uint32_t>(id)); }
 
 // Surfing statics (0x10118868..0x10118970); the original's code reads them too.
 inline MATRIX4X4& SurfMatrix()   { return samp::Var<MATRIX4X4>(0x10118918); }
@@ -138,7 +138,7 @@ void CLocalPlayer::ApplySpecialAction(uint8_t action) {
 
 // 0x10003460: while standing on a vehicle/object with no keys pressed, the ped is moved along with it;
 // otherwise the ped's offset from what it stands on is updated.
-void CLocalPlayer::UpdateSurfing() {
+void CLocalPlayer::UpdateSurfingImpl() {
     CEntity* surf = IntToEntity(m_nUnk2DA);
     if (!surf) return;
     surf->GetMatrix(&SurfMatrix());
@@ -258,12 +258,12 @@ uint32_t CLocalPlayer::GetSendRate() {
 }
 
 // 0x10003D50
-void CLocalPlayer::SetColor(uint32_t color) {
+void CLocalPlayer::SetColorImpl(uint32_t color) {
     SetPlayerColor(Pools()->m_pPlayer->m_localPlayerId, color);
 }
 
 // 0x10003DA0
-uint32_t CLocalPlayer::GetColorAsARGB() {
+uint32_t CLocalPlayer::GetColorAsARGBImpl() {
     return (GetPlayerColor(Pools()->m_pPlayer->m_localPlayerId) >> 8) | 0xFF000000;
 }
 
@@ -289,7 +289,7 @@ void CLocalPlayer::CheckWorldBoundsInCar() {
 }
 
 // 0x10004080 — RPC PlayerSpectateVehicle.
-void CLocalPlayer::SpectateVehicle(uint16_t id) {
+void CLocalPlayer::SpectateVehicleImpl(uint16_t id) {
     CVehiclePool* vp = Pools()->m_pVehicle;
     if (!vp || id >= MAX_VEHICLES || !vp->m_bNotEmpty[id]) return;
     m_byteSpectateType = 2;
@@ -298,7 +298,7 @@ void CLocalPlayer::SpectateVehicle(uint16_t id) {
 }
 
 // 0x100040D0: RPC PlayerSpectatePlayer: only for a player who is in the world and alive.
-void CLocalPlayer::SpectatePlayer(uint16_t id) {
+void CLocalPlayer::SpectatePlayerImpl(uint16_t id) {
     CPlayerPool* pp = Pools()->m_pPlayer;
     if (!pp || id >= MAX_PLAYERS || !pp->m_bNotEmpty[id]) return;
     CPlayerInfo* info = pp->m_pObject[id];
@@ -375,7 +375,7 @@ void CLocalPlayer::DrawCameraTargetLabels() {
     auto drawAt = [&](CEntity* e) {
         MATRIX4X4 m;
         e->GetMatrix(&m);
-        if (void* edit = samp::Var<void*>(samp::addr::pObjEditA)) samp::Thiscall<void>(0x10071630, edit, &m, 1.0f);
+        if (CObjectEdit* edit = samp::Var<CObjectEdit*>(samp::addr::pObjEditA)) edit->DrawAxes(&m, 1.0f);
         VECTOR pos = m.pos;
         samp::pLabelRenderer()->Draw(&pos, text, 0xFFD47B75, 1, 0);
     };
@@ -428,7 +428,7 @@ void CLocalPlayer::SendCommand(const char* cmd) {
 }
 
 // 0x100058E0
-void CLocalPlayer::SendEnterVehicleNotification(uint16_t vehId, int passenger) {
+void CLocalPlayer::SendEnterVehicleNotificationImpl(uint16_t vehId, int passenger) {
     BitStream bs;
     bs.Write(vehId);
     uint8_t p = passenger != 0;
@@ -445,7 +445,7 @@ void CLocalPlayer::SendEnterVehicleNotification(uint16_t vehId, int passenger) {
 }
 
 // 0x10005A00
-void CLocalPlayer::SendExitVehicleNotification(uint16_t vehId) {
+void CLocalPlayer::SendExitVehicleNotificationImpl(uint16_t vehId) {
     BitStream bs;
     CVehiclePool* vp = Pools()->m_pVehicle;
     if (vehId < MAX_VEHICLES && vp->m_bNotEmpty[vehId] && vp->m_pObject[vehId]) {
@@ -571,19 +571,19 @@ void SendDamage(int* rpcId, bool bit, uint16_t id, float damage, int weapon, int
 
 // 0x10006670: damage the local player took from playerId (bit 1; OnPlayerTakeDamage in open.mp).
 // Called from OnPedDamage when the victim is the local ped. The damage is multiplied by 0.33.
-void CLocalPlayer::SendTakeDamage(uint16_t playerId, float damage, int weapon, int bodyPart) {
+void CLocalPlayer::SendTakeDamageImpl(uint16_t playerId, float damage, int weapon, int bodyPart) {
     float d = static_cast<float>(static_cast<double>(damage) * 0.33f);
     SendDamage(&g_rpcGiveTakeDamage, true, playerId, d, weapon, bodyPart);
 }
 
 // 0x10006780: damage the local player dealt to playerId (bit 0; OnPlayerGiveDamage in open.mp).
-void CLocalPlayer::SendGiveDamage(uint16_t playerId, float damage, int weapon, int bodyPart) {
+void CLocalPlayer::SendGiveDamageImpl(uint16_t playerId, float damage, int weapon, int bodyPart) {
     float d = static_cast<float>(static_cast<double>(damage) * 0.33f);
     SendDamage(&g_rpcGiveTakeDamage, false, playerId, d, weapon, bodyPart);
 }
 
 // 0x10006890: damage to an actor (no multiplier).
-void CLocalPlayer::SendGiveActorDamage(uint16_t actorId, float damage, int weapon, int bodyPart) {
+void CLocalPlayer::SendGiveActorDamageImpl(uint16_t actorId, float damage, int weapon, int bodyPart) {
     SendDamage(&g_rpcGiveActorDamage, false, actorId, damage, weapon, bodyPart);
 }
 
@@ -657,27 +657,27 @@ void CLocalPlayer::InjectMiscHooks() {
     RH_METHOD("CLocalPlayer::ResetAllSyncAttributes",       0x10002E70, &CLocalPlayer::ResetAllSyncAttributes);
     RH_METHOD("CLocalPlayer::ProcessHeadTracking",          0x10002F80, &CLocalPlayer::ProcessHeadTracking);
     RH_METHOD("CLocalPlayer::ApplySpecialAction",           0x100030C0, &CLocalPlayer::ApplySpecialAction);
-    RH_METHOD("CLocalPlayer::UpdateSurfing",                0x10003460, &CLocalPlayer::UpdateSurfing);
+    RH_METHOD("CLocalPlayer::UpdateSurfing",                0x10003460, &CLocalPlayer::UpdateSurfingImpl);
     RH_METHOD("CLocalPlayer::ProcessSurfing",               0x10003600, &CLocalPlayer::ProcessSurfing);
     RH_METHOD("CLocalPlayer::GetSendRate",                  0x100039F0, &CLocalPlayer::GetSendRate);
-    RH_METHOD("CLocalPlayer::SetColor",                     0x10003D50, &CLocalPlayer::SetColor);
-    RH_METHOD("CLocalPlayer::GetColorAsARGB",               0x10003DA0, &CLocalPlayer::GetColorAsARGB);
+    RH_METHOD("CLocalPlayer::SetColor",                     0x10003D50, &CLocalPlayer::SetColorImpl);
+    RH_METHOD("CLocalPlayer::GetColorAsARGB",               0x10003DA0, &CLocalPlayer::GetColorAsARGBImpl);
     RH_METHOD("CLocalPlayer::CheckWorldBounds",             0x10003DD0, &CLocalPlayer::CheckWorldBounds);
     RH_METHOD("CLocalPlayer::CheckWorldBoundsInCar",        0x10003E30, &CLocalPlayer::CheckWorldBoundsInCar);
-    RH_METHOD("CLocalPlayer::SpectateVehicle",              0x10004080, &CLocalPlayer::SpectateVehicle);
-    RH_METHOD("CLocalPlayer::SpectatePlayer",               0x100040D0, &CLocalPlayer::SpectatePlayer);
+    RH_METHOD("CLocalPlayer::SpectateVehicle",              0x10004080, &CLocalPlayer::SpectateVehicleImpl);
+    RH_METHOD("CLocalPlayer::SpectatePlayer",               0x100040D0, &CLocalPlayer::SpectatePlayerImpl);
     RH_METHOD("CLocalPlayer::GetCameraTargets",             0x10004290, &CLocalPlayer::GetCameraTargets);
     RH_METHOD("CLocalPlayer::ProcessCameraTarget",          0x10004550, &CLocalPlayer::ProcessCameraTarget);
     RH_METHOD("CLocalPlayer::DrawCameraTargetLabels",       0x100046A0, &CLocalPlayer::DrawCameraTargetLabels);
     RH_METHOD("CLocalPlayer::SetInterior",                  0x10005780, &CLocalPlayer::SetInterior);
     RH_METHOD("CLocalPlayer::SendCommand",                  0x10005820, &CLocalPlayer::SendCommand);
-    RH_METHOD("CLocalPlayer::SendEnterVehicleNotification", 0x100058E0, &CLocalPlayer::SendEnterVehicleNotification);
-    RH_METHOD("CLocalPlayer::SendExitVehicleNotification",  0x10005A00, &CLocalPlayer::SendExitVehicleNotification);
+    RH_METHOD("CLocalPlayer::SendEnterVehicleNotification", 0x100058E0, &CLocalPlayer::SendEnterVehicleNotificationImpl);
+    RH_METHOD("CLocalPlayer::SendExitVehicleNotification",  0x10005A00, &CLocalPlayer::SendExitVehicleNotificationImpl);
     RH_METHOD("CLocalPlayer::UpdateVehicleDamage",          0x10005BE0, &CLocalPlayer::UpdateVehicleDamage);
     RH_METHOD("CLocalPlayer::ProcessSpectating",            0x10006320, &CLocalPlayer::ProcessSpectating);
-    RH_METHOD("CLocalPlayer::SendTakeDamage",               0x10006670, &CLocalPlayer::SendTakeDamage);
-    RH_METHOD("CLocalPlayer::SendGiveDamage",               0x10006780, &CLocalPlayer::SendGiveDamage);
-    RH_METHOD("CLocalPlayer::SendGiveActorDamage",          0x10006890, &CLocalPlayer::SendGiveActorDamage);
+    RH_METHOD("CLocalPlayer::SendTakeDamage",               0x10006670, &CLocalPlayer::SendTakeDamageImpl);
+    RH_METHOD("CLocalPlayer::SendGiveDamage",               0x10006780, &CLocalPlayer::SendGiveDamageImpl);
+    RH_METHOD("CLocalPlayer::SendGiveActorDamage",          0x10006890, &CLocalPlayer::SendGiveActorDamageImpl);
     RH_METHOD("CLocalPlayer::ProcessUnoccupiedSync",        0x10006BD0, &CLocalPlayer::ProcessUnoccupiedSync);
     RH_METHOD("CLocalPlayer::ProcessEnterNearestVehicle",   0x10006DA0, &CLocalPlayer::ProcessEnterNearestVehicle);
 }

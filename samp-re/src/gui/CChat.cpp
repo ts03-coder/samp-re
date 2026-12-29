@@ -15,7 +15,6 @@
 
 namespace {
 // Strips {RRGGBB} color codes from the shadow text (cdecl).
-inline void StripColorCodes(char* text) { samp::Cdecl<void>(0x100B5830, text); }
 // GTA screen width (RsGlobal.maximumWidth): on wide screens the shadow is drawn in 8 directions.
 inline int ScreenWidth() { return *reinterpret_cast<int*>(0x00C17044); }
 
@@ -37,7 +36,7 @@ void dx::CDXUTScrollBar::SetTrackPos(int pos) {
 }
 
 // 0x10067C00: InitSamp allocates the memory.
-CChat* CChat::Construct(void* device, CFonts* fonts, const char* logPath) {
+CChat* CChat::ConstructImpl(void* device, CFonts* fonts, const char* logPath) {
     m_pDevice = device;
     m_pFonts = fonts;
     m_nMode = 2;
@@ -107,7 +106,7 @@ void CChat::UpdateScrollBar() {
 }
 
 // 0x10066B20: the /pagesize command.
-void CChat::SetPageSize(int lines) {
+void CChat::SetPageSizeImpl(int lines) {
     if (lines > 9 && lines < 101) {
         m_nPageSize = lines;
         UpdateScrollBar();
@@ -155,7 +154,7 @@ void CChat::RenderText(const char* text, RECT rect, uint32_t color) {
     if (m_nMode == 2) {
         char buf[0x200] = {};
         std::strncpy(buf, text, 0x1FF);
-        StripColorCodes(buf);
+        game::orig::StripColorCodes(buf);
         int slen = static_cast<int>(std::strlen(buf));
         auto shadow = [&] { dx::DrawText(shadowFont, m_pSprite, buf, slen, &rect, DT_NOCLIP_ | DT_SINGLELINE_, 0xFF000000); };
         auto moveY = [&](int d) { rect.top += d; rect.bottom += d; };
@@ -195,7 +194,7 @@ void CChat::WriteLog(int type, const char* text, const char* prefix) {
 }
 
 // 0x10067120
-void CChat::CreateScrollBar(dxut::CDXUTDialog* dialog) {
+void CChat::CreateScrollBarImpl(dxut::CDXUTDialog* dialog) {
     m_pDialog = dialog;
     if (!dialog) return;
     void* mem = samp::crt::New(dx::CDXUTScrollBar::kSize);
@@ -310,7 +309,7 @@ void CChat::AddEntry(int type, const char* text, const char* prefix, uint32_t te
 }
 
 // 0x10067680: the scroll bar is visible when the history is scrolled up or the input is open.
-void CChat::Draw() {
+void CChat::DrawImpl() {
     if (!m_pScrollBar) return;
     if (m_nMode && (m_pScrollBar->m_nPosition != 100 - m_nPageSize || samp::pInput()->m_bEnabled))
         m_pScrollBar->SetVisible(true);
@@ -353,17 +352,17 @@ void CChat::RenderToSurface() {
 }
 
 // 0x100678A0: RPC Chat: control characters in the text become spaces (right in the caller's buffer).
-void CChat::AddChatMessage(const char* prefix, uint32_t color, const char* text) {
+void CChat::AddChatMessageImpl(const char* prefix, uint32_t color, const char* text) {
     char* p = const_cast<char*>(text);
     ReplaceControlChars(p);
     AddEntry(CHAT_TYPE_CHAT, p, prefix, m_textColor, color);
 }
 
 // 0x100679F0 — RPC ClientMessage (RGBA → ARGB).
-void CChat::AddMessage(uint32_t color, const char* text) {
+void CChat::AddMessageImpl(uint32_t color, const char* text) {
     char* p = const_cast<char*>(text);
     if (std::strlen(p) >= 0x91) return;
-    game::orig::Unk_100B5870(p, 0xFF);
+    game::orig::InsertControlKeys(p, 0xFF);
     FilterInvalidChars(p);
     AddEntry(CHAT_TYPE_MESSAGE, p, nullptr, (color >> 8) | 0xFF000000, 0);
 }
@@ -428,24 +427,24 @@ void __cdecl AddDebugMessageImpl(CChat* chat, const char* fmt, ...) {
 
 void InjectChatHooks() {
     RH_METHOD("CDXUTScrollBar::SetTrackPos",   0x10066960, &dx::CDXUTScrollBar::SetTrackPos);
-    RH_METHOD("CChat::CChat",                  0x10067C00, &CChat::Construct);
+    RH_METHOD("CChat::CChat",                  0x10067C00, &CChat::ConstructImpl);
     RH_METHOD("CChat::UpdateFontMetrics",      0x100669A0, &CChat::UpdateFontMetrics);
     RH_METHOD("CChat::OnLostDevice",           0x10066A20, &CChat::OnLostDevice);
     RH_METHOD("CChat::UpdateScrollBar",        0x10066A80, &CChat::UpdateScrollBar);
-    RH_METHOD("CChat::SetPageSize",            0x10066B20, &CChat::SetPageSize);
+    RH_METHOD("CChat::SetPageSize",            0x10066B20, &CChat::SetPageSizeImpl);
     RH_METHOD("CChat::PageUp",                 0x10066B50, &CChat::PageUp);
     RH_METHOD("CChat::PageDown",               0x10066BB0, &CChat::PageDown);
     RH_METHOD("CChat::ScrollToBottom",         0x10066C10, &CChat::ScrollToBottom);
     RH_METHOD("CChat::FilterInvalidChars",     0x10066CA0, &CChat::FilterInvalidChars);
     RH_METHOD("CChat::RenderText",             0x10066CF0, &CChat::RenderText);
     RH_METHOD("CChat::WriteLog",               0x10067050, &CChat::WriteLog);
-    RH_METHOD("CChat::CreateScrollBar",        0x10067120, &CChat::CreateScrollBar);
+    RH_METHOD("CChat::CreateScrollBar",        0x10067120, &CChat::CreateScrollBarImpl);
     RH_METHOD("CChat::RenderEntries",          0x100671C0, &CChat::RenderEntries);
     RH_METHOD("CChat::AddEntry",               0x10067460, &CChat::AddEntry);
-    RH_METHOD("CChat::Draw",                   0x10067680, &CChat::Draw);
+    RH_METHOD("CChat::Draw",                   0x10067680, &CChat::DrawImpl);
     RH_METHOD("CChat::RenderToSurface",        0x10067750, &CChat::RenderToSurface);
-    RH_METHOD("CChat::AddChatMessage",         0x100678A0, &CChat::AddChatMessage);
-    RH_METHOD("CChat::AddMessage",             0x100679F0, &CChat::AddMessage);
+    RH_METHOD("CChat::AddChatMessage",         0x100678A0, &CChat::AddChatMessageImpl);
+    RH_METHOD("CChat::AddMessage",             0x100679F0, &CChat::AddMessageImpl);
     RH_METHOD("CChat::OnResetDevice",          0x10067A50, &CChat::OnResetDevice);
     RH_FN("CChat::AddInfoMessage",             0x10067970, &AddInfoMessageImpl);
     RH_FN("CChat::AddDebugMessage",            0x100678F0, &AddDebugMessageImpl);

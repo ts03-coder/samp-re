@@ -17,21 +17,14 @@ inline void SetEnabled(void* c, bool v) { dx::VCall<void, 0x38>(c, v); }
 inline void SetVisible(void* c, bool v) { dx::VCall<void, 0x40>(c, v); }
 inline void UpdateRects(void* c)        { dx::VCall<void, 0x4C>(c); }
 inline void OnInit(void* c)             { dx::VCall<void, 0x04>(c); }
-inline dxut::CDXUTListBox* ListBoxConstruct(void* mem, void* dialog) { return samp::Thiscall<dxut::CDXUTListBox*>(0x1008E680, mem, dialog); }
-inline void RemoveAllItems(void* l) { samp::Thiscall<void>(0x1008C0E0, l); }
-inline void AddItem(void* l, const char* text, void* data, uint32_t color) { samp::Thiscall<void>(0x1008A0E0, l, text, data, color); }
-inline void SetItemColumn(void* l, int row, int col, const char* text) { samp::Thiscall<void>(0x100886F0, l, row, col, text); }
-inline dxut::DXUTListBoxItem* GetItem(void* l, int index) { return samp::Thiscall<dxut::DXUTListBoxItem*>(0x1008A2B0, l, index); }
-inline void SelectItem(void* l, int index) { samp::Thiscall<void>(0x1008A2E0, l, index); }
-inline void OnRender(void* d, float t) { samp::Thiscall<void>(0x100901D0, d, t); }
-inline void BlendColorInit(void* c, uint32_t a, uint32_t b, uint32_t h) { samp::Thiscall<void>(0x10085D00, c, a, b, h); }
+inline dxut::CDXUTListBox* ListBoxConstruct(void* mem, dxut::CDXUTDialog* dialog) { return static_cast<dxut::CDXUTListBox*>(mem)->Construct(dialog); }
 inline dxut::DXUTBlendColor* Element0Texture(dxut::CDXUTControl* control) { return &control->m_Elements.m_pData[0]->TextureColor; }
 
-void* Fonts() { return samp::Var<void*>(samp::addr::pFonts); }
-SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) { return samp::Thiscall<SIZE*>(0x1006AB40, Fonts(), out, text, format); }
-SIZE* MeasureCaption(SIZE* out, const char* text, uint32_t format) { return samp::Thiscall<SIZE*>(0x1006AA90, Fonts(), out, text, format); }
+CFonts* Fonts() { return samp::Var<CFonts*>(samp::addr::pFonts); }
+SIZE* MeasureText(SIZE* out, const char* text, uint32_t format) { return Fonts()->MeasureSmallText(out, text, format); }
+SIZE* MeasureCaption(SIZE* out, const char* text, uint32_t format) { return Fonts()->MeasureText(out, text, format); }
 void FontsDrawText(const char* text, RECT r, uint32_t color) {
-    samp::Thiscall<void>(0x1006AD70, Fonts(), static_cast<void*>(nullptr), text, r, 0x120u, color, 1);
+    Fonts()->RenderSmallText(nullptr, text, r, 0x120u, color, 1);
 }
 // Unsigned -> double, like fild + the 2^32 correction in the original.
 inline double U2D(uint32_t v) { return static_cast<double>(v); }
@@ -107,7 +100,7 @@ __declspec(noinline) int __fastcall FindEntry(CPtrArray* a, void*, uint32_t id) 
 // ---- CDownloadWindow ----
 
 // 0x1006A860
-CDownloadWindow* CDownloadWindow::Construct(void* device) {
+CDownloadWindow* CDownloadWindow::ConstructImpl(void* device) {
     m_entries.m_pData = nullptr;
     m_entries.m_nCount = 0;
     m_pDevice = device;
@@ -132,7 +125,7 @@ CDownloadWindow* CDownloadWindow::Construct(void* device) {
 }
 
 // 0x10069FF0
-void CDownloadWindow::Recalc() {
+void CDownloadWindow::RecalcImpl() {
     m_pDialog->m_width = m_width;
     m_pDialog->m_height = m_height;
     RECT r;
@@ -183,9 +176,9 @@ void CDownloadWindow::Show(int total) {
 }
 
 // 0x1006A1A0: the dialog and column headers.
-void CDownloadWindow::Draw() {
+void CDownloadWindow::DrawImpl() {
     if (!m_bEnabled) return;
-    if (m_pDialog) OnRender(m_pDialog, 10.0f);
+    if (m_pDialog) m_pDialog->OnRender(10.0f);
     RECT r;
     GetRect(&r);
     int top = r.top + m_pDialog->m_nCaptionHeight + 3;
@@ -197,7 +190,7 @@ void CDownloadWindow::Draw() {
 }
 
 // 0x1006A350
-void CDownloadWindow::Create(dxut::CDXUTDialog* dialog) {
+void CDownloadWindow::CreateImpl(dxut::CDXUTDialog* dialog) {
     m_pDialog = dialog;
     if (!dialog) return;
     void* mem = samp::crt::New(sizeof(dxut::CDXUTListBox));
@@ -210,7 +203,7 @@ void CDownloadWindow::Create(dxut::CDXUTDialog* dialog) {
     m_pListBox->m_width = m_width - 4;
     UpdateRects(m_pListBox);
     OnInit(m_pListBox);
-    BlendColorInit(Element0Texture(m_pListBox), 0xC8FFFFFF, 0xC8808080, 0);
+    Element0Texture(m_pListBox)->Init(0xC8FFFFFF, 0xC8808080, 0);
     SetEnabled(m_pListBox, false);
     SetVisible(m_pListBox, false);
     m_pListBox->m_nColumns = 2;
@@ -227,7 +220,7 @@ void CDownloadWindow::Clear() {
             m_entries.RemoveAt(i);
         }
     }
-    RemoveAllItems(m_pListBox);
+    m_pListBox->RemoveAllItems();
 }
 
 // 0x1006A570: adds or updates a file's row and recalculates the speed (once a second).
@@ -246,13 +239,13 @@ void CDownloadWindow::UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint
         e->m_nDone = done;
         e->m_nTotal = total;
         std::snprintf(text, sizeof(text), type == 1 ? "Model" : "Texture");
-        AddItem(m_pListBox, text, reinterpret_cast<void*>(-1), 0xFFFFFFFF);
+        m_pListBox->AddItem(text, reinterpret_cast<void*>(-1), 0xFFFFFFFF);
         e->m_nRow = m_entries.m_nCount;
         m_entries.Add(e);
         std::snprintf(text, sizeof(text), "0x%X", id);
-        SetItemColumn(m_pListBox, e->m_nRow, 0, text);
-        SelectItem(m_pListBox, e->m_nRow);
-        GetItem(m_pListBox, e->m_nRow)->bNoHighlight = true;
+        m_pListBox->SetItemColumn(e->m_nRow, 0, text);
+        m_pListBox->SelectItem(e->m_nRow);
+        m_pListBox->GetItem(e->m_nRow)->bNoHighlight = true;
         delta = done;
     } else {
         e = static_cast<DownloadEntry*>(static_cast<uint32_t>(index) < m_entries.m_nCount ? m_entries.m_pData[index] : nullptr);
@@ -284,7 +277,7 @@ void CDownloadWindow::UpdateEntry(uint8_t type, uint32_t id, uint8_t state, uint
         std::snprintf(text, sizeof(text), "{77AA77}%.0f%%", static_cast<double>(percent));
         break;
     }
-    SetItemColumn(m_pListBox, e->m_nRow, 1, text);
+    m_pListBox->SetItemColumn(e->m_nRow, 1, text);
 
     if (m_nTotal > 0) {
         std::snprintf(caption, sizeof(caption), "Updating models.. [%d/%d] (%.2f KB/s)", m_nCompleted, m_nTotal,
@@ -310,12 +303,12 @@ void InjectDownloadWindowHooks() {
     RH_METHOD("CPtrArray::Add",                  0x1006A4A0, &CPtrArray::Add);
     RH_METHOD("CPtrArray::RemoveAt",             0x1006A500, &CPtrArray::RemoveAt);
     RH_METHOD("CPtrArray::Destroy",              0x1006A850, &CPtrArray::Destroy);
-    RH_METHOD("CDownloadWindow::CDownloadWindow", 0x1006A860, &CDownloadWindow::Construct);
-    RH_METHOD("CDownloadWindow::Recalc",         0x10069FF0, &CDownloadWindow::Recalc);
+    RH_METHOD("CDownloadWindow::CDownloadWindow", 0x1006A860, &CDownloadWindow::ConstructImpl);
+    RH_METHOD("CDownloadWindow::Recalc",         0x10069FF0, &CDownloadWindow::RecalcImpl);
     RH_METHOD("CDownloadWindow::GetRect",        0x1006A0D0, &CDownloadWindow::GetRect);
     RH_METHOD("CDownloadWindow::Show",           0x1006A100, &CDownloadWindow::Show);
-    RH_METHOD("CDownloadWindow::Draw",           0x1006A1A0, &CDownloadWindow::Draw);
-    RH_METHOD("CDownloadWindow::Create",         0x1006A350, &CDownloadWindow::Create);
+    RH_METHOD("CDownloadWindow::Draw",           0x1006A1A0, &CDownloadWindow::DrawImpl);
+    RH_METHOD("CDownloadWindow::Create",         0x1006A350, &CDownloadWindow::CreateImpl);
     RH_METHOD("CDownloadWindow::Clear",          0x1006A530, &CDownloadWindow::Clear);
     RH_METHOD("CDownloadWindow::UpdateEntry",    0x1006A570, &CDownloadWindow::UpdateEntry);
     RH_METHOD("CDownloadWindow::Hide",           0x1006A960, &CDownloadWindow::Hide);

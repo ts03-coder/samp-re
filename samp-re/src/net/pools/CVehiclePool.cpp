@@ -17,7 +17,6 @@ namespace {
 int g_rpcVehicleDestroyed = 136;   // 0x100E648C
 
 inline CLicensePlate*& LicensePlateHolder() { return samp::Var<CLicensePlate*>(0x1026E8E8); }
-inline void* LoadTexture(CLicensePlate* holder, const char* name) { return samp::Thiscall<void*>(0x1006D110, holder, name); } // [~]
 }
 
 // 0x1001E2C0. GetTickCount is called for every slot.
@@ -48,7 +47,7 @@ void CVehiclePool::UpdateLastIndex() {
 }
 
 // 0x1001E930. A slot counts as used if m_pObject is set; m_bNotEmpty isn't checked.
-int CVehiclePool::New(NEW_VEHICLE* d) {
+int CVehiclePool::NewImpl(NEW_VEHICLE* d) {
     if (m_pObject[d->wVehicleID]) {
         samp::pChat()->AddInfoMessage("Warning: vehicle %u was not deleted", static_cast<unsigned>(d->wVehicleID));
         Delete(d->wVehicleID);
@@ -77,7 +76,7 @@ int CVehiclePool::New(NEW_VEHICLE* d) {
 }
 
 // 0x1001E330
-int CVehiclePool::Delete(uint16_t id) {
+int CVehiclePool::DeleteImpl(uint16_t id) {
     if (id >= MAX_VEHICLES || !m_bNotEmpty[id] || !m_pObject[id]) return 0;
     m_pObject[id]->Unk_100B7950();
     CVehicle* veh = m_pObject[id];
@@ -93,7 +92,7 @@ int CVehiclePool::Delete(uint16_t id) {
 }
 
 // 0x10001110
-CVehicle* CVehiclePool::GetAt(uint16_t id) {
+CVehicle* CVehiclePool::GetAtImpl(uint16_t id) {
     if (id < MAX_VEHICLES && m_bNotEmpty[id]) return m_pObject[id];
     return nullptr;
 }
@@ -105,12 +104,12 @@ int CVehiclePool::GetSlotState(uint16_t id) {
 }
 
 // 0x1001E3B0. Doesn't check the range of id or nullptr.
-void CVehiclePool::LinkToInterior(uint16_t id, int interior) {
+void CVehiclePool::LinkToInteriorImpl(uint16_t id, int interior) {
     if (m_bNotEmpty[id]) m_pObject[id]->LinkToInterior(interior);
 }
 
 // 0x1001E3E0 — RPC SetVehicleParamsForPlayer.
-void CVehiclePool::SetParamsForPlayer(uint16_t id, uint8_t objective, uint8_t doorsLocked) {
+void CVehiclePool::SetParamsForPlayerImpl(uint16_t id, uint8_t objective, uint8_t doorsLocked) {
     if (id >= MAX_VEHICLES || !m_bNotEmpty[id]) return;
     CVehicle* veh = m_pObject[id];
     if (!veh || !m_bIsActive[id]) return;
@@ -122,14 +121,14 @@ void CVehiclePool::SetParamsForPlayer(uint16_t id, uint8_t objective, uint8_t do
 }
 
 // 0x1001E440. The search starts at ID 1; the upper 16 bits of eax are garbage in the original.
-uint16_t CVehiclePool::FindIDFromGtaPtr(void* gtaVehicle) {
+uint16_t CVehiclePool::FindIDFromGtaPtrImpl(void* gtaVehicle) {
     for (int i = 1; i <= m_nLastIndex; ++i)
         if (gtaVehicle == m_pGameObject[i]) return static_cast<uint16_t>(i);
     return 0xFFFF;
 }
 
 // 0x1001E470. Doesn't check the range of id.
-int CVehiclePool::GetRefFromId(int id) {
+int CVehiclePool::GetRefFromIdImpl(int id) {
     if (m_pGameObject[id]) return game::orig::GetVehicleRef(m_pGameObject[id]);
     return 0xFFFF;
 }
@@ -153,7 +152,7 @@ uint16_t CVehiclePool::FindNearestToCamera() {
 void CVehiclePool::ProcessLicensePlates() {
     if (!m_bNeedsToInitLicensePlates) return;
     if (LicensePlateHolder() && !LicensePlateHolder()->m_pDefaultTexture)
-        LicensePlateHolder()->m_pDefaultTexture = LoadTexture(LicensePlateHolder(), "XYZSR998");
+        LicensePlateHolder()->m_pDefaultTexture = LicensePlateHolder()->Create("XYZSR998");
     for (uint16_t i = 0; static_cast<int>(i) <= m_nLastIndex; ++i)
         if (m_bNotEmpty[i]) m_pObject[i]->Unk_100B7900();
 }
@@ -251,7 +250,7 @@ void CVehiclePool::ProcessWaitingList() {
 }
 
 // 0x1001EC80
-void CVehiclePool::Process() {
+void CVehiclePool::ProcessImpl() {
     uint32_t now = GetTickCount();
     CLocalPlayer* lp = samp::pNetGame()->m_pPools->m_pPlayer->m_pLocalPlayer;
     int sent = 0;   // unoccupied syncs per frame, at most three
@@ -303,14 +302,14 @@ void InjectVehiclePoolHooks() {
     RH_METHOD("CVehiclePool::CVehiclePool",        0x1001E2C0, &CVehiclePool::Construct);
     RH_METHOD("CVehiclePool::~CVehiclePool",       0x1001E910, &CVehiclePool::Destruct);
     RH_METHOD("CVehiclePool::UpdateLastIndex",     0x1001E260, &CVehiclePool::UpdateLastIndex);
-    RH_METHOD("CVehiclePool::New",                 0x1001E930, &CVehiclePool::New);
-    RH_METHOD("CVehiclePool::Delete",              0x1001E330, &CVehiclePool::Delete);
-    RH_METHOD("CVehiclePool::GetAt",               0x10001110, &CVehiclePool::GetAt);
+    RH_METHOD("CVehiclePool::New",                 0x1001E930, &CVehiclePool::NewImpl);
+    RH_METHOD("CVehiclePool::Delete",              0x1001E330, &CVehiclePool::DeleteImpl);
+    RH_METHOD("CVehiclePool::GetAt",               0x10001110, &CVehiclePool::GetAtImpl);
     RH_METHOD("CVehiclePool::GetSlotState",        0x10001140, &CVehiclePool::GetSlotState);
-    RH_METHOD("CVehiclePool::LinkToInterior",      0x1001E3B0, &CVehiclePool::LinkToInterior);
-    RH_METHOD("CVehiclePool::SetParamsForPlayer",  0x1001E3E0, &CVehiclePool::SetParamsForPlayer);
-    RH_METHOD("CVehiclePool::FindIDFromGtaPtr",    0x1001E440, &CVehiclePool::FindIDFromGtaPtr);
-    RH_METHOD("CVehiclePool::GetRefFromId",        0x1001E470, &CVehiclePool::GetRefFromId);
+    RH_METHOD("CVehiclePool::LinkToInterior",      0x1001E3B0, &CVehiclePool::LinkToInteriorImpl);
+    RH_METHOD("CVehiclePool::SetParamsForPlayer",  0x1001E3E0, &CVehiclePool::SetParamsForPlayerImpl);
+    RH_METHOD("CVehiclePool::FindIDFromGtaPtr",    0x1001E440, &CVehiclePool::FindIDFromGtaPtrImpl);
+    RH_METHOD("CVehiclePool::GetRefFromId",        0x1001E470, &CVehiclePool::GetRefFromIdImpl);
     RH_METHOD("CVehiclePool::FindNearestToCamera", 0x1001E4B0, &CVehiclePool::FindNearestToCamera);
     RH_METHOD("CVehiclePool::ProcessLicensePlates",0x1001E620, &CVehiclePool::ProcessLicensePlates);
     RH_METHOD("CVehiclePool::Unk_1001E690",        0x1001E690, &CVehiclePool::Unk_1001E690);
@@ -319,5 +318,5 @@ void InjectVehiclePoolHooks() {
     RH_METHOD("CVehiclePool::FindAlongRay",        0x1001E7E0, &CVehiclePool::FindAlongRay);
     RH_METHOD("CVehiclePool::SendVehicleDestroyed",0x1001EAE0, &CVehiclePool::SendVehicleDestroyed);
     RH_METHOD("CVehiclePool::ProcessWaitingList",  0x1001EBC0, &CVehiclePool::ProcessWaitingList);
-    RH_METHOD("CVehiclePool::Process",             0x1001EC80, &CVehiclePool::Process);
+    RH_METHOD("CVehiclePool::Process",             0x1001EC80, &CVehiclePool::ProcessImpl);
 }

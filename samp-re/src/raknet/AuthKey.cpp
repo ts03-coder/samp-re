@@ -7,15 +7,16 @@
 #include "../game/CGame.h"
 #include "AuthKey.h"
 #include "TTMath.h"
+#include "../archive/Sha1.h"
 
 namespace {
-struct SHA1 {
-    alignas(4) uint8_t state[0x68];
-    SHA1() { samp::Thiscall<void*>(0x100633D0, state); }                  // SHA1::SHA1
-    ~SHA1() { samp::Thiscall<void>(0x10063360, state); }                  // SHA1::~SHA1
+struct Sha1Context {
+    SHA1 state;
+    Sha1Context() { state.Construct(); }
+    ~Sha1Context() { state.Destruct(); }
     void Digest(const char* text, uint32_t (&digest)[5]) {
-        samp::Thiscall<void>(0x10063BB0, state, text, static_cast<unsigned>(strlen(text)));   // SHA1::Input
-        samp::Thiscall<bool>(0x10063AF0, state, digest);                  // SHA1::Result
+        state.InputChars(text, static_cast<unsigned>(strlen(text)));
+        state.Result(digest);
     }
 };
 template <class R, class... A> R VCallArchive(uintptr_t slot, A... args) {
@@ -42,15 +43,15 @@ void __cdecl raknet::DigestToHex(char* out, const uint8_t* digest) {
 }
 // 0x10056FB0: no reply is written without the game or a ped. The camera and the distance to the ped don't affect the result.
 void __cdecl raknet::GenerateAuthKeyResponse(char* out, const char* key) {
-    SHA1 sha;
-    if (!samp::pGame() || !samp::Cdecl<void*>(0x100B33D0)) return;   // game::FindPlayerPedGta
+    Sha1Context sha;
+    if (!samp::pGame() || !game::orig::FindPlayerPedGta()) return;
     samp::pGame()->m_pCamera->SetPosition(1093.0f, -2036.0f, 90.0f, 0.0f, 0.0f, 0.0f);
     samp::pGame()->m_pCamera->LookAt(384.0f, -1557.0f, 20.0f, 2);
     uint32_t digest[5] = {};
     sha.Digest(key, digest);
     auto* bytes = reinterpret_cast<uint8_t*>(digest);
-    void* ped = samp::Thiscall<void*>(0x10001010, samp::pGame());          // CGame::FindPlayerPed
-    samp::Thiscall<double>(0x1009EA80, ped);                               // CEntity::GetDistanceFromLocalPlayerPed
+    CEntity* ped = samp::pGame()->FindPlayerPed();
+    ped->GetDistanceFromLocalPlayerPed();
 
     const int index = VCallArchive<int>(0x1C, kAuthFileHash);              // GetFileIndex
     if (index != -1) {
@@ -58,7 +59,7 @@ void __cdecl raknet::GenerateAuthKeyResponse(char* out, const char* key) {
         constexpr uint8_t kGroupXor[4] = {0x2F, 0x45, 0x6F, 0xDB};
         for (int i = 0; i < 20; ++i)
             for (int k = 0; k < 100; ++k) bytes[i] ^= file[k] ^ kGroupXor[i / 5];
-        samp::Cdecl<void>(0x100A9C30, kGtaCode, 20);                       // game::UnprotectMemory
+        game::orig::UnprotectMemory(kGtaCode, 20);
         uint8_t code[20];
         memcpy(code, reinterpret_cast<const void*>(kGtaCode), sizeof(code));
         for (int i = 0; i < 20; ++i) bytes[i] ^= code[i];
@@ -67,7 +68,7 @@ void __cdecl raknet::GenerateAuthKeyResponse(char* out, const char* key) {
 }
 // 0x1005F860: SHA-1 of the key with its bit pairs swapped, taken as a number, times multiplier, in hex. Without CNetGame the multiplier is 1 less.
 void __cdecl raknet::GenerateGPCI(char* out, const char* key, uint32_t multiplier) {
-    SHA1 sha;
+    Sha1Context sha;
     uint32_t digest[5] = {};
     sha.Digest(key, digest);
     auto* bytes = reinterpret_cast<uint8_t*>(digest);

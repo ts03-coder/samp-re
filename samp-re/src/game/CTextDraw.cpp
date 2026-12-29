@@ -3,6 +3,7 @@
 #include "../Globals.h"
 #include "../core/Hook.h"
 #include "../net/CDownloader.h"
+#include "../gui/CSnapshot.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -10,14 +11,7 @@
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
 inline void*& TdTexture(int slot) { return (&G<void*>(0x1026B2B8))[slot]; }
-inline int AllocTextDrawSlot() { return samp::Cdecl<int>(0x100B2290); }
-inline void FreeTextDrawSlot(int s) { samp::Cdecl<void>(0x100B22C0, s); }
-inline int TextureLoadTxd(const char* name, const char* file, int samp) { return samp::Cdecl<int>(0x100B2300, name, file, samp); }
-inline void* TextureRead(const char* txd, const char* tex) { return samp::Cdecl<void*>(0x100B23D0, txd, tex); }
 inline CDownloader* Downloader() { return samp::Var<CDownloader*>(samp::addr::pDownloader); }
-inline int ModelExists(int m) { return samp::Stdcall<int>(0x100B3540, m); }
-inline int ModelLoaded(int m) { return samp::Stdcall<int>(0x100B3520, m); }
-inline int IsValidModel(int m) { return samp::Stdcall<int>(0x100B3CE0, m); }
 inline int Ftol(double v) { return static_cast<int>(v); }
 // samp.dll's CFont wrappers (0x1009F730…).
 namespace font {
@@ -59,29 +53,29 @@ void CTextDraw::LoadSprite() {
         int ok;
         if (!std::memcmp(lib, "samaps", 7)) {
             std::memcpy(txd, "samaps", 7);
-            ok = TextureLoadTxd(txd, "samaps", 1);
+            ok = game::orig::TextureLoadTxd(txd, "samaps", 1);
         } else if (!std::memcmp(lib, "vehicleprev", 12)) {
             std::memcpy(txd, "vehicleprev", 12);
-            ok = TextureLoadTxd(txd, "vehicles128", 1);
+            ok = game::orig::TextureLoadTxd(txd, "vehicles128", 1);
         } else if (Downloader() && std::strlen(lib) < 10 && !std::strncmp(lib, "mdl", 3)) {
             int id = std::atoi(lib + 3);
             if (!Downloader()->IsCustomModel(id)) return;
             if (!Downloader()->Unk_1000CE50(id) && !Downloader()->Unk_1000CFE0(id)) return;
-            uint32_t v = samp::Thiscall<uint32_t>(0x1000CF40, Downloader(), id);
+            uint32_t v = Downloader()->Unk_1000CF40(id);
             if (!v) return;
             std::sprintf(txd, "%X", v);
             ok = 1;
         } else {
             std::strncpy(txd, lib, 10);
-            ok = TextureLoadTxd(txd, lib, 0);
+            ok = game::orig::TextureLoadTxd(txd, lib, 0);
         }
         if (!ok) return;
     }
-    TdTexture(m_nTextureSlot) = TextureRead(txd, tex);
+    TdTexture(m_nTextureSlot) = game::orig::TextureRead(txd, tex);
 }
 
 // 0x100B26C0
-void CTextDraw::Destruct() { FreeTextDrawSlot(m_nTextureSlot); }
+void CTextDraw::Destruct() { game::orig::FreeTextDrawSlot(m_nTextureSlot); }
 
 // 0x100B26D0: sets new text: checks that '~' come in pairs (at most 24 characters inside); ~k~ isn't allowed
 // in strings longer than 255; a sprite reloads its texture.
@@ -117,8 +111,8 @@ void CTextDraw::SetText(const char* s) {
         m_bHasKeyCodes = 0;
     }
     if (m_nFont == 4 && m_nTextureSlot != -1) {
-        FreeTextDrawSlot(m_nTextureSlot);
-        m_nTextureSlot = AllocTextDrawSlot();
+        game::orig::FreeTextDrawSlot(m_nTextureSlot);
+        m_nTextureSlot = game::orig::AllocTextDrawSlot();
         LoadSprite();
     }
 }
@@ -133,7 +127,7 @@ void CTextDraw::DrawSpriteBox() {
     rect.right = static_cast<float>((static_cast<double>(x) + m_fLineWidth) * sx);
     rect.bottom = static_cast<float>((static_cast<double>(y) + m_fLineHeight) * sy);
     void* color = m_bHovered ? &m_hoverColor : &m_letterColor;
-    samp::Cdecl<void>(0x100B2410, TdTexture(m_nTextureSlot), &rect, color);   // DrawSprite
+    game::orig::DrawSprite(TdTexture(m_nTextureSlot), &rect, color);
     int left = Ftol(rect.left);
     m_nLeft = left;
     m_nRight = Ftol(static_cast<double>(sx) * m_fLineWidth + left);
@@ -211,9 +205,9 @@ void CTextDraw::CreatePreview() {
     if (m_nFont != 5 || m_nTextureSlot != -1) return;
     int16_t& model = m_previewModel;
     if (Downloader()) {
-        if (samp::Thiscall<bool>(0x1000CDD0, Downloader(), static_cast<int>(model))) {
-            if (!ModelExists(model)) {
-                int r = samp::Thiscall<int>(0x1000CF80, Downloader(), static_cast<int>(model));
+        if (Downloader()->Unk_1000CDD0(static_cast<int>(model))) {
+            if (!game::orig::IsPedModel(model)) {
+                int r = Downloader()->Unk_1000CF80(static_cast<int>(model));
                 if (!r) model = static_cast<int16_t>(r);
             }
         } else if (Downloader()->IsCustomModel(model) && !Downloader()->Unk_1000CE50(model) &&
@@ -221,29 +215,29 @@ void CTextDraw::CreatePreview() {
             model = 0x48C7;
         }
     }
-    void* snap = G<void*>(0x1026E8F0);
-    void* rot = &m_previewRotation;
+    CSnapshot* snap = G<CSnapshot*>(0x1026E8F0);
+    VECTOR* rot = &m_previewRotation;
     float zoom = m_fPreviewZoom;
     uint32_t back = m_backgroundColor;
     void* tex;
-    if (ModelExists(model)) {
-        int r = ModelLoaded(model);
+    if (game::orig::IsPedModel(model)) {
+        int r = game::orig::IsModelInfoPresent(model);
         if (!r) model = static_cast<int16_t>(r);
-        tex = samp::Thiscall<void*>(0x1006B9D0, snap, static_cast<int>(model), back, rot, zoom);   // peds
+        tex = snap->CreatePedSnapshot(static_cast<int>(model), back, rot, zoom);   // peds
     } else if (model >= 0x190 && model <= 0x263) {
-        tex = samp::Thiscall<void*>(0x1006BC50, snap, static_cast<int>(model), back, rot, zoom,
-                                    static_cast<int>(m_previewColor1), static_cast<int>(m_previewColor2));   // vehicles
+        tex = snap->CreateVehicleSnapshot(static_cast<int>(model), back, rot, zoom, static_cast<int>(m_previewColor1),
+                                          static_cast<int>(m_previewColor2));   // vehicles
     } else if ((model > 0x140 && model <= 0x175) || model >= 0x267) {
-        if (!ModelLoaded(model)) model = 0x48C7;
-        tex = samp::Thiscall<void*>(0x1006C240, snap, static_cast<int>(model), back, rot, zoom);   // objects
+        if (!game::orig::IsModelInfoPresent(model)) model = 0x48C7;
+        tex = snap->CreateObjectSnapshot(static_cast<int>(model), back, rot, zoom);   // objects
     } else if (model < 0) {
-        if (!IsValidModel(model)) model = 0x48C7;
-        tex = samp::Thiscall<void*>(0x1006C240, snap, static_cast<int>(model), back, rot, zoom);
+        if (!game::orig::IsValidModel(model)) model = 0x48C7;
+        tex = snap->CreateObjectSnapshot(static_cast<int>(model), back, rot, zoom);
     } else {
         return;
     }
     if (!tex) return;
-    int slot = AllocTextDrawSlot();
+    int slot = game::orig::AllocTextDrawSlot();
     m_nTextureSlot = slot;
     TdTexture(slot) = tex;
 }
@@ -251,7 +245,7 @@ void CTextDraw::CreatePreview() {
 // 0x100B2E20: frees the preview texture.
 void CTextDraw::DestroyPreview() {
     if (m_nFont != 5 || m_nTextureSlot == -1) return;
-    FreeTextDrawSlot(m_nTextureSlot);
+    game::orig::FreeTextDrawSlot(m_nTextureSlot);
     m_nTextureSlot = -1;
 }
 
@@ -288,7 +282,7 @@ CTextDraw* CTextDraw::ConstructImpl(TEXTDRAW_TRANSMIT* t, const char* text) {
     m_nTextureSlot = -1;
     SetText(text);
     if (m_nFont == 4) {
-        m_nTextureSlot = AllocTextDrawSlot();
+        m_nTextureSlot = game::orig::AllocTextDrawSlot();
         LoadSprite();
     }
     m_bRectValid = 0;

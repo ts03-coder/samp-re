@@ -12,9 +12,7 @@ using game::orig::ScriptCommand;
 
 namespace {
 template <typename T> inline T& G(uintptr_t a) { return *reinterpret_cast<T*>(samp::VA(a)); }
-inline CVehicleGta* GetVehicleFromRef(int h) { return samp::Stdcall<CVehicleGta*>(0x100B3340, h); }
-inline int VehicleType(void* v) { return samp::Cdecl<int>(0x100B5950, v); }
-inline bool InWorld(CVehicle* v) { return v->m_pVehicle && GetVehicleFromRef(v->m_nGtaHandle); }
+inline bool InWorld(CVehicle* v) { return v->m_pVehicle && game::orig::GetVehicleFromRef(v->m_nGtaHandle); }
 inline CAutomobileGta* Automobile(CVehicle* v) { return static_cast<CAutomobileGta*>(v->m_pVehicle); }
 inline CBikeGta* Bike(CVehicle* v) { return static_cast<CBikeGta*>(v->m_pVehicle); }
 inline CTrainGta* Train(CVehicle* v) { return static_cast<CTrainGta*>(v->m_pVehicle); }
@@ -33,23 +31,23 @@ CVehicle* FromGta(void* gta) {
 // 0x100B6C40: horn (not for helicopters, planes and trains).
 void CVehicle::SetHornFlags(uint8_t v) {
     if (!InWorld(this)) return;
-    if (m_pVehicle && VehicleType(m_pVehicle) == 4) return;
-    if (m_pVehicle && VehicleType(m_pVehicle) == 5) return;
-    if (m_pVehicle && VehicleType(m_pVehicle) == 3) return;
+    if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 4) return;
+    if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 5) return;
+    if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 3) return;
     m_pVehicle->hornSound = v;
     m_pVehicle->horn = v;
 }
 // 0x100B6CB0 / 0x100B6CD0: siren.
-void CVehicle::SetSirenOn(uint8_t v) {
+void CVehicle::SetSirenOnImpl(uint8_t v) {
     uint8_t& f = m_pVehicle->flags6;
     f = static_cast<uint8_t>((f & 0x7F) | (v << 7));
 }
 int CVehicle::IsSirenOn() { return (m_pVehicle->flags6 & 0x80) ? 1 : 0; }
 // 0x100B6CF0
-void CVehicle::SetField45C(uint16_t v) { m_pVehicle->alarmState = v; }
+void CVehicle::SetField45CImpl(uint16_t v) { m_pVehicle->alarmState = v; }
 // 0x100B6D10: plane landing gear (0 down, 1 up): 1 lowers it (0x6CAC20), 0 raises it (0x6CAC70).
 void CVehicle::SetLandingGearState(int v) {
-    if (!m_pVehicle || VehicleType(m_pVehicle) != 5) return;
+    if (!m_pVehicle || game::orig::GetVehicleType(m_pVehicle) != 5) return;
     CAutomobileGta* p = Automobile(this);
     float gear = p->landingGear;
     if (v == 1) {
@@ -60,7 +58,7 @@ void CVehicle::SetLandingGearState(int v) {
 }
 // 0x100B6DA0: the landing gear isn't at position 0.
 int CVehicle::GetLandingGearState() {
-    if (!m_pVehicle || VehicleType(m_pVehicle) != 5) return 0;
+    if (!m_pVehicle || game::orig::GetVehicleType(m_pVehicle) != 5) return 0;
     return !(Automobile(this)->landingGear == 0.0f) ? 1 : 0;
 }
 // 0x100B6E00
@@ -106,7 +104,7 @@ void CVehicle::Unk_100B6E50() {
     }
 }
 // 0x100B6FB0: door locks.
-void CVehicle::SetDoorsLocked(int locked) {
+void CVehicle::SetDoorsLockedImpl(int locked) {
     if (locked) {
         m_pVehicle->doorLock = 2;
         m_bDoorsLocked = 1;
@@ -136,8 +134,8 @@ void CVehicle::SetTrainSpeed(float v) {
     if (m_pVehicle) Train(this)->speed = v;
 }
 // 0x100B70B0: tires: 4 bits for a car, 2 for a bike, the last wheel first.
-void CVehicle::SetTireDamageStatus(uint8_t t) {
-    if (m_pVehicle && VehicleType(m_pVehicle) == 1) {
+void CVehicle::SetTireDamageStatusImpl(uint8_t t) {
+    if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 1) {
         CAutomobileGta* v = Automobile(this);
         v->wheelDamage[3] = (t & 1) ? 1 : 0;
         v->wheelDamage[2] = (t & 2) ? 1 : 0;
@@ -145,7 +143,7 @@ void CVehicle::SetTireDamageStatus(uint8_t t) {
         v->wheelDamage[0] = (t & 8) ? 1 : 0;
         return;
     }
-    if (m_pVehicle && VehicleType(m_pVehicle) == 2) {
+    if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 2) {
         Bike(this)->wheelDamage[1] = (t & 1) ? 1 : 0;
         Bike(this)->wheelDamage[0] = (t & 2) ? 1 : 0;
     }
@@ -153,7 +151,7 @@ void CVehicle::SetTireDamageStatus(uint8_t t) {
 uint8_t CVehicle::GetTireDamageStatus() {
     uint8_t r = 0;
     if (!m_pVehicle) return 0;
-    if (VehicleType(m_pVehicle) == 1) {
+    if (game::orig::GetVehicleType(m_pVehicle) == 1) {
         CAutomobileGta* v = Automobile(this);
         if (v->wheelDamage[0]) r = 1;
         r = static_cast<uint8_t>(r << 1);
@@ -162,7 +160,7 @@ uint8_t CVehicle::GetTireDamageStatus() {
         if (v->wheelDamage[2]) r |= 1;
         r = static_cast<uint8_t>(r << 1);
         if (v->wheelDamage[3]) r |= 1;
-    } else if (m_pVehicle && VehicleType(m_pVehicle) == 2) {
+    } else if (m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 2) {
         CBikeGta* v = Bike(this);
         if (v->wheelDamage[0]) r = 1;
         r = static_cast<uint8_t>(r << 1);
@@ -172,9 +170,9 @@ uint8_t CVehicle::GetTireDamageStatus() {
 }
 // 0x100B7230: damage (car/plane): all zeros on a damaged vehicle means repair it (0x6A3440);
 // otherwise store the panels, doors and lights and apply them (0x6B3E90).
-void CVehicle::UpdateDamageStatus(uint32_t panels, uint32_t doors, uint8_t lights) {
+void CVehicle::UpdateDamageStatusImpl(uint32_t panels, uint32_t doors, uint8_t lights) {
     if (!m_pVehicle) return;
-    if (VehicleType(m_pVehicle) != 1 && !(m_pVehicle && VehicleType(m_pVehicle) == 5)) return;
+    if (game::orig::GetVehicleType(m_pVehicle) != 1 && !(m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 5)) return;
     CAutomobileGta* v = Automobile(this);
     if (!panels && !doors && !lights && (v->panelDamage || v->doorDamage || v->lightDamage)) {
         samp::Thiscall<void>(0x6A3440, v);
@@ -186,19 +184,23 @@ void CVehicle::UpdateDamageStatus(uint32_t panels, uint32_t doors, uint8_t light
     samp::Thiscall<void>(0x6B3E90, m_pVehicle);
 }
 // 0x100B72F0 / 0x100B7320 / 0x100B7350: damage state of a car.
-uint32_t CVehicle::GetPanelDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? Automobile(this)->panelDamage : 0; }
-uint32_t CVehicle::GetDoorDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? Automobile(this)->doorDamage : 0; }
-uint8_t CVehicle::GetLightDamageStatus() { return m_pVehicle && VehicleType(m_pVehicle) == 1 ? static_cast<uint8_t>(Automobile(this)->lightDamage) : 0; }
+uint32_t CVehicle::GetPanelDamageStatus() { return m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 1 ? Automobile(this)->panelDamage : 0; }
+uint32_t CVehicle::GetDoorDamageStatus() { return m_pVehicle && game::orig::GetVehicleType(m_pVehicle) == 1 ? Automobile(this)->doorDamage : 0; }
+uint8_t CVehicle::GetLightDamageStatus() {
+    if (!m_pVehicle || game::orig::GetVehicleType(m_pVehicle) != 1) return 0;
+    return static_cast<uint8_t>(Automobile(this)->lightDamage);
+}
 // 0x100B7380: attaches m_pTrailer (opcode 0x0893 attach_trailer_to_cab).
-void CVehicle::Unk_100B7380() {
+void CVehicle::Unk_100B7380Impl() {
     CVehicle* t = m_pTrailer;
     if (t) ScriptCommand(0x100ED674, t->m_nGtaHandle, m_nGtaHandle);
 }
 // 0x100B73A0: detaches the trailer (opcode 0x07AC detach_trailer_from_cab); 0x10151494 is 1 during the call.
-void CVehicle::Unk_100B73A0() {
+void CVehicle::Unk_100B73A0Impl() {
     G<int>(0x10151494) = 1;
     CVehicle* t = m_pTrailer;
-    if (t && t->m_nGtaHandle && GetVehicleFromRef(t->m_nGtaHandle) && t->m_pVehicle) ScriptCommand(0x100ED688, t->m_nGtaHandle, m_nGtaHandle);
+    if (t && t->m_nGtaHandle && game::orig::GetVehicleFromRef(t->m_nGtaHandle) && t->m_pVehicle) ScriptCommand(0x100ED688,
+                                                              t->m_nGtaHandle, m_nGtaHandle);
     G<int>(0x10151494) = 0;
 }
 // 0x100B73F0
@@ -211,7 +213,7 @@ CVehicle* CVehicle::GetTrailer() {
 // 0x100B7460: towing vehicle; not for boats, helicopters, bicycles and type 7.
 CVehicle* CVehicle::GetTractor() {
     if (!m_pVehicle) return nullptr;
-    int t = VehicleType(m_pVehicle);
+    int t = game::orig::GetVehicleType(m_pVehicle);
     if (t == 2 || t == 4 || t == 7 || t == 6) return nullptr;
     return FromGta(m_pVehicle->tractor);
 }
@@ -232,30 +234,30 @@ int CVehicle::Unk_100B7570() {
 
 void InjectVehicleStateHooks() {
     RH_METHOD("CVehicle::SetHornFlags",          0x100B6C40, &CVehicle::SetHornFlags);
-    RH_METHOD("CVehicle::SetSirenOn",            0x100B6CB0, &CVehicle::SetSirenOn);
+    RH_METHOD("CVehicle::SetSirenOn",            0x100B6CB0, &CVehicle::SetSirenOnImpl);
     RH_METHOD("CVehicle::IsSirenOn",             0x100B6CD0, &CVehicle::IsSirenOn);
-    RH_METHOD("CVehicle::SetField45C",           0x100B6CF0, &CVehicle::SetField45C);
+    RH_METHOD("CVehicle::SetField45C",           0x100B6CF0, &CVehicle::SetField45CImpl);
     RH_METHOD("CVehicle::SetLandingGearState",   0x100B6D10, &CVehicle::SetLandingGearState);
     RH_METHOD("CVehicle::GetLandingGearState",   0x100B6DA0, &CVehicle::GetLandingGearState);
     RH_METHOD("CVehicle::Unk_100B6E00",          0x100B6E00, &CVehicle::Unk_100B6E00);
     RH_METHOD("CVehicle::SetHydraThrusters",     0x100B6E10, &CVehicle::SetHydraThrusters);
     RH_METHOD("CVehicle::GetHydraThrusterAngle", 0x100B6E30, &CVehicle::GetHydraThrusterAngle);
     RH_METHOD("CVehicle::Unk_100B6E50",          0x100B6E50, &CVehicle::Unk_100B6E50);
-    RH_METHOD("CVehicle::SetDoorsLocked",        0x100B6FB0, &CVehicle::SetDoorsLocked);
+    RH_METHOD("CVehicle::SetDoorsLocked",        0x100B6FB0, &CVehicle::SetDoorsLockedImpl);
     RH_METHOD("CVehicle::StartDriverTimer",      0x100B6FE0, &CVehicle::StartDriverTimer);
     RH_METHOD("CVehicle::SetField94C",           0x100B7010, &CVehicle::SetField94C);
     RH_METHOD("CVehicle::GetField94C",           0x100B7030, &CVehicle::GetField94C);
     RH_METHOD("CVehicle::GetField950",           0x100B7040, &CVehicle::GetField950);
     RH_METHOD("CVehicle::GetTrainSpeed",         0x100B7050, &CVehicle::GetTrainSpeed);
     RH_METHOD("CVehicle::SetTrainSpeed",         0x100B7070, &CVehicle::SetTrainSpeed);
-    RH_METHOD("CVehicle::SetTireDamageStatus",   0x100B70B0, &CVehicle::SetTireDamageStatus);
+    RH_METHOD("CVehicle::SetTireDamageStatus",   0x100B70B0, &CVehicle::SetTireDamageStatusImpl);
     RH_METHOD("CVehicle::GetTireDamageStatus",   0x100B71A0, &CVehicle::GetTireDamageStatus);
-    RH_METHOD("CVehicle::UpdateDamageStatus",    0x100B7230, &CVehicle::UpdateDamageStatus);
+    RH_METHOD("CVehicle::UpdateDamageStatus",    0x100B7230, &CVehicle::UpdateDamageStatusImpl);
     RH_METHOD("CVehicle::GetPanelDamageStatus",  0x100B72F0, &CVehicle::GetPanelDamageStatus);
     RH_METHOD("CVehicle::GetDoorDamageStatus",   0x100B7320, &CVehicle::GetDoorDamageStatus);
     RH_METHOD("CVehicle::GetLightDamageStatus",  0x100B7350, &CVehicle::GetLightDamageStatus);
-    RH_METHOD("CVehicle::Unk_100B7380",          0x100B7380, &CVehicle::Unk_100B7380);
-    RH_METHOD("CVehicle::Unk_100B73A0",          0x100B73A0, &CVehicle::Unk_100B73A0);
+    RH_METHOD("CVehicle::Unk_100B7380",          0x100B7380, &CVehicle::Unk_100B7380Impl);
+    RH_METHOD("CVehicle::Unk_100B73A0",          0x100B73A0, &CVehicle::Unk_100B73A0Impl);
     RH_METHOD("CVehicle::SetTrailer",            0x100B73F0, &CVehicle::SetTrailer);
     RH_METHOD("CVehicle::GetTrailer",            0x100B7400, &CVehicle::GetTrailer);
     RH_METHOD("CVehicle::GetTractor",            0x100B7460, &CVehicle::GetTractor);

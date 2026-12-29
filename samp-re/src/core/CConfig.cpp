@@ -2,6 +2,7 @@
 // a float. Names are lowercased. Every write saves the whole file right away.
 #include "CConfig.h"
 #include "Hook.h"
+#include "OrigCrt.h"
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -9,8 +10,6 @@
 
 namespace {
 // String values are allocated and freed with samp.dll's CRT (the original code frees them too).
-inline void* SampCalloc(size_t n, size_t s) { return samp::Cdecl<void*>(0x100C71BA, n, s); }
-inline void SampFree(void* p) { samp::Cdecl<void>(0x100C7275, p); }
 // samp.dll's _strlwr in the "C" locale: only touches uppercase Latin letters. We write the same way because callers
 // pass string literals (read-only memory), and UCRT's _strlwr may rewrite every character.
 inline void LowerInPlace(char* s) {
@@ -22,7 +21,7 @@ inline void LowerInPlace(char* s) {
 // 0x10065490: free the string values and mark every entry as unused.
 void CConfig::FreeAll() {
     for (int i = 0; i < MAX_ENTRIES; ++i) {
-        if (m_used[i] && m_entries[i].stringValue) SampFree(m_entries[i].stringValue);
+        if (m_used[i] && m_entries[i].stringValue) samp::crt::Free(m_entries[i].stringValue);
         m_used[i] = 0;
     }
 }
@@ -41,7 +40,7 @@ int CConfig::FindEntry(char* name) {
     return -1;
 }
 // 0x100655C0
-bool CConfig::IsValueSet(char* name) { return FindEntry(name) >= 0; }
+bool CConfig::IsValueSetImpl(const char* name) { return FindEntry(const_cast<char*>(name)) >= 0; }
 // 0x100655E0: takes the first free entry for a name.
 int CConfig::AddEntry(char* name) {
     int i = 0;
@@ -63,7 +62,7 @@ int CConfig::GetIntValue(const char* name) {
     if (i < 0 || m_entries[i].type != CONFIG_VALUE_INT) return 0;
     return m_entries[i].intValue;
 }
-char* CConfig::GetStringValue(const char* name) {
+char* CConfig::GetStringValueImpl(const char* name) {
     int i = FindEntry(const_cast<char*>(name));
     if (i < 0 || m_entries[i].type != CONFIG_VALUE_STRING) return nullptr;
     return m_entries[i].stringValue;
@@ -77,7 +76,7 @@ float CConfig::GetFloatValue(const char* name) {
 int CConfig::RemoveEntry(char* name) {
     int i = FindEntry(name);
     if (i < 0) return 0;
-    if (m_entries[i].stringValue) SampFree(m_entries[i].stringValue);
+    if (m_entries[i].stringValue) samp::crt::Free(m_entries[i].stringValue);
     std::memset(&m_entries[i], 0, sizeof(ConfigEntry));
     m_used[i] = 0;
     RecalcCount();
@@ -140,8 +139,8 @@ int CConfig::SetStringValue(const char* name, const char* v, int rw) {
     ConfigEntry* entry = EntryForWrite(this, name, rw);
     if (!entry) return 0;
     entry->type = CONFIG_VALUE_STRING;
-    if (entry->stringValue) SampFree(entry->stringValue);
-    entry->stringValue = static_cast<char*>(SampCalloc(1, std::strlen(v) + 1));
+    if (entry->stringValue) samp::crt::Free(entry->stringValue);
+    entry->stringValue = static_cast<char*>(samp::crt::Calloc(1, std::strlen(v) + 1));
     std::strcpy(entry->stringValue, v);
     Save();
     return 1;
@@ -199,7 +198,7 @@ int CConfig::Load() {
     return 1;
 }
 // 0x10065C70: ctor(path): empty entries; loads the file if a path is given.
-CConfig* CConfig::Construct(const char* path) {
+CConfig* CConfig::ConstructImpl(const char* path) {
     for (int i = 0; i < MAX_ENTRIES; ++i) {
         std::memset(&m_entries[i], 0, sizeof(ConfigEntry));
         m_used[i] = 0;
@@ -216,10 +215,10 @@ void InjectConfigHooks() {
     RH_METHOD("CConfig::FreeAll",         0x10065490, &CConfig::FreeAll);
     RH_METHOD("CConfig::RecalcCount",     0x100654D0, &CConfig::RecalcCount);
     RH_METHOD("CConfig::FindEntry",       0x10065520, &CConfig::FindEntry);
-    RH_METHOD("CConfig::IsValueSet",      0x100655C0, &CConfig::IsValueSet);
+    RH_METHOD("CConfig::IsValueSet",      0x100655C0, &CConfig::IsValueSetImpl);
     RH_METHOD("CConfig::AddEntry",        0x100655E0, &CConfig::AddEntry);
     RH_METHOD("CConfig::GetIntValue",     0x100656A0, &CConfig::GetIntValue);
-    RH_METHOD("CConfig::GetStringValue",  0x100656D0, &CConfig::GetStringValue);
+    RH_METHOD("CConfig::GetStringValue",  0x100656D0, &CConfig::GetStringValueImpl);
     RH_METHOD("CConfig::GetFloatValue",   0x10065700, &CConfig::GetFloatValue);
     RH_METHOD("CConfig::RemoveEntry",     0x10065730, &CConfig::RemoveEntry);
     RH_METHOD("CConfig::GetValueType",    0x10065790, &CConfig::GetValueType);
@@ -231,5 +230,5 @@ void InjectConfigHooks() {
     RH_METHOD("CConfig::SetFloatValue",   0x10065A10, &CConfig::SetFloatValue);
     RH_METHOD("CConfig::ParseValue",      0x10065A70, &CConfig::ParseValue);
     RH_METHOD("CConfig::Load",            0x10065B00, &CConfig::Load);
-    RH_METHOD("CConfig::CConfig",         0x10065C70, &CConfig::Construct);
+    RH_METHOD("CConfig::CConfig",         0x10065C70, &CConfig::ConstructImpl);
 }

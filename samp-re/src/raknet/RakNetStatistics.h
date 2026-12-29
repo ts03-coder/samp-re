@@ -44,7 +44,10 @@ struct RakNetStatisticsStruct {
     double bitsPerSecond;                                       // +0x104
     uint32_t connectionStartTime;                               // +0x10C
 
-    void AddAssign(const RakNetStatisticsStruct* other);        // 0x10037920 operator+=
+    void AddAssign(const RakNetStatisticsStruct* other) { samp::Thiscall<void>(0x10037920, this, other); }   // operator+=
+
+    // Implementations of the methods above that are called through their original addresses.
+    void AddAssignImpl(const RakNetStatisticsStruct* other);
 };
 #pragma pack(pop)
 VALIDATE_OFFSET(RakNetStatisticsStruct, totalBitsSent, 0xB8);
